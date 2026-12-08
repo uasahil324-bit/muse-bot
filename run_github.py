@@ -98,6 +98,31 @@ SCHEDULE_CHANNELS = {5: "loss-leader", 6: "loss-leader",
 SCHEDULE_DURATIONS = {"loss-leader": 30, "chat-stories": 30,
                       "relationship-stories": 50}
 
+# LONG-FORM schedule (1 per channel per day, SAME channels, no new
+# account — user: "inme hi long form bhi start krte h"). Runs AFTER
+# the Shorts morning batch (05:00-13:00 UTC) so nothing collides;
+# the muse-bot concurrency group queues a run if the previous one
+# overruns. Times (UTC / ET / IST):
+#   15:00 UTC -> Loss Leader long-form      (10:00 ET / 20:30 IST)
+#   17:00 UTC -> Chat Stories long-form     (12:00 ET / 22:30 IST)
+#   19:00 UTC -> Relationship long-form     (14:00 ET / 00:30 IST next day)
+LONG_FORM_HOURS = {15: "loss-leader", 17: "chat-stories",
+                   19: "relationship-stories"}
+# First-test cap: 10 min (600s) for every long-form channel. Loss
+# Leader wants 10-15 min eventually; 12-15 min only after the first
+# 10-min test proves the GitHub CPU runtime fits the 90-min timeout.
+LONG_FORM_DURATIONS = {"loss-leader": 600, "chat-stories": 600,
+                       "relationship-stories": 600}
+LONG_FORM_MAX_S = 600
+
+def channel_for_long_form_hour(hour):
+    """UTC hour -> channel for scheduled long-form runs (None if the
+    hour is not a long-form hour)."""
+    try:
+        return LONG_FORM_HOURS.get(int(hour))
+    except Exception:
+        return None
+
 def channel_for_schedule_hour(hour):
     """UTC hour -> channel for scheduled runs. Unknown hours fall back
     to Loss Leader (never crash on an unexpected hour)."""
@@ -126,28 +151,44 @@ def load_patched_bot():
 
 def run_bot():
     event = os.environ.get("GITHUB_EVENT_NAME", "")
+    long_form = os.environ.get("LONG_FORM", "").strip() == "1"
     if event == "schedule":
         # scheduled run: channel comes from the UTC hour, not the
         # workflow default (the workflow passes 'loss-leader' for
-        # scheduled runs too, but the hour map overrides it)
+        # scheduled runs too, but the hour map overrides it).
+        # Long-form hours (15/17/19 UTC) run AFTER the Shorts batch.
         hour = time.gmtime().tm_hour
-        channel = channel_for_schedule_hour(hour)
-        log(f"Scheduled run (UTC {hour:02d}:00) -> channel={channel}")
+        lf_channel = channel_for_long_form_hour(hour)
+        if lf_channel:
+            long_form = True
+            channel = lf_channel
+            duration_s = LONG_FORM_DURATIONS[channel]
+            log(f"Scheduled LONG-FORM run (UTC {hour:02d}:00) -> "
+                f"channel={channel}, {duration_s}s")
+        else:
+            channel = channel_for_schedule_hour(hour)
+            duration_s = SCHEDULE_DURATIONS.get(channel, 30)
+            log(f"Scheduled run (UTC {hour:02d}:00) -> channel={channel}")
+            log(f"Scheduled duration for {channel}: {duration_s}s")
     else:
         channel = os.environ.get("CHANNEL", "what-if-only").strip() or "what-if-only"
         if event:
             log(f"Manual run ({event}) -> channel={channel}")
+        try:
+            duration_s = int(os.environ.get("DURATION_S", "30"))
+        except ValueError:
+            duration_s = 30
+        if not long_form and duration_s >= 180:
+            long_form = True
     topic = os.environ.get("TOPIC", "").strip()
-    try:
-        duration_s = int(os.environ.get("DURATION_S", "30"))
-    except ValueError:
-        duration_s = 30
-    if event == "schedule":
-        # Scheduled runs use the per-channel duration: the workflow
-        # passes DURATION_S=30 for every scheduled run, so the map
-        # overrides it here (Relationship Stories Shorts are 45-60s).
-        duration_s = SCHEDULE_DURATIONS.get(channel, 30)
-        log(f"Scheduled duration for {channel}: {duration_s}s")
+    if long_form:
+        if duration_s > LONG_FORM_MAX_S:
+            log(f"LONG-FORM: requested {duration_s}s exceeds the "
+                f"10-min first-test cap — clamped to {LONG_FORM_MAX_S}s.")
+            duration_s = LONG_FORM_MAX_S
+        os.environ["LONG_FORM"] = "1"
+        log(f"LONG-FORM MODE: {channel} | {duration_s}s "
+            f"(cap {LONG_FORM_MAX_S}s)")
     watermark = os.environ.get("WATERMARK", "")
 
     if not os.environ.get("GROQ_API_KEY"):
@@ -173,7 +214,8 @@ def run_bot():
 
     os.environ["WATERMARK"] = watermark
     log(f"Config: channel={channel} | duration={duration_s}s | "
-        f"watermark={watermark!r}")
+        f"long_form={long_form} | watermark={watermark!r} "
+        f"(empty = blended own channel name)")
     log("GitHub runner: CPU-only, no GPU — AnimateDiff off, "
         "Ken Burns stills motion (same as the pre-animation Colab bot).")
 
@@ -1357,6 +1399,124 @@ def self_test():
     except Exception as e:
         check(f"POV raw-footage sim "
               f"({type(e).__name__}: {str(e)[:200]})", False)
+    # 13. LONG-FORM mode (2026-12-08): same 3 channels, 1 long-form
+    #     per channel per day, 10-min first-test cap, hook formula in
+    #     every long-form script, blended own-logo watermark, separate
+    #     used-topic buckets (channel:long vs channel).
+    try:
+        check("long-form hour map: 15 LL + 17 Chat + 19 Relationship",
+              channel_for_long_form_hour(15) == "loss-leader"
+              and channel_for_long_form_hour(17) == "chat-stories"
+              and channel_for_long_form_hour(19) == "relationship-stories"
+              and channel_for_long_form_hour(10) is None
+              and channel_for_long_form_hour(5) is None)
+        check("long-form durations all 600s, cap 600s",
+              LONG_FORM_DURATIONS == {"loss-leader": 600,
+                                      "chat-stories": 600,
+                                      "relationship-stories": 600}
+              and LONG_FORM_MAX_S == 600)
+        p1 = open(os.path.join(HERE, "src", "bot_part1.py")).read()
+        check("long-form mode detection + cap in part1",
+              "LONG_FORM_MAX_S = 600" in p1
+              and 'os.environ.get("LONG_FORM", "") == "1"' in p1
+              and "(DURATION_S >= 180)" in p1
+              and 'PROFILE["_long_form"] = True' in p1
+              and 'TOPIC_KEY = CHANNEL + (":long" if LONG_FORM else "")' in p1)
+        check("hook formula locked into part1 (direct/strong/strange, no intro)",
+              "HOOK_FORMULA" in p1
+              and "no introduction, no title card" in p1
+              and "VERY STRANGE/WEIRD" in p1
+              and "HOOK_FORMULA} {structure}" in p1
+              and "{HOOK_FORMULA} First message" in p1)
+        check("long-form profile keys: LL 20 scenes, Rel 20 scenes + captions, Chat 160 msgs",
+              '"longform_n_scenes": 20' in p1
+              and '"longform_captions": True' in p1
+              and '"longform_max_msgs": 160' in p1
+              and '"longform_publish_et": "19:00"' in p1
+              and '"longform_publish_et": "21:00"' in p1
+              and '"longform_publish_et": "20:00"' in p1
+              and "longform_structure" in p1)
+        check("long-form voice: Kokoro per-scene first, gTTS chunked",
+              "def _synth_kokoro_per_scene(" in p1
+              and 'if prof.get("_long_form"):' in p1
+              and "_synth_kokoro_per_scene(script, prof, out_mp3)" in p1
+              and "len(cur) + len(sent) + 1 > 4000" in p1)
+        check("long-form topic buckets: pick_topic_auto(topic_key) + research long_form flag",
+              "def pick_topic_auto(channel, topic_key=None):" in p1
+              and "def research_topic(channel, used_topics, n=10, long_form=False):" in p1
+              and "_record_used_topic(used, key, pick)" in p1)
+        p3 = open(os.path.join(HERE, "src", "bot_part3.py")).read()
+        check("blended own-logo watermark helper (small, 0.20, bottom-right, no centre)",
+              "def _blended_watermark_filter(" in p3
+              and "def _watermark_text(" in p3
+              and "fontcolor=white@0.20" in p3
+              and "x=w-text_w-20" in p3
+              and "x=(w-text_w)/2:y=(h-text_h)/2" not in p3)
+        check("long-form captions: Relationship keeps captions, Loss Leader overlays only",
+              'prof.get("longform_captions")' in p3
+              and "longform_captions" in p3)
+        check("chat long-form holds are longer (0.90s) than Shorts (0.30s)",
+              'chunk = 0.90 if prof.get("_long_form") else 0.30' in p3)
+        yml13 = open(os.path.join(HERE, ".github", "workflows",
+                                  "bot.yml")).read()
+        check("workflow has a separate long-form cron + long_form input",
+              '"0 15,17,19 * * *"' in yml13
+              and "long_form" in yml13
+              and 'LONG_FORM: ${{ inputs.long_form' in yml13)
+        # functional: plan_shots splits a 50s long-form scene into
+        # ~10s chunks (was: exactly 2 chunks at the midpoint, so a
+        # 50s scene held one visual for 25s).
+        import tempfile as _tf13
+        tmp13 = _tf13.mkdtemp(prefix="lf-sim-")
+        p3b = p3.replace("RESULT = run_bot()", "# RESULT stripped")
+        ns13 = {"__name__": "lf_sim", "OUT": tmp13}
+        ns13["log"] = lambda m: None
+
+        def _run13(cmd, check=True):
+            r = subprocess.run(cmd, shell=True, capture_output=True,
+                               text=True)
+            if check and r.returncode != 0:
+                raise RuntimeError(
+                    f"CMD FAILED: {cmd}\n{r.stdout}\n{r.stderr}")
+            return r
+        ns13["run"] = _run13
+        exec(compile(p3b, "bot_part3.py", "exec"), ns13)
+        _lf_prof = {"kind": "longform", "max_shot_s": 12.0,
+                    "min_shot_s": 3.0, "pace_s": None}
+        _lf_words = [{"text": f"w{i}", "start": i * 0.4,
+                      "end": (i + 1) * 0.4} for i in range(125)]
+        _lf_script = {"scenes": [{"narration": " ".join(
+            f"w{i}" for i in range(125)), "emphasis": [],
+            "transition": "fade", "sfx": "none", "overlay": ""}]}
+        _lf_timings = [(0.0, 50.0)]
+        _lf_shots = ns13["plan_shots"](_lf_script, _lf_words,
+                                       _lf_timings, _lf_prof)
+        check("long-form plan_shots splits a 50s scene into ~10s chunks (>=4 shots)",
+              len(_lf_shots) >= 4
+              and all(9.0 <= s["dur"] <= 13.0 for s in _lf_shots),
+              f"({len(_lf_shots)} shots, durs "
+              f"{[round(s['dur'], 1) for s in _lf_shots]})")
+        # functional: blended watermark filter resolves to the
+        # channel's own display name, bottom-right, 0.20 opacity;
+        # WATERMARK=none disables it.
+        ns13["WATERMARK"] = ""
+        _wm13 = ns13["_blended_watermark_filter"](
+            {"display": "Loss Leader"})
+        check("blended watermark = own channel name, bottom-right, 0.20",
+              "LOSS LEADER" in _wm13 and "fontsize=26" in _wm13
+              and "white@0.20" in _wm13 and "x=w-text_w-20" in _wm13)
+        ns13["WATERMARK"] = "none"
+        check("WATERMARK=none disables the watermark",
+              ns13["_blended_watermark_filter"](
+                  {"display": "Loss Leader"}) == "")
+        ns13["WATERMARK"] = ""
+        _wm13c = ns13["_blended_watermark_filter"](
+            {"display": "Group Chat TV"}, bottom_margin=140)
+        check("chat watermark sits above the input bar (margin 140)",
+              "GROUP CHAT TV" in _wm13c and "y=h-text_h-140" in _wm13c)
+    except Exception as e:
+        check(f"long-form sim ({type(e).__name__}: {str(e)[:200]})",
+              False)
     print(f"SELF-TEST: {'ALL PASS' if not fails else 'FAILED: ' + ', '.join(fails)}")
     return 0 if not fails else 1
 
