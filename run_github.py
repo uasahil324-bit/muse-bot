@@ -152,12 +152,14 @@ def load_patched_bot():
 def run_bot():
     event = os.environ.get("GITHUB_EVENT_NAME", "")
     long_form = os.environ.get("LONG_FORM", "").strip() == "1"
+    sched_hour = None
     if event == "schedule":
         # scheduled run: channel comes from the UTC hour, not the
         # workflow default (the workflow passes 'loss-leader' for
         # scheduled runs too, but the hour map overrides it).
         # Long-form hours (15/17/19 UTC) run AFTER the Shorts batch.
         hour = time.gmtime().tm_hour
+        sched_hour = hour
         lf_channel = channel_for_long_form_hour(hour)
         if lf_channel:
             long_form = True
@@ -181,6 +183,19 @@ def run_bot():
         if not long_form and duration_s >= 180:
             long_form = True
     topic = os.environ.get("TOPIC", "").strip()
+    # Chat Stories format (user 2026-12-08): the schedule alternates
+    # phone-chat / grid-call / phone-chat across the 3 daily chat
+    # runs (08/09/10 UTC) so BOTH formats ship every day. A manual
+    # run's CHAT_FORMAT env (workflow_dispatch input) wins; the
+    # default is phone (the @HouseholdChaos reference format).
+    if channel == "chat-stories":
+        if sched_hour is not None:
+            chat_fmt = {8: "phone", 9: "grid", 10: "phone"}.get(
+                sched_hour, "phone")
+            os.environ["CHAT_FORMAT"] = chat_fmt
+        elif not os.environ.get("CHAT_FORMAT"):
+            os.environ["CHAT_FORMAT"] = "phone"
+        log(f"Chat Stories format: {os.environ.get('CHAT_FORMAT')}")
     if long_form:
         if duration_s > LONG_FORM_MAX_S:
             log(f"LONG-FORM: requested {duration_s}s exceeds the "
@@ -1276,9 +1291,9 @@ def self_test():
               f"({type(e).__name__}: {str(e)[:200]})", False)
     # 12. POV raw-footage style (It Happened To Me, 2026-12-08):
     # the profile must be photorealistic POV (not 3D Pixar), the
-    # script carries narrator / two-part hook / quote / Part 1 /
+    # script carries narrator / two-part hook / caption / Part 1 /
     # evidence chat / per-scene phone flag, the voice follows the
-    # narrator, and the render draws the hook + quote + phone
+    # narrator, and the render draws the hook + caption + phone
     # overlay. Static + stubbed functional tests — no network.
     try:
         import tempfile as _tf12
@@ -1303,19 +1318,19 @@ def self_test():
               and 'kokoro_voice_male": "am_adam"' in p1c12
               and 'voice_male": "en-US-ChristopherNeural"' in p1c12)
         check("REL_JSON_SPEC has narrator / hook_top / hook_bottom / "
-              "quote / part / chat_messages / phone / phone_mode / caller",
+              "caption / part / chat_messages / phone / phone_mode / caller",
               all(k in p1c12 for k in
                   ['"narrator": "male or female',
                    '"hook_top": "hook setup line',
                    '"hook_bottom": "hook twist line',
-                   '"quote": "one chilling first-person quote',
+                   '"caption": "one chilling first-person caption',
                    '"part": "Part 1"',
                    '"chat_messages": [',
                    '"phone_mode": "chat"',
                    '"caller": ""']))
         check("generate_script uses REL spec + normalizes POV fields "
               "for pov profiles",
-              "spec = REL_JSON_SPEC if pov else SCRIPT_JSON_SPEC" in p1c12
+              "REL_JSON_SPEC if pov else SCRIPT_JSON_SPEC" in p1c12
               and 'script["narrator"] = ("male" if nar == "male"' in p1c12
               and 'script["hook_top"] = ht.upper()[:120]' in p1c12
               and 'sc["phone_mode"] = ("call" if str(' in p1c12)
@@ -1328,13 +1343,14 @@ def self_test():
               and "def _pov_phone_images(" in p3c12
               and 'sh["phone_img"] = phone_imgs[mode]' in p3c12
               and "phone_scenes.pop(nsc - 1, None)" in p3c12)
-        check("Hook + Quote ASS styles/events in build_ass, measured "
+        check("Hook + Caption ASS styles/events in build_ass, measured "
               "by captions_fit_ass",
               "Style: Hook,Anton,56" in p3c12
-              and "Style: Quote,DejaVu Serif,44" in p3c12
-              and '"Hook", "Quote"' in p3c12
-              and 'part +\n                        " • Raw Footage")' in p3c12)
-        # --- functional: phone renders + hook/quote ASS, no network ---
+              and "Style: Caption,DejaVu Serif,44" in p3c12
+              and '"Hook", "Caption"' in p3c12
+              and '" • " + pill)' in p3c12
+              and '"pov_pill"' in p3c12)
+        # --- functional: phone renders + hook/caption ASS, no network ---
         tmp12 = _tf12.mkdtemp(prefix="pov12-")
         os.makedirs(os.path.join(tmp12, "img"), exist_ok=True)
         cut12 = p3c12.find("RESULT = run_bot()")
@@ -1360,7 +1376,7 @@ def self_test():
         _sc12 = {"hook_top": "MY STEPMOM CHECKED INTO A LUXURY HOTEL",
                  "hook_bottom": "SO I CHECKED INTO THE ROOM ACROSS "
                                 "THE HALLWAY",
-                 "quote": "She told my dad her flight was delayed "
+                 "caption": "She told my dad her flight was delayed "
                           "until morning. I took the flight before hers.",
                  "part": "Part 1",
                  "scenes": [{"narration": "My stepmom checked into a "
@@ -1383,18 +1399,18 @@ def self_test():
         ns12["build_ass"](_w12, [(0.0, 2.1), (2.1, 4.2)], _sc12,
                           _prof12, _ass12)
         _txt12 = open(_ass12).read()
-        # the hook/quote are width-broken across \N lines in the ASS,
+        # the hook/caption are width-broken across \N lines in the ASS,
         # so join lines before checking the full strings
         _flat12 = _txt12.replace("\\N", " ")
-        check("Hook + Quote events in the ASS (hook text, quote, "
+        check("Hook + Caption events in the ASS (hook text, caption, "
               "Part 1 pill)",
-              "Style: Hook" in _txt12 and "Style: Quote" in _txt12
+              "Style: Hook" in _txt12 and "Style: Caption" in _txt12
               and "MY STEPMOM CHECKED INTO A LUXURY HOTEL" in _flat12
               and "SO I CHECKED INTO THE ROOM ACROSS THE HALLWAY" in _flat12
               and "She told my dad her flight was delayed" in _flat12
               and "Part 1" in _txt12 and "Raw Footage" in _txt12)
         _fits12, _bad12 = ns12["captions_fit_ass"](_ass12, _prof12)
-        check("Hook + Quote lines fit the frame (captions_fit_ass)",
+        check("Hook + Caption lines fit the frame (captions_fit_ass)",
               _fits12, f"bad={_bad12}")
     except Exception as e:
         check(f"POV raw-footage sim "
@@ -1459,8 +1475,9 @@ def self_test():
               'chunk = 0.90 if prof.get("_long_form") else 0.30' in p3)
         yml13 = open(os.path.join(HERE, ".github", "workflows",
                                   "bot.yml")).read()
-        check("workflow has a separate long-form cron + long_form input",
-              '"0 15,17,19 * * *"' in yml13
+        check("workflow is Shorts-only (long-form lives in the separate muse-bot-longform repo)",
+              '"0 5,6,7,8,9,10,11,12,13 * * *"' in yml13
+              and '"0 15,17,19 * * *"' not in yml13
               and "long_form" in yml13
               and 'LONG_FORM: ${{ inputs.long_form' in yml13)
         # functional: plan_shots splits a 50s long-form scene into
@@ -1517,6 +1534,461 @@ def self_test():
     except Exception as e:
         check(f"long-form sim ({type(e).__name__}: {str(e)[:200]})",
               False)
+    # 14. GRID CALL + PHONE CHAT (2026-12-08): the user rejected
+    #     the chat-bubbles Shorts output ("bekar") and wants the
+    #     Grid Call v3.2 format AND the @HouseholdChaos phone-chat
+    #     format, with characters MOVING while talking (envelope-
+    #     driven bounce, never static while a voice plays). Phone
+    #     chat is the DEFAULT, grid second, bubbles only as a
+    #     fallback / for long-form.
+    try:
+        p1 = open(os.path.join(HERE, "src", "bot_part1.py")).read()
+        check("chat profile: phone is the default format",
+              '"chat_format": "phone"' in p1)
+        check("chat voices use the Grid Call v3 Whisper-verified speeds",
+              '"speed": 1.20' in p1 and '"speed": 1.30' in p1
+              and '"speed": 1.12' in p1 and '"speed": 1.05' in p1)
+        check("chat script spec: 5-6 characters + twist flag",
+              "Use 5-6 characters per Short (the video shows 6 characters" in p1
+              and '"twist": false' in p1
+              and "Mark the ONE big mid-conversation twist message" in p1)
+        check("chat script normalizer caps distinct senders at 6",
+              "while len(_senders) > 6:" in p1)
+        p3 = open(os.path.join(HERE, "src", "bot_part3.py")).read()
+        check("grid/phone renderers + run paths exist in part3",
+              "def render_phone_chat_video(" in p3
+              and "def render_grid_video(" in p3
+              and "def run_phone_chat_bot(" in p3
+              and "def run_grid_bot(" in p3
+              and "def run_chat_bot_bubbles(" in p3
+              and "def _grid_cut_lines(" in p3
+              and "def _grid_fetch_panels(" in p3
+              and "def _grid_build_music_bed(" in p3
+              and "def _grid_mix_audio(" in p3
+              and "def make_grid_thumbnail(" in p3
+              and "def make_phone_thumbnail(" in p3)
+        check("chat dispatcher: phone default, grid second, bubbles fallback",
+              'or prof.get("chat_format") or "phone"' in p3
+              and 'if fmt == "grid":' in p3
+              and "falling back to PHONE CHAT" in p3
+              and "falling back to GRID CALL" in p3
+              and "falling back to BUBBLES" in p3
+              and 'if prof.get("_long_form"):' in p3)
+        check("grid/phone music is the v3.2 sad-funny bed (A minor 104 BPM, ducked, beat-anchored)",
+              "_GRID_MUSIC_SCALE = 0.40" in p3
+              and "_GRID_DUCK_DEPTH = 0.70" in p3
+              and "104.0" in p3
+              and "def _grid_add_wah_glide(" in p3
+              and "def _grid_add_musicbox(" in p3)
+        check("schedule alternates phone/grid/phone across the 3 chat runs (08/09/10 UTC)",
+              '{8: "phone", 9: "grid", 10: "phone"}' in open(
+                  os.path.join(HERE, "run_github.py")).read())
+        yml14 = open(os.path.join(HERE, ".github", "workflows",
+                                  "bot.yml")).read()
+        check("workflow has a chat_format dispatch input + CHAT_FORMAT env",
+              "chat_format:" in yml14
+              and "CHAT_FORMAT: ${{ inputs.chat_format" in yml14)
+        # functional: build a 3-message phone-chat + grid video from
+        # a synthetic voice and prove the characters MOVE while
+        # talking (frames during one speaking line differ).
+        import tempfile as _tf14
+        tmp14 = _tf14.mkdtemp(prefix="grid-phone-sim-")
+        os.makedirs(os.path.join(tmp14, "audio"), exist_ok=True)
+        p3b = p3.replace("RESULT = run_bot()", "# RESULT stripped")
+        ns14 = {"__name__": "grid_phone_sim", "OUT": tmp14}
+        ns14["log"] = lambda m: None
+        # shlex + wave come from part1 (not part3) — the exec'd
+        # part3 needs them for _grid_cut_lines / _grid_mix_audio.
+        import shlex as _shlex14
+        import wave as _wave14b
+        ns14["shlex"] = _shlex14
+        ns14["wave"] = _wave14b
+
+        def _run14(cmd, check=True):
+            r = subprocess.run(cmd, shell=True, capture_output=True,
+                               text=True)
+            if check and r.returncode != 0:
+                raise RuntimeError(
+                    f"CMD FAILED: {cmd}\n{r.stdout}\n{r.stderr}")
+            return r
+        ns14["run"] = _run14
+        exec(compile(p3b, "bot_part3.py", "exec"), ns14)
+        import numpy as _np14
+        from PIL import Image as _Image14, ImageDraw as _Draw14
+        _chat14 = {
+            "Charger": {"avatar": "charger.png", "voice": "am_adam",
+                        "speed": 1.20, "color": "FFD21F", "desc": "charger"},
+            "Remote": {"avatar": "remote.png", "voice": "am_fenrir",
+                       "speed": 1.30, "color": "4FC3F7", "desc": "remote"},
+            "Fridge": {"avatar": "fridge.png", "voice": "am_liam",
+                       "speed": 1.12, "color": "81C784", "desc": "fridge"},
+            "Router": {"avatar": "router.png", "voice": "am_echo",
+                       "speed": 1.30, "color": "BA68C8", "desc": "router"},
+            "Coffee": {"avatar": "coffee.png", "voice": "am_puck",
+                       "speed": 1.05, "color": "C68A4B", "desc": "coffee"},
+            "AirPods": {"avatar": "airpods.png", "voice": "af_heart",
+                        "speed": 1.05, "color": "E8E8E8", "desc": "airpods"},
+            "Hair Dryer": {"avatar": "hairdryer.png", "voice": "af_sky",
+                           "speed": 1.30, "color": "F48FB1", "desc": "dryer"},
+        }
+        ns14["CHAT_CHARACTERS"] = _chat14
+        ns14["_chat_sender"] = lambda s: next(
+            (k for k in _chat14 if k.lower() == (s or "").strip().lower()),
+            "Charger")
+        _avdir = os.path.join(HERE, "assets", "chat-avatars")
+        ns14["_chat_avatar_path"] = lambda name, cache_dir: os.path.join(
+            _avdir, _chat14[name]["avatar"])
+        def _avcirc14(path, size):
+            im = _Image14.open(path).convert("RGB").resize(
+                (size, size), _Image14.LANCZOS)
+            mask = _Image14.new("L", (size, size), 0)
+            _Draw14.Draw(mask).ellipse([0, 0, size, size], fill=255)
+            out = _Image14.new("RGBA", (size, size), (0, 0, 0, 0))
+            out.paste(im, (0, 0), mask)
+            return out
+        ns14["_chat_avatar_circle"] = _avcirc14
+        ns14["gradio_space_image"] = lambda *a, **k: False
+        ns14["hf_image"] = lambda *a, **k: False
+        ns14["perchance_image"] = lambda *a, **k: False
+        def _ph14(path, w, h, scene_idx=0):
+            im = _Image14.new("RGB", (w, h), (40, 10, 20))
+            _Draw14.Draw(im).text((20, h // 2), f"PLACEHOLDER {scene_idx}",
+                                  fill=(255, 255, 255))
+            im.save(path)
+            return path
+        ns14["placeholder_image"] = _ph14
+        ns14["_PLACEHOLDER_SCENES"] = []
+        _scr14 = {"title": "test", "messages": [
+            {"sender": "Charger", "text": "He drains me to TWO percent, then blames ME!",
+             "emotion": "tired", "twist": False},
+            {"sender": "Remote", "text": "Same here! He SLAPS me when the batteries die!",
+             "emotion": "angry", "twist": False},
+            {"sender": "Fridge", "text": "Guys, chill. He opens me at 3 AM for NOTHING.",
+             "emotion": "chill", "twist": False}],
+            "debate_question": "Who has it worst? Vote below.",
+            "tease": "Tomorrow, he fixes the charger with TAPE. Again.",
+            "thumbnail_text": "WHO HAS IT WORST?", "description": "t",
+            "hashtags": ["#t"], "category": "Entertainment"}
+        ns14["SCRIPT"] = _scr14
+        ns14["TOPIC"] = "test grid call"
+        ns14["DURATION_S"] = 30
+        # synthetic voice: 24kHz mono, one 0.22s sine burst per word
+        _sr24 = 24000
+        _voice = _np14.zeros(0)
+        _words14, _tim14, _t14 = [], [], 0.0
+        for _m in _scr14["messages"]:
+            _ms = _t14
+            for _wi, _wd in enumerate(_m["text"].split()):
+                _n = int(0.22 * _sr24)
+                _seg = 0.5 * _np14.sin(2 * _np14.pi * (180 + 40 * (_wi % 5))
+                                       * _np14.arange(_n) / _sr24)
+                _seg *= _np14.hanning(_n)
+                _voice = _np14.concatenate([_voice, _seg])
+                _words14.append({"text": _wd, "start": _t14,
+                                 "end": _t14 + 0.22})
+                _t14 += 0.30
+                _voice = _np14.concatenate(
+                    [_voice, _np14.zeros(int(0.08 * _sr24))])
+            _tim14.append((_ms, _t14 - 0.08))
+            _voice = _np14.concatenate(
+                [_voice, _np14.zeros(int(0.35 * _sr24))])
+            _t14 += 0.35
+        ns14["WORDS"] = _words14
+        ns14["TIMINGS"] = _tim14
+        import wave as _wave14
+        with _wave14.open(os.path.join(tmp14, "audio", "voice_raw.mp3"),
+                          "wb") as _w:
+            _w.setnchannels(1)
+            _w.setsampwidth(2)
+            _w.setframerate(_sr24)
+            _w.writeframes((_voice * 32767).astype(_np14.int16).tobytes())
+        _lines14, _slots14, _tw14 = ns14["_grid_cut_lines"](_scr14, None)
+        check("grid cut_lines: 3 lines, 6 slots, twist falls back to ~2/3",
+              len(_lines14) == 3 and len(_slots14) == 6
+              and _tw14 == 1 and all(
+                  abs(_lines14[i]["duration"] - 2.62) < 0.5
+                  for i in range(2)),
+              f"(slots={_slots14}, twist={_tw14})")
+        _segs14, _tot14 = ns14["_grid_timeline"](_lines14)
+        _twist14 = ns14["_grid_twist_dict"](_segs14, _tw14)
+        _pl14 = [s["punch_t"] for s in _segs14]
+        _bed14 = ns14["_grid_build_music_bed"](int(_tot14 * 44100),
+                                              _segs14, _pl14, _twist14,
+                                              _tot14 - 1.8)
+        check("grid music bed builds (A minor 104 BPM, RMS ~0.09)",
+              len(_bed14) == int(_tot14 * 44100)
+              and abs(float(_np14.sqrt(_np14.mean(_bed14 ** 2))) - 0.09) < 0.01,
+              f"(rms={float(_np14.sqrt(_np14.mean(_bed14 ** 2))):.3f})")
+        _mix14 = os.path.join(tmp14, "audio", "sim_mix.wav")
+        ns14["_grid_mix_audio"](_lines14, _segs14, _tot14, _pl14,
+                                _twist14, _mix14)
+        with _wave14.open(_mix14, "rb") as _w:
+            _n = _w.getnframes()
+            _mix = _np14.frombuffer(_w.readframes(_n),
+                                    dtype=_np14.int16).astype(float) / 32768.0
+        check("grid mix: peak normalized to 0.92, no clipping",
+              abs(float(_np14.max(_np14.abs(_mix))) - 0.92) < 0.01,
+              f"(peak={float(_np14.max(_np14.abs(_mix))):.3f})")
+        _panels14, _ph14 = ns14["_grid_fetch_panels"](_slots14, None)
+        check("grid panels fall back to placeholders (image fns stubbed off) and are recorded",
+              len(_panels14) == 6 and _ph14 == [0, 1, 2, 3, 4, 5],
+              f"(placeholders={_ph14})")
+        _gmp4, _gd, _gthumb = ns14["render_grid_video"](
+            _scr14, None, _lines14, _slots14, _panels14, _tw14)
+        _pmp4, _pd, _pthumb = ns14["render_phone_chat_video"](
+            _scr14, None, _lines14, _slots14, _tw14)
+        check("grid + phone videos render (durations match the timeline)",
+              os.path.exists(_gmp4) and os.path.exists(_pmp4)
+              and abs(_gd - _tot14) < 0.1 and abs(_pd - _tot14) < 0.1,
+              f"(grid={_gd:.2f}s phone={_pd:.2f}s expected={_tot14:.2f}s)")
+        # movement: two frames 0.4s apart DURING one speaking line
+        # must differ in the speaking avatar's region (the bounce).
+        def _frame14(mp4, tsec, out):
+            _run14(f"ffmpeg -y -v error -ss {tsec} -i {mp4} "
+                   f"-frames:v 1 {out}")
+            return _np14.asarray(
+                _Image14.open(out).convert("L"), dtype=float)
+        _f1 = _frame14(_pmp4, 1.0, os.path.join(tmp14, "mv1.jpg"))
+        _f2 = _frame14(_pmp4, 1.4, os.path.join(tmp14, "mv2.jpg"))
+        _avdiff = float(_np14.mean(_np14.abs(
+            _f1[378:478, 72:172] - _f2[378:478, 72:172])))
+        check("PHONE CHAT: the speaking avatar MOVES while talking (bounce, not static)",
+              _avdiff > 5.0, f"(avatar-region diff {_avdiff:.1f})")
+        _g1 = _frame14(_gmp4, 1.0, os.path.join(tmp14, "g1.jpg"))
+        _g2 = _frame14(_gmp4, 1.4, os.path.join(tmp14, "g2.jpg"))
+        _gdiff = float(_np14.mean(_np14.abs(
+            _g1[250:719, 24:532] - _g2[250:719, 24:532])))
+        check("GRID CALL: the speaking panel MOVES while talking (bounce + glow)",
+              _gdiff > 0.5, f"(panel-region diff {_gdiff:.2f})")
+        _gt = ns14["make_grid_thumbnail"](_panels14, _slots14,
+                                          _scr14["debate_question"],
+                                          os.path.join(tmp14, "gthumb.jpg"))
+        _pt = ns14["make_phone_thumbnail"](_pthumb,
+                                           os.path.join(tmp14, "pthumb.jpg"))
+        check("grid + phone thumbnails build (1080x1920 portrait)",
+              os.path.exists(_gt) and os.path.exists(_pt)
+              and _Image14.open(_gt).size == (1080, 1920)
+              and _Image14.open(_pt).size == (1080, 1920))
+    except Exception as e:
+        check(f"grid/phone sim ({type(e).__name__}: {str(e)[:200]})",
+              False)
+    # 15. FORGOTTEN VERSION POV + CAPTION RENAME + HANDHELD MOTION
+    #     + SPOKEN TEASE (2026-12-08, user direction): FV switches
+    #     from dark classical museum art to the photorealistic dark-
+    #     creepy POV fairy-tree format (hook + "Part 1 • Uncensored
+    #     Evidence" pill + bottom CAPTION). The bottom text is a
+    #     CAPTION everywhere now — the user corrected "quote" twice.
+    #     POV channels get continuous handheld wobble so the video
+    #     reads as REAL FOOTAGE, never stills. The tease is SPOKEN
+    #     in the last scene's narration AND shown — never text-only.
+    try:
+        import tempfile as _tf15
+        p1c15 = open(os.path.join(HERE, "src", "bot_part1.py")).read()
+        p3c15 = open(os.path.join(HERE, "src", "bot_part3.py")).read()
+        check("Forgotten Version is POV dark-creepy (photorealistic, "
+              "no museum art / oil painting)",
+              '"pov_hook": True' in p1c15
+              and '"pov_pill": "Uncensored Evidence"' in p1c15
+              and "photorealistic dark creepy first-person POV raw" in p1c15
+              and "dark classical oil painting" not in p1c15
+              and "museum art" not in p1c15)
+        _fv_neg15 = re.search(
+            r'"the-forgotten-version": \{.*?image_negative": \(([^)]*)\)',
+            p1c15, re.S)
+        check("FV image negative bans illustration/cartoon, allows "
+              "photorealistic",
+              _fv_neg15 is not None
+              and "illustration, cartoon" in _fv_neg15.group(1)
+              and "photorealistic" not in _fv_neg15.group(1))
+        check("FV_JSON_SPEC has hook_top / hook_bottom / caption / "
+              "part / pill, NO narrator / phone / chat_messages",
+              '"hook_top": "hook setup line' in p1c15
+              and '"caption": "one chilling first-person caption' in p1c15
+              and '"part": "Part 1"' in p1c15
+              and '"pill": "the Part 1 pill label' in p1c15
+              and "FV_JSON_SPEC" in p1c15
+              and "FV_JSON_SPEC if fv_pov else" in p1c15)
+        check("FV profile carries all 5 user style references "
+              "(underwater coffin, sealed cavern, fairy-fort radar, "
+              "Medusa scrolls, faeries book)",
+              all(k in p1c15 for k in
+                  ["The Unseen Evidence",
+                   "Sealed Folklore",
+                   "Irish Folklore Cover-up",
+                   "The Lost Text",
+                   "Irish History",
+                   "Tuatha De Danann",
+                   "ARCHAEOLOGICAL DISCOVERY"]))
+        check("FV topic bank has the discovery angles (coffin, sealed "
+              "cavern, fairy-fort radar, Medusa truth, faeries)",
+              all(k in p1c15 for k in
+                  ["underwater stone coffin",
+                   "sealed with concrete in 1982",
+                   "what radar found underneath the fairy fort",
+                   "the forgotten 2,000-year-old Greek truth",
+                   "the dark, forgotten Irish folklore"]))
+        check("caption rename sweep: no POV 'quote' field or Quote "
+              "style left in the bot source",
+              '"quote":' not in p1c15
+              and 'script["quote"]' not in p1c15
+              and 'Style: Quote' not in p3c15
+              and '"Hook", "Quote"' not in p3c15
+              and '"caption": "one chilling first-person caption' in p1c15)
+        check("hook is CONTRADICTORY (banger) in both POV profiles",
+              "CONTRADICTS" in p1c15
+              and "the opposite of what you'd expect" in p1c15
+              and "hook_note" in p1c15)
+        check("tease is SPOKEN in the last scene's narration (voice) "
+              "in the script prompts, never text-only",
+              "must speak the debate question" in p1c15
+              and "never end in silence" in p1c15)
+        check("every profile's system prompt ends with a debate + "
+              "tease (universal rule, all channels)",
+              all(k in p1c15 for k in
+                  ["tease naming the next absurd Short",
+                   "debate question + a 'Tomorrow, ...' tease naming "
+                   "the next",
+                   "tease naming the next creature",
+                   "'Next time, ...' tease naming the next chat",
+                   "'Tomorrow, ...' tease naming what happens next"]))
+        # --- functional: plan_shots handheld flag + renders ---
+        tmp15 = _tf15.mkdtemp(prefix="fv15-")
+        cut15 = p3c15.find("RESULT = run_bot()")
+        ns15 = {"__name__": "fv15", "OUT": tmp15, "log": lambda m: None}
+        # `run` + `ffprobe_duration` live in part1, not part3 — the
+        # exec'd part3 needs them (same pattern as §14).
+        def _run15(cmd, check=True):
+            r = subprocess.run(cmd, shell=True, capture_output=True,
+                               text=True)
+            if check and r.returncode != 0:
+                raise RuntimeError(
+                    f"CMD FAILED: {cmd}\n{r.stdout}\n{r.stderr}")
+            return r
+        ns15["run"] = _run15
+
+        def _dur15(path):
+            r = subprocess.run(
+                f'ffprobe -v error -show_entries format=duration -of '
+                f'default=noprint_wrappers=1:nokey=1 "{path}"',
+                shell=True, capture_output=True, text=True)
+            try:
+                return float(r.stdout.strip())
+            except Exception:
+                return 0.0
+        exec(compile(p3c15[:cut15], "bot_part3.py", "exec"), ns15)
+        _sc15 = [{"narration": "My stepmom checked into a luxury hotel",
+                  "emphasis": ["luxury"], "image_prompt": "x",
+                  "transition": "fade", "sfx": "none", "overlay": ""},
+                 {"narration": "So I checked into the room across "
+                               "the hallway",
+                  "emphasis": [], "image_prompt": "y",
+                  "transition": "fade", "sfx": "none", "overlay": ""}]
+        _w15, _t15 = [], 0.0
+        for _s in _sc15:
+            for _w in _s["narration"].split():
+                _w15.append({"text": _w, "start": _t15,
+                             "end": _t15 + 0.3})
+                _t15 += 0.3
+        _tim15 = [(0.0, 2.1), (2.1, 4.5)]
+        _prof_pov15 = {"kind": "shorts", "pace_s": 2.2,
+                       "pov_style": True, "max_shot_s": 12.0,
+                       "min_shot_s": 3.0}
+        _prof_plain15 = {"kind": "shorts", "pace_s": 2.2,
+                         "max_shot_s": 12.0, "min_shot_s": 3.0}
+        _shots_pov15 = ns15["plan_shots"]({"scenes": _sc15}, _w15,
+                                          _tim15, _prof_pov15)
+        _shots_plain15 = ns15["plan_shots"]({"scenes": _sc15}, _w15,
+                                            _tim15, _prof_plain15)
+        check("plan_shots marks EVERY shot handheld for POV profiles, "
+              "none for plain profiles",
+              len(_shots_pov15) > 0
+              and all(sh.get("handheld") for sh in _shots_pov15)
+              and all(not sh.get("handheld")
+                      for sh in _shots_plain15))
+        # a noisy test image (motion is measurable on it)
+        import random as _rnd15
+        from PIL import Image as _Image15
+        _img15 = _Image15.new("RGB", (540, 960))
+        _px15 = _img15.load()
+        _r15 = _rnd15.Random(7)
+        for _yy in range(0, 960, 12):
+            for _xx in range(0, 540, 12):
+                _c = (_r15.randint(0, 255), _r15.randint(0, 255),
+                      _r15.randint(0, 255))
+                for _dy in range(12):
+                    for _dx in range(12):
+                        _px15[_xx + _dx, _yy + _dy] = _c
+        _imgf15 = os.path.join(tmp15, "test.jpg")
+        _img15.save(_imgf15, quality=90)
+        _shot15 = dict(_shots_pov15[0])
+        _shot15["start"] = 0.0
+        _pil_out15 = os.path.join(tmp15, "handheld.mp4")
+        ns15["render_shot_pil"](_imgf15, _shot15, 2.0, 540, 960, 30,
+                                _pil_out15)
+        import numpy as _np15
+        def _fr15(mp4, tsec, out):
+            _r = ns15["run"](f"ffmpeg -y -v error -ss {tsec} -i {mp4} "
+                             f"-frames:v 1 {out}")
+            return _np15.asarray(_Image15.open(out).convert("L"),
+                                 dtype=float)
+        _f15a = _fr15(_pil_out15, 0.5, os.path.join(tmp15, "h1.jpg"))
+        _f15b = _fr15(_pil_out15, 0.9, os.path.join(tmp15, "h2.jpg"))
+        _hdiff15 = float(_np15.mean(_np15.abs(_f15a - _f15b)))
+        check("PIL handheld render moves continuously (frames 0.4s "
+              "apart differ — real-footage feel, not stills)",
+              os.path.exists(_pil_out15) and _hdiff15 > 1.0,
+              f"(frame diff {_hdiff15:.1f})")
+        _zp_out15 = os.path.join(tmp15, "zoompan-handheld.mp4")
+        ns15["render_shot"](_imgf15, "zin", 2.0, 540, 960, 30,
+                            _zp_out15, slow=True, handheld=True)
+        check("zoompan handheld render works (long-form FV path)",
+              os.path.exists(_zp_out15)
+              and abs(_dur15(_zp_out15) - 2.0) < 0.2)
+        # --- functional: FV overlays ASS (hook + caption + tease) ---
+        _prof_fv15 = {"width": 1920, "height": 1080,
+                      "pov_hook": True,
+                      "pov_pill": "Uncensored Evidence"}
+        _scfv15 = {"hook_top": "AN IRISH FARMER CUT DOWN A FAIRY "
+                               "TREE IN 1974",
+                   "hook_bottom": "WHAT WAS SEALED IN THE MOUND "
+                                  "BENEATH IT",
+                   "caption": "The family fled their farm forty-eight "
+                              "hours after. They left everything behind.",
+                   "part": "Part 1",
+                   "pill": "Sealed Folklore",
+                   "tease": "Tomorrow, the Baba Yaga.",
+                   "scenes": [{"narration": "An Irish farmer cut down "
+                                            "a fairy tree in 1974",
+                               "emphasis": [], "image_prompt": "x",
+                               "transition": "fade", "sfx": "none",
+                               "overlay": "1974 • County Clare"},
+                              {"narration": "What was sealed in the "
+                                           "mound beneath it",
+                               "emphasis": [], "image_prompt": "y",
+                               "transition": "fade", "sfx": "none",
+                               "overlay": ""}]}
+        _assfv15 = os.path.join(tmp15, "fv.ass")
+        ns15["build_overlays_ass"](_scfv15, _tim15, _prof_fv15, _assfv15)
+        _txtfv15 = open(_assfv15).read()
+        _flatfv15 = _txtfv15.replace("\\N", " ")
+        check("FV overlays ASS has Hook + Caption + Tease (fairy-tree "
+              "format, per-script pill label)",
+              "Style: Hook" in _txtfv15
+              and "Style: Caption" in _txtfv15
+              and "Style: Tease" in _txtfv15
+              and "AN IRISH FARMER CUT DOWN A FAIRY TREE IN 1974" in _flatfv15
+              and "WHAT WAS SEALED IN THE MOUND BENEATH IT" in _flatfv15
+              and "Sealed Folklore" in _txtfv15
+              and "Uncensored Evidence" not in _txtfv15
+              and "The family fled their farm forty-eight hours" in _flatfv15
+              and "Tomorrow, the Baba Yaga." in _flatfv15)
+        _fits15, _bad15 = ns15["captions_fit_ass"](_assfv15, _prof_fv15)
+        check("FV hook + caption + tease lines fit the frame "
+              "(captions_fit_ass)",
+              _fits15, f"bad={_bad15}")
+    except Exception as e:
+        check(f"FV POV / caption / handheld sim "
+              f"({type(e).__name__}: {str(e)[:200]})", False)
     print(f"SELF-TEST: {'ALL PASS' if not fails else 'FAILED: ' + ', '.join(fails)}")
     return 0 if not fails else 1
 
