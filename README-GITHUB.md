@@ -19,6 +19,12 @@ Videos here are stills + Ken Burns motion (same as the Colab bot
 before animation was added). For animated videos, run the Colab
 notebook instead.
 
+**Auto-upload to YouTube (OFF by default):** the workflow can also
+upload the finished Short straight to YouTube — see
+[YOUTUBE-AUTOUPLOAD-SETUP.md](YOUTUBE-AUTOUPLOAD-SETUP.md). It
+stays off until you finish the one-time OAuth setup and set the
+repo variable `YT_UPLOAD=true`. First uploads are Unlisted.
+
 **Cost:** $0. Public repo = unlimited free minutes. (Private repo =
 2,000 min/month free — one run is ~15-25 min, 3 runs/day is
 ~1,350-2,250 min/month, so public is the safe choice. The repo has
