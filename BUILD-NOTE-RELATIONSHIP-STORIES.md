@@ -141,3 +141,127 @@ videos ready before the first post).
   to push). First live run should be a manual
   `relationship-stories` dispatch, QC'd personally before calling
   it good.
+
+---
+
+## UPDATE — POV RAW-FOOTAGE visual style (2026-12-08, user direction)
+
+The 3D Pixar style above is SUPERSEDED. Sahil sent 4 viral reference
+images (5.4M–6.1M views each) from @ItHappenedToMe_Stories and wants
+THIS exact style for "our romantic heartbreak channel" (It Happened
+To Me). The references are the spec:
+
+- **POV / first-person "raw footage"**: the camera is the narrator's
+  eyes — you are THERE. Examples from the refs: sitting in a police
+  car at night watching an arrest; peeking from a hotel doorway at
+  the stepmom + a man in the hallway; standing in an elevator
+  watching movers + the stepmom on the phone; sitting in a car at
+  the airport blocking the fiancé's car. Every scene is a realistic,
+  cinematic, PHOTOREALISTIC POV shot (night lighting, rain, flashing
+  police lights, hotel hallway, elevator mirrors, airport tarmac).
+- **A hand holds a phone in the foreground showing the chat** — the
+  chat is the EVIDENCE (MOM: "DO NOT OPEN THE DOOR", "ME: I gave
+  them everything", "EX: MOVE YOUR CAR RIGHT NOW!!").
+- **The culprit is visible in the scene** (stepmom, fiancé, movers).
+- **Big bold hook text at the top** (white + yellow + red, thick
+  black outline, all-caps, two-part setup + twist): "MY STEPMOM
+  CHECKED INTO A LUXURY HOTEL... SO I CHECKED INTO THE ROOM ACROSS
+  THE HALLWAY".
+- **"Part 1 • X.XM Views • Raw Footage" pill** near the top.
+- **A quote at the bottom** in white serif/italic: "She told my dad
+  her flight was delayed until morning. I took the flight before
+  hers."
+- First-person, betrayal → twist → justice, high stakes, "Part 1"
+  (multi-part, leaves the viewer wanting Part 2).
+- Narrator varies by story: sometimes male, sometimes female,
+  sometimes both — whichever fits the story (user-confirmed).
+
+### What changed in code
+- `src/bot_part1.py` — profile: `pov_style: True`;
+  `image_style` is now "photorealistic first-person POV raw footage,
+  cinematic, realistic lighting, shot on a phone camera, like a real
+  recorded event"; `image_negative` now BANS illustration/cartoon/3D
+  render/Pixar/anime/painting (and no longer bans photorealistic);
+  `caption_margin_v` 220 → 320 (the hook block sits at the very top,
+  captions start below it); `kokoro_voice_male: "am_adam"` +
+  `voice_male: "en-US-ChristopherNeural"` (narrator voices).
+  System prompt rewritten for the POV style (rules 1–12: two-part
+  hook, Part 1, quote, narrator, POV image prompts, the phone rule).
+  New `REL_JSON_SPEC` (used instead of SCRIPT_JSON_SPEC for pov
+  profiles): adds `narrator`, `hook_top`, `hook_bottom`, `quote`,
+  `part`, `chat_messages`, per-scene `phone` / `phone_mode`
+  ("chat"|"call") / `caller`. `generate_script` normalizes all of
+  them (narrator defaults female, part defaults "Part 1",
+  hook_top/hook_bottom fall back to the title/hook line, phone_mode
+  coerced to chat/call). New `_edge_voice(prof, script)` helper —
+  Edge TTS now uses the narrator's voice too (all three Edge call
+  sites in `synth_voice`/`_synth_per_scene` use it).
+  `_synth_kokoro` picks `kokoro_voice_male` when the script's
+  narrator is male, else `kokoro_voice`, and logs the pick.
+- `src/bot_part3.py` — phone overlay: `_render_phone_image()`
+  (PIL, 430×780 RGBA — chat mode with light iMessage-style bubbles,
+  ME blue on the right, others grey on the left with sender names;
+  call mode with dark incoming-call screen, caller name, avatar
+  initial, red Decline / green Accept) + `_pov_phone_images()` +
+  paste in `render_shot_pil` (fixed in frame, gentle hold bob,
+  bottom-right, clear of captions and the quote). `run_bot`
+  attaches the overlay ONLY to scenes flagged `"phone": true`
+  (chat or call mode); if the model flagged none, defaults to
+  scene 0 + the twist scene; NEVER the last scene (the quote sits
+  at the bottom there). Hook + Quote ASS overlays in `build_ass`
+  (pov only): Hook style (Anton 56, white setup / gold twist, top,
+  first ~3.5s, + "Part 1 • Raw Footage" pill line) and Quote style
+  (DejaVu Serif italic 44, bottom, last scene). `captions_fit_ass`
+  now also measures Hook/Quote lines (split on \N, serif font for
+  Quote). `write_upload_pack` says "photorealistic POV raw-footage
+  style visuals" for pov profiles.
+- `run_github.py` — self-test §12 (POV raw-footage): static checks
+  for the profile/spec/voice/phone/hook-quote wiring + functional
+  checks (phone chat + call overlays render 430×780 RGBA; a fake
+  POV script builds an ASS containing Hook + Quote + Part 1 pill
+  and `captions_fit_ass` passes).
+- `topics.json` — UNCHANGED (15 topics, first is still the
+  approved mother-in-law house-sale topic).
+- `muse_bot.py` + both notebooks — rebuilt.
+
+### The phone rule (user direction, locked)
+The phone is a STORYTELLING DEVICE, never decoration. It appears
+ONLY when it DOES something in the scene:
+1. The narrator RECORDS on it (the phone IS the recording device —
+   the "Raw Footage" feel, filming the culprit/scene).
+2. The narrator LOOKS at it (checking a message, reading the chat,
+   seeing the evidence).
+3. A CALL comes in (incoming call scene — the phone rings, the
+   narrator sees who is calling).
+4. Anything else relevant (a document/photo/receipt on the phone, a
+   notification, etc.).
+Pure ACTION scenes (culprit, confrontation, location) get NO phone —
+just the POV shot. The generated scene image itself must NEVER
+contain a phone (the system prompt forbids it) — the video
+composites the phone overlay. The overlay is the evidence device.
+
+### Burgundy + gold — where they survive
+The scenes are realistic (no burgundy/gold palette in the images).
+Burgundy + gold survive ONLY in the title/hook text (gold twist
+line), the captions (white words, gold emphasis) and the burgundy-box
+callouts. The channel branding is carried by the text, not the
+scenes.
+
+### Honest limits (POV update)
+- The phone overlay is a DRAWN phone (PIL bubbles / call screen),
+  not a photo of a hand holding a phone — it reads clearly and
+  matches the refs' chat, but it is not a photorealistic hand.
+- POV photorealism depends on the image model: FLUX.1-schnell via
+  the Gradio Space is the current source; if a prompt trips the
+  content filter, the Fix-6 sanitized retry runs, then the generic
+  prompt. A fully photorealistic culprit face is best-effort (AI
+  faces vary); the POV framing + lighting carry the "real footage"
+  feel more than any single face.
+- The hook/quote overlays are BURNED text (ASS), not part of the
+  generated image — they always render, even if an image is weak.
+- Narrator-voice selection is proven only in code (static +
+  smoke test): a live run with a male-narrator script is still
+  needed to hear am_adam narrate a full Short.
+- No live GitHub run has used the POV style yet — first live run
+  after push must be QC'd personally (hook text, quote, phone
+  overlay, photorealistic scenes) before calling it good.
