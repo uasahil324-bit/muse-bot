@@ -27,6 +27,15 @@
 # KEYS: GROQ_API_KEY + PIXABAY_API_KEY must be added as repo Secrets
 # (Settings -> Secrets and variables -> Actions). They are never
 # written to any file.
+#
+# AUTO-UPLOAD (OFF BY DEFAULT): the workflow can also upload the
+# finished Short straight to YouTube (Data API v3) — see
+# YOUTUBE-AUTOUPLOAD-SETUP.md. It is OFF until Sahil finishes the
+# one-time OAuth setup and sets the repo variable YT_UPLOAD=true.
+# First uploads are UNLISTED on purpose — check the video, then go
+# Public (set repo variable YT_PRIVACY=public, or flip it in
+# YouTube Studio). Upload failure never fails the run: the video +
+# thumbnail + upload pack are already saved as an artifact.
 
 name: Muse Bot — Daily Shorts
 
@@ -137,3 +146,26 @@ jobs:
           name: bot-output-${{ github.run_number }}
           path: output/
           retention-days: 30
+
+      # ---- YouTube auto-upload (OFF BY DEFAULT) ----
+      # Runs only when the repo variable YT_UPLOAD is "true" AND all
+      # three YT_* secrets exist. The artifact above is already
+      # saved, so an upload failure can never lose the video.
+      # continue-on-error: true is a second safety net — the run
+      # stays green even if YouTube rejects the upload.
+      - name: Install YouTube upload deps (optional, non-fatal)
+        if: ${{ vars.YT_UPLOAD == 'true' }}
+        run: |
+          pip install -q -r requirements-upload.txt \
+            || echo "YouTube upload deps failed to install — skipping auto-upload, artifact already saved."
+      - name: Auto-upload Short to YouTube (optional)
+        if: ${{ vars.YT_UPLOAD == 'true' && secrets.YT_CLIENT_ID != '' && secrets.YT_CLIENT_SECRET != '' && secrets.YT_REFRESH_TOKEN != '' }}
+        continue-on-error: true
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: |
+          python3 upload_youtube.py \
+            --privacy "${{ vars.YT_PRIVACY || 'unlisted' }}" \
+            || echo "AUTO-UPLOAD FAILED (see log above) — video is safe in the artifact, upload it manually from the Actions tab."
