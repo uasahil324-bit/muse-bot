@@ -93,7 +93,10 @@ def clean_image_prompt(prompt, prof, vertical):
               "frame edges, full subject visible with clear space "
               "around it, safe for 9:16 crop (user rule, Dec 8: "
               "photo thoda frame ke andar, bahar crop ho jaye, "
-              "subject saaf rahe)")
+              "subject saaf rahe), background best suited to the "
+              "food, food in sharp focus as the hero of the frame, "
+              "background complementary and softly blurred, food is "
+              "the clear focal point (user rule, Dec 8)")
     else:
         p += ", 16:9 widescreen composition"
     if prof.get("diagram_style"):

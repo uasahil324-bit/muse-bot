@@ -1722,7 +1722,7 @@ def self_test():
               and "failing loud instead of shipping the rejected" in p3
               and 'if prof.get("_long_form"):' in p3)
         check("grid/phone music is the v3.2 sad-funny bed (A minor 104 BPM, ducked, beat-anchored)",
-              "_GRID_MUSIC_SCALE = 0.15" in p3
+              "_GRID_MUSIC_SCALE = 0.25" in p3
               and "_GRID_DUCK_DEPTH = 0.70" in p3
               and "104.0" in p3
               and "def _grid_add_wah_glide(" in p3
@@ -3125,9 +3125,13 @@ def self_test():
               and '"seed"' not in _cf_body
               and 'body = {"prompt": _cap_prompt(prompt)}' in _cf_body)
         _p3 = open(os.path.join(HERE, "src", "bot_part3.py")).read()
-        check("chat music bed scale is 0.15 (0.40 measured as loud "
-              "as the voice in gaps, run 48106564741)",
-              "_GRID_MUSIC_SCALE = 0.15" in _p3)
+        check("chat music bed scale is 0.25 (0.40 put gaps as loud "
+              "as voice, run 48106564741; 0.15 put gaps at -74.6 dB "
+              "because the bed only existed under voice, run "
+              "48124396397 — bed is now continuous)",
+              "_GRID_MUSIC_SCALE = 0.25" in _p3
+              and "CONTINUOUS bed (Dec 8 fix" in _p3
+              and "while mb < min(total_s - 0.4, end_card_start):" in _p3)
         _sc = open(os.path.join(HERE, "src", "bot_selfcheck.py")).read()
         check("self-check: pace check exempt for chat formats "
               "(phone/grid are single-screen by design)",

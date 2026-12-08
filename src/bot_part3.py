@@ -1807,12 +1807,15 @@ _GRID_LEAD_IN_S = 0.25     # quiet music bed before the first line
 _GRID_END_CARD_S = 1.8     # debate + tease card at the end
 _GRID_FADE_OUT_S = 0.30    # fade out the last 0.3s
 _GRID_SR = 44100
-_GRID_MUSIC_SCALE = 0.15   # music bed x0.15 (Dec 8 live proof: at
-                           # 0.40 the bed in gaps measured -23.1 dB
-                           # = as loud as the voice at -23.0 dB, so
-                           # the music check failed every chat render.
-                           # At 0.15 the bed sits ~12 dB under the
-                           # voice: audible, never competing.)
+_GRID_MUSIC_SCALE = 0.25   # music bed x0.25 (Dec 8: 0.40 put gaps
+                           # at -23.1 dB = as loud as the voice
+                           # (-23.0 dB) — FAIL. 0.15 put gaps at
+                           # -74.6 dB (bed only existed under voice,
+                           # gaps were silent) — FAIL the other way.
+                           # The bed is now CONTINUOUS (gaps included),
+                           # so 0.25 should put gaps ~15-25 dB below
+                           # the voice: audible, never competing.
+                           # Check needs 6-40 dB gap. Live run proves.)
 _GRID_DUCK_DEPTH = 0.70    # ducking depth under voices (v3.1 fix)
 _GRID_DING_AMP = 0.09
 _GRID_DING_DUR = 0.10
@@ -2008,26 +2011,31 @@ def _grid_build_music_bed(total_samples, segs, punchlines, twist,
               76, 74, 72, 74]
     roots = [45, 41, 48, 43]  # Am, F, C, G
     n8 = 0
+    # CONTINUOUS bed (Dec 8 fix, run 48124396397): the old loop built
+    # the bed ONLY inside voice segments (voice_start..voice_end),
+    # so the gaps between chat messages had NO bed at all — gaps
+    # measured -74.6 dB (silence) and the self-check failed
+    # music-low-under-voice (needs gaps 6-40 dB below voice, i.e.
+    # the bed AUDIBLE in gaps but clearly below the voice). Now the
+    # eighth-note grid runs continuously from 0 to the end card, so
+    # every gap has bed. Ducking (0.70) still drops it under voices.
+    mb = 0.0
+    while mb < min(total_s - 0.4, end_card_start):
+        is_down = (n8 % 2 == 0)
+        mel = melody[n8 % len(melody)]
+        _grid_add_pluck(sig, mb, mel)
+        if is_down:
+            _grid_add_thump(sig, mb, roots[(n8 // 2) % 4])
+        if mb >= 9.0:
+            _grid_add_musicbox(sig, mb, mel)
+        if mb >= 18.0:
+            _grid_add_pluck(sig, mb, mel - 4, amp=0.06)
+        _grid_add_shaker(sig, mb + 0.5 * eighth, dur=0.04)
+        if n8 % 2 == 1:
+            _grid_add_woodblock(sig, mb)
+        n8 += 1
+        mb += eighth
     for i, s in enumerate(segs):
-        beat = s["voice_start"]
-        line_end = s["voice_end"] + 0.05
-        mb = beat
-        while mb < min(line_end, total_s - 0.4):
-            off = mb - beat
-            is_down = (n8 % 2 == 0)
-            mel = melody[n8 % len(melody)]
-            _grid_add_pluck(sig, mb, mel)
-            if off == 0.0 or is_down:
-                _grid_add_thump(sig, mb, roots[(n8 // 2) % 4])
-            if mb >= 9.0:
-                _grid_add_musicbox(sig, mb, mel)
-            if mb >= 18.0:
-                _grid_add_pluck(sig, mb, mel - 4, amp=0.06)
-            _grid_add_shaker(sig, mb + 0.5 * eighth, dur=0.04)
-            if n8 % 2 == 1:
-                _grid_add_woodblock(sig, mb)
-            n8 += 1
-            mb += eighth
         _grid_add_pluck(sig, punchlines[i], mel + 12, dur=0.22,
                         amp=0.10)
     # Twist drop: the bed dips to 40% while the twist lands, with a
@@ -2368,8 +2376,9 @@ def _grid_mix_audio(lines, segs, total_dur, punchlines, twist,
     """The v3.2 audio mix: per-line voices (0.95 gain, 15ms click
     fade, 80ms fade-in on the first line), ding on every line
     start, punchline SFX, the beat-aligned sad-funny bed
-    (x0.40, ducked 0.70 under voices), 0.3s fade-out, peak
-    normalize 0.92. Returns out_wav."""
+    (continuous across the whole video incl. gaps, x0.25, ducked
+    0.70 under voices), 0.3s fade-out, peak normalize 0.92.
+    Returns out_wav."""
     sr = _GRID_SR
     total_samples = int(total_dur * sr)
     end_card_start = total_dur - _GRID_END_CARD_S
