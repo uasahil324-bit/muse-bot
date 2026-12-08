@@ -344,8 +344,17 @@ PROFILES = {
     "caption_secondary": "FFD21F", # upcoming word -> gold
     "caption_outline": 8,
     "caption_align": 8,            # top-center (upper area, never bottom 20%)
-    "caption_margin_v": 220,
+    "caption_margin_v": 320,            # POV style: hook block sits at
+                                   # the very top (y~50-240), so karaoke
+                                   # captions start below it (y~320+)
     "watermark_default": "",
+    # POV RAW-FOOTAGE style (2026-12-08, user direction — viral refs
+    # from @ItHappenedToMe_Stories, 5.4M-6.1M views each): the video
+    # looks like REAL recorded footage from the narrator's own eyes,
+    # NOT 3D Pixar illustrations. Burgundy + gold survive ONLY in the
+    # title/hook text and captions — the scenes themselves are
+    # realistic (night, rain, hotel hallway, elevator, airport, ...).
+    "pov_style": True,
     # Callouts: WHITE text on a solid BURGUNDY box (BorderStyle 3 =
     # opaque box, BackColour fills it). Plain burgundy TEXT on dark
     # scenes is unreadable, so burgundy only ever appears as a box,
@@ -359,18 +368,29 @@ PROFILES = {
                                    # (Target Quality A, HH hours
                                    # training) — warm, expressive,
                                    # dramatic first-person narration.
-                                   # Fallback if it fails: am_adam.
+                                   # DEFAULT narrator (female). If the
+                                   # script says narrator is male, the
+                                   # male voice below is used instead.
+    "kokoro_voice_male": "am_adam",  # verified real Kokoro-82M male
+                                   # voice — used when the script's
+                                   # narrator is male (story's "I" is
+                                   # a man). Fallback: am_fenrir.
+    "voice_male": "en-US-ChristopherNeural",  # Edge male voice, same
+                                   # narrator rule as Kokoro above
     "kokoro_speed": 1.0,
     "n_scenes": 10,                # 9-11 scenes per Short
     "wpm": 150,                    # ~110-130 words at 45-60s
     "twist_flag": True,            # mark the big-twist scene with
                                    # "twist": true (plan_shots freezes
                                    # its last shot for 0.7s)
-    "image_style": ("3D Pixar-style illustration, dramatic lighting, "
-                    "deep burgundy and warm gold color palette, "
-                    "emotional, cinematic, high detail"),
-    "image_negative": ("photorealistic, photo, blurry, low quality, deformed, "
-                       "watermark, text, words, letters, signage, logo"),
+    "image_style": ("photorealistic first-person POV raw footage, "
+                    "cinematic, realistic lighting, shot on a phone "
+                    "camera, like a real recorded event — the "
+                    "narrator's own point of view, you are there"),
+    "image_negative": ("illustration, cartoon, 3D render, Pixar, anime, "
+                       "painting, drawing, CGI, blurry, low quality, "
+                       "deformed, watermark, text, words, letters, "
+                       "signage, logo"),
     "thumb_text_color": "FFD21F",
     "publish_et": "09:00",
     "system_prompt": (
@@ -379,37 +399,68 @@ PROFILES = {
         "women 25-54). Niche: relationship drama stories — betrayal / "
         "cheating, wedding drama, family / in-law chaos, revenge / "
         "justice. First-person narration ('My mother-in-law...', 'My "
-        "husband...'). RULES (never break them): 1) HOOK FIRST — the "
-        "FIRST LINE is a BANGER statement: the most shocking moment of "
-        "the story, with NUMBERS where possible (a dollar amount, a "
-        "price, a count — e.g. 'My mother-in-law sold my $500,000 "
-        "house for $50,000'). No setup, no warmup. First visual must "
-        "match the first line. A stranger must understand the stakes "
-        "in 1 second. 2) HIGH STAKES throughout — money, property, "
-        "family, marriage or freedom is on the line in EVERY scene; "
-        "never a low-stakes moment. 3) A NEW shocking detail every "
-        "scene — mini-hook / re-hook every 2-3 scenes (open loop, "
-        "question, twist, absurd reveal); zero filler, zero boring "
-        "moments; retention must hold to the last second. 4) ONE BIG "
-        "mid-video TWIST that REFRAMES everything (the person you "
-        "trusted was in on it; the buyer was her boyfriend; the money "
-        "is already gone) — the twist changes what the earlier scenes "
-        "meant. 5) End with a debate question ('Was I wrong to...? "
-        "Comment below — I read them all.') + a 'Tomorrow, ...' tease "
-        "naming what happens next (e.g. what the husband did next). "
-        "NEVER say the word 'subscribe'. 6) Punchy lines — short, "
-        "sharp, punch last in its line. 7) RELATABLE — everyday family "
-        "situations everyone knows (weddings, in-laws, money secrets, "
-        "cheating). 8) First person throughout ('I', 'my'). 9) Image "
-        "prompts: 3D Pixar-style illustration, dramatic lighting, "
-        "BURGUNDY and GOLD color palette, emotional, cinematic. EVERY "
-        "image_prompt MUST repeat the SAME SHORT character tags (2-4 "
-        "words each, e.g. 'young woman, brown ponytail' / 'older "
-        "mother-in-law, grey bun') so the characters stay consistent "
-        "across scenes — never describe the same person differently "
-        "in two scenes. Keep image_prompts SHORT (one sentence, under "
-        "25 words). Never photorealistic, no text / words / "
-        "signage in images."
+        "husband...'). VISUAL STYLE — POV RAW FOOTAGE (this is the "
+        "whole look, copy the viral format): every scene is a "
+        "PHOTOREALISTIC first-person POV shot, like a real phone "
+        "recording of the event — the camera is the narrator's own "
+        "eyes, you are THERE (night street, rain, flashing police "
+        "lights, hotel hallway, elevator mirrors, airport tarmac, "
+        "living room at 3 AM). The CULPRIT is visible in the scene "
+        "(the stepmom, the fiance, the movers). NEVER 3D, never "
+        "illustration, never cartoon. RULES (never break them): 1) "
+        "HOOK FIRST — the FIRST LINE is a BANGER two-part statement: "
+        "a shocking setup + a twist ('MY STEPMOM CHECKED INTO A "
+        "LUXURY HOTEL... SO I CHECKED INTO THE ROOM ACROSS THE "
+        "HALLWAY'). Put it in hook_top (setup, white) and hook_bottom "
+        "(twist, gold). A stranger must understand the stakes in 1 "
+        "second. Mark it 'Part 1' — this story continues, the viewer "
+        "must want Part 2. 2) HIGH STAKES throughout — money, "
+        "property, family, marriage or freedom is on the line in "
+        "EVERY scene; never a low-stakes moment. 3) A NEW shocking "
+        "detail every scene — mini-hook / re-hook every 2-3 scenes "
+        "(open loop, question, twist, absurd reveal); zero filler, "
+        "zero boring moments; retention must hold to the last second. "
+        "4) ONE BIG mid-video TWIST that REFRAMES everything (the "
+        "person you trusted was in on it; the buyer was her "
+        "boyfriend; the money is already gone) — the twist changes "
+        "what the earlier scenes meant. 5) End with a debate question "
+        "('Was I wrong to...? Comment below — I read them all.') + a "
+        "'Tomorrow, ...' tease naming what happens next (e.g. what "
+        "the husband did next). NEVER say the word 'subscribe'. 6) "
+        "Punchy lines — short, sharp, punch last in its line. 7) "
+        "RELATABLE — everyday family situations everyone knows "
+        "(weddings, in-laws, money secrets, cheating). 8) First person "
+        "throughout ('I', 'my'). 9) NARRATOR: set 'narrator' to "
+        "'male' or 'female' — whoever 'I' is in THIS story (a story "
+        "about 'my fiance' is usually female; about 'my wife' is "
+        "usually male; pick what fits the story). 10) QUOTE: one "
+        "chilling first-person quote for the bottom of the video "
+        "('She told my dad her flight was delayed until morning. I "
+        "took the flight before hers.'). 11) IMAGE PROMPTS: "
+        "photorealistic POV — describe what the narrator SEES from "
+        "their own eyes: the LOCATION, the CULPRIT, the ACTION, the "
+        "lighting (night, rain, neon, hallway lamps). Keep prompts "
+        "SHORT (one sentence, under 25 words). Repeat the SAME SHORT "
+        "character tags (2-4 words each, e.g. 'young woman, brown "
+        "ponytail' / 'older mother-in-law, grey bun') so the same "
+        "person looks the same across scenes. Never put text / words / "
+        "signage in images. 12) THE PHONE — A STORYTELLING DEVICE, "
+        "NEVER DECORATION: the phone appears ONLY when it DOES "
+        "something in the scene: (a) the narrator RECORDS on it (the "
+        "phone IS the recording device — the 'Raw Footage' feel, "
+        "filming the culprit/scene); (b) the narrator LOOKS at it "
+        "(checking a message, reading the chat, seeing the evidence); "
+        "(c) a CALL comes in (the phone rings, the narrator sees who "
+        "is calling); (d) anything else relevant (a document, photo, "
+        "receipt, notification on the phone). Mark exactly those "
+        "scenes with \"phone\": true (1-3 scenes max) and set "
+        "\"phone_mode\": \"chat\" for looking/evidence or \"call\" "
+        "for an incoming call (with \"caller\": the caller's name). "
+        "Scenes about pure ACTION (the culprit, the confrontation, "
+        "the location) get NO phone — just the POV shot. Never put a "
+        "phone in an image_prompt; the video composites the phone "
+        "overlay itself. List the evidence messages in "
+        "'chat_messages' (sender + short text, max 4)."
     ),
 },
 }
@@ -860,6 +911,48 @@ SCRIPT_JSON_SPEC = """Return ONLY valid JSON, no markdown, no commentary:
  "category": "Entertainment or Education"
 }"""
 
+# Relationship Stories (It Happened To Me) — POV RAW-FOOTAGE spec.
+# Same base fields as SCRIPT_JSON_SPEC plus the POV format fields:
+# narrator (male/female — whoever "I" is), two-part hook
+# (hook_top setup in white / hook_bottom twist in gold), a bottom
+# quote, the "Part 1" marker, the evidence chat messages shown on
+# the phone overlay, and a per-scene "phone" flag (true ONLY when
+# the scene is about PROOF — a message/document/receipt that exposes
+# the lie; action scenes get NO phone).
+REL_JSON_SPEC = """Return ONLY valid JSON, no markdown, no commentary:
+{
+ "title": "punchy curiosity title, under 100 chars",
+ "narrator": "male or female — whoever 'I' is in this story",
+ "hook_line": "first spoken line (the most absurd/shocking moment)",
+ "hook_top": "hook setup line, ALL CAPS (white text on screen)",
+ "hook_bottom": "hook twist line, ALL CAPS (gold text on screen)",
+ "quote": "one chilling first-person quote for the bottom of the video",
+ "part": "Part 1",
+ "chat_messages": [
+   {"sender": "MOM", "text": "short evidence message, max 12 words"},
+   {"sender": "ME", "text": "short reply, max 12 words"}
+ ],
+ "scenes": [
+   {"narration": "spoken line(s) for this scene",
+    "image_prompt": "photorealistic POV description — what the narrator SEES from their own eyes: location, culprit, action, lighting. No phone in the image, no text in image",
+    "emphasis": ["key", "words"],
+    "transition": "fade|slide|whip|impact|push|pull",
+    "sfx": "whoosh|pop|hit|tick|none",
+    "overlay": "",
+    "phone": false,
+    "phone_mode": "chat",
+    "caller": "",
+    "twist": false}
+ ],
+ "debate_question": "ending debate question",
+ "tease": "Tomorrow, ... (next video tease)",
+ "description": "2-3 sentence video description",
+ "hashtags": ["#tag1", "#tag2"],
+ "thumbnail_text": "2-4 WORDS IN CAPS",
+ "category": "Entertainment"
+}
+Rules: "phone" is true ONLY when the phone DOES something in the scene — (a) the narrator RECORDS on it (the phone is the recording device, the Raw Footage feel), (b) the narrator LOOKS at it (reads a message/chat/evidence), (c) a CALL comes in ("phone_mode": "call", "caller": the caller's name), (d) anything else relevant (a document, photo, receipt, notification on the phone). 1-3 phone scenes max. Pure ACTION scenes (culprit, confrontation, location) have "phone": false. "chat_messages" holds the evidence messages shown on the phone (max 4). "narrator" must be exactly "male" or "female"."""
+
 # Chat Stories: a text-message conversation, not scenes. Each message
 # is one bubble on screen, spoken in its sender's own Kokoro voice.
 CHAT_JSON_SPEC = """Return ONLY valid JSON, no markdown, no commentary:
@@ -986,6 +1079,10 @@ def generate_script(topic, prof, duration_s):
         # video. (A stub chat script would ship a fake conversation.)
         raise RuntimeError(
             "Groq chat script failed 3x — aborting run (no stub video).")
+    # POV raw-footage profiles (It Happened To Me) use the
+    # relationship spec — defined here so both the shorts and the
+    # long-form branches (and the shared parse loop below) see it.
+    pov = bool(prof.get("pov_style"))
     if kind == "shorts":
         # Per-profile sizing: most Shorts are ~30s / 165 wpm / 7 scenes.
         # "It Happened To Me" is 45-60s, ~110-130 words, 9-11 scenes.
@@ -994,14 +1091,27 @@ def generate_script(topic, prof, duration_s):
         twist_note = (' Mark the big-twist scene with "twist": true '
                       'in its JSON (exactly one scene).'
                       if prof.get("twist_flag") else "")
+        # POV raw-footage profiles (It Happened To Me) use the
+        # relationship spec — two-part hook, quote, Part 1 marker,
+        # narrator gender, evidence chat + per-scene phone flag.
+        spec = REL_JSON_SPEC if pov else SCRIPT_JSON_SPEC
+        narrator_note = (' Pick "narrator" male or female to fit the '
+                         'story (who is "I"?). Set "phone": true ONLY '
+                         'on scenes where the phone DOES something: '
+                         'the narrator records on it, looks at it for '
+                         'evidence, or a call comes in (then '
+                         '"phone_mode": "call", "caller": name); pure '
+                         'action scenes get "phone": false.'
+                         if pov else "")
         user = (f"Topic: {topic}\nTarget: a {duration_s}s vertical Short, "
                 f"about {words} spoken words total, {nscenes} scenes. "
                 f"First scene narration MUST be the hook line. Every "
                 f"scene ends with a mini-hook (open loop / question / "
                 f"twist) carrying the viewer to the next scene, and one "
-                f"scene mid-video holds the big reveal.{twist_note} "
+                f"scene mid-video holds the big reveal.{twist_note}"
+                f"{narrator_note} "
                 f"Last scene ends with the debate question + tease.\n"
-                + SCRIPT_JSON_SPEC)
+                + spec)
         # 8000 (was 4000): gpt-oss-120b is a reasoning model — its
         # chain-of-thought eats the output budget, and a 10-scene
         # relationship script (long image_prompts) needs ~1500-2500
@@ -1034,6 +1144,40 @@ def generate_script(topic, prof, duration_s):
                 script = _repair_json(raw, prof["system_prompt"])
             if not script.get("scenes"):
                 raise ValueError("empty scenes")
+            if pov:
+                # Normalize the POV raw-footage fields so the render
+                # never crashes on a missing/odd value from the model.
+                nar = str(script.get("narrator") or "").strip().lower()
+                script["narrator"] = ("male" if nar == "male"
+                                      else "female")
+                script["part"] = str(script.get("part") or "Part 1")[:20]
+                ht = str(script.get("hook_top") or "").strip()
+                hb = str(script.get("hook_bottom") or "").strip()
+                if not ht and not hb:
+                    # fall back to the title / hook line, split in two
+                    ttl = str(script.get("title") or
+                              script.get("hook_line") or "")
+                    half = max(1, len(ttl) // 2)
+                    ht, hb = ttl[:half].strip(), ttl[half:].strip()
+                script["hook_top"] = ht.upper()[:120]
+                script["hook_bottom"] = hb.upper()[:120]
+                script["quote"] = str(script.get("quote") or "")[:200]
+                cm = [m for m in (script.get("chat_messages") or [])
+                      if isinstance(m, dict)
+                      and (m.get("text") or "").strip()][:4]
+                script["chat_messages"] = [
+                    {"sender": str(m.get("sender") or "MOM")[:12],
+                     "text": str(m.get("text") or "").strip()[:90]}
+                    for m in cm]
+                # phone flag: bool per scene; the render shows the phone
+                # overlay ONLY on flagged scenes (phone does a job there:
+                # records, shows evidence, or receives a call).
+                for sc in script["scenes"]:
+                    sc["phone"] = bool(sc.get("phone"))
+                    sc["phone_mode"] = ("call" if str(
+                        sc.get("phone_mode") or "").strip().lower()
+                        == "call" else "chat")
+                    sc["caller"] = str(sc.get("caller") or "")[:20]
             log(f"Script OK: {len(script['scenes'])} scenes, "
                 f"title: {script.get('title','')[:80]}")
             return script
@@ -1060,8 +1204,19 @@ def split_sentences(text):
     parts = re.split(r"(?<=[.!?])\s+", text.strip())
     return [p.strip() for p in parts if p.strip()]
 
+def _edge_voice(prof, script):
+    """Edge TTS voice for this script's narrator. POV profiles
+    (It Happened To Me) vary the narrator by story — male stories
+    get the male Edge voice, female stories the female one. Other
+    profiles have no voice_male key, so they always use prof["voice"].
+    """
+    if (script or {}).get("narrator") == "male" and prof.get("voice_male"):
+        return prof["voice_male"]
+    return prof["voice"]
+
+
 def build_ssml(script, prof):
-    voice = prof["voice"]
+    voice = _edge_voice(prof, script)
     rate = prof["rate_pct"]
     parts = ['<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" '
              'xml:lang="en-US">', f'<voice name="{voice}">']
@@ -1130,7 +1285,7 @@ def _synth_per_scene(script, prof, out_mp3):
         w, ok = [], False
         for attempt in range(3):
             try:
-                w = _synth_once(sx.escape(nar), prof["voice"], chunk)
+                w = _synth_once(sx.escape(nar), _edge_voice(prof, script), chunk)
                 if w and os.path.exists(chunk) and os.path.getsize(chunk) > 0:
                     ok = True
                     break
@@ -1213,7 +1368,17 @@ def _synth_kokoro(script, prof, out_mp3):
     plain = " ".join(s.get("narration", "") for s in script["scenes"])
     if not plain.strip():
         return [], 0.0
-    voice = prof.get("kokoro_voice", "am_adam")
+    # Narrator-aware voice (POV profiles): the script's "narrator"
+    # picks male (kokoro_voice_male, e.g. am_adam) or female
+    # (kokoro_voice, e.g. af_bella). Other profiles have no male key
+    # and always use kokoro_voice. Default narrator is female.
+    if (script or {}).get("narrator") == "male" and prof.get(
+            "kokoro_voice_male"):
+        voice = prof["kokoro_voice_male"]
+    else:
+        voice = prof.get("kokoro_voice", "am_adam")
+    log(f"Kokoro voice: {voice} "
+        f"(narrator: {(script or {}).get('narrator', 'female')})")
     speed = prof.get("kokoro_speed", 1.0)
     pipeline = KPipeline(lang_code='a')
     try:
@@ -1347,7 +1512,7 @@ def synth_voice(script, prof, out_mp3):
     #    from Colab IPs — a retry often works).
     for attempt in range(3):
         try:
-            words = _synth_once(ssml, prof["voice"], out_mp3)
+            words = _synth_once(ssml, _edge_voice(prof, script), out_mp3)
             if words:
                 break
             log(f"Edge TTS SSML attempt {attempt+1}: no audio. Retrying...")
@@ -1359,7 +1524,7 @@ def synth_voice(script, prof, out_mp3):
         plain = " ".join(s.get("narration", "") for s in script["scenes"])
         for attempt in range(2):
             try:
-                words = _synth_once(sx.escape(plain), prof["voice"], out_mp3)
+                words = _synth_once(sx.escape(plain), _edge_voice(prof, script), out_mp3)
                 if words:
                     break
                 log(f"Edge TTS plain attempt {attempt+1}: no audio. Retrying...")
@@ -2494,6 +2659,18 @@ def _cap_font(size):
         _CAP_FONT_CACHE[size] = f
     return _CAP_FONT_CACHE[size]
 
+_SERIF_FONT_CACHE = {}
+
+def _serif_font(size):
+    """DejaVu Serif Bold (used for the POV bottom quote)."""
+    if size not in _SERIF_FONT_CACHE:
+        try:
+            f = ImageFont.truetype(DEJAVU_SERIF_TTF, size)
+        except Exception:
+            f = ImageFont.truetype(DEJAVU_TTF, size)
+        _SERIF_FONT_CACHE[size] = f
+    return _SERIF_FONT_CACHE[size]
+
 def _cap_max_width(prof):
     """Safe caption width: frame width - ASS margins (20+20) - 32px
     safety for the outline stroke (7-8px each side)."""
@@ -2536,9 +2713,10 @@ def _break_text_by_width(text, font, max_w):
 
 def captions_fit_ass(ass_path, prof):
     """QC helper: parse an ASS file and measure EVERY Cap / Callout /
-    CalloutSm dialogue line with the real font at its style size.
-    Returns (fits, bad_lines) — bad_lines are (style, text, width).
-    A line wider than the safe width would be clipped on screen."""
+    CalloutSm / Hook / Quote dialogue line with the real font at its
+    style size (Quote uses the serif font). Returns (fits, bad_lines)
+    — bad_lines are (style, text, width). A line wider than the safe
+    width would be clipped on screen."""
     try:
         txt = open(ass_path).read()
     except Exception as e:
@@ -2562,19 +2740,26 @@ def captions_fit_ass(ass_path, prof):
         if len(parts) < 10:
             continue
         style = parts[3].strip()
-        if style not in ("Cap", "Callout", "CalloutSm", "Ov"):
+        if style not in ("Cap", "Callout", "CalloutSm", "Ov",
+                         "Hook", "Quote"):
             continue
         plain = re.sub(r"\{[^}]*\}", "", parts[9]).strip()
         if not plain:
             continue
         size = sizes.get(style, prof.get("caption_size", 84))
         try:
-            f = _cap_font(size)
+            f = (_serif_font(size) if style == "Quote"
+                 else _cap_font(size))
         except Exception:
             continue
-        w = f.getlength(plain)
-        if w > max_w:
-            bad.append((style, plain[:60], round(w)))
+        # ASS \N line breaks: measure each visual line separately
+        for seg in plain.split("\\N"):
+            seg = seg.strip()
+            if not seg:
+                continue
+            w = f.getlength(seg)
+            if w > max_w:
+                bad.append((style, seg[:60], round(w)))
     return (not bad), bad
 
 def build_ass(words, timings, script, prof, path):
@@ -2621,6 +2806,16 @@ def build_ass(words, timings, script, prof, path):
         f"Style: CalloutSm,Anton,84,{co_prim},&H00FFFFFF,&H00000000,"
         f"{co_back},1,0,0,0,100,100,0,0,{co_border},{co_outline},0,5,"
         f"20,20,0,1",
+        # POV raw-footage styles (It Happened To Me only): Hook =
+        # big two-part hook at the very top (white setup / gold
+        # twist, 56pt Anton, MarginV 50 — captions start at 320 so
+        # they never collide); Quote = italic serif at the bottom
+        # (44pt, MarginV 110). Added only for pov profiles.
+        *(["Style: Hook,Anton,56,&H00FFFFFF,&H001FD2FF,&H00000000,"
+           "&H00000000,1,0,0,0,100,100,0,0,1,6,0,8,20,20,50,1",
+           "Style: Quote,DejaVu Serif,44,&H00FFFFFF,&H00FFFFFF,"
+           "&H00000000,&HAA000000,0,1,0,0,100,100,0,0,1,3,0,2,40,40,"
+           "110,1"] if prof.get("pov_style") else []),
         "",
         "[Events]",
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, "
@@ -2689,6 +2884,40 @@ def build_ass(words, timings, script, prof, path):
             continue
         lines.append(f"Dialogue: 0,{_ass_time(cs)},{_ass_time(cs + 0.7)},"
                      f"{style},,0,0,0,,{txt}")
+    # ---- POV hook block + bottom quote (It Happened To Me only) ----
+    # Hook: two-part (white setup / gold twist) + "Part 1 • Raw
+    # Footage" pill, top of frame for the first ~3.5s. Quote: italic
+    # serif at the bottom during the LAST scene. Both are width-broken
+    # with their real fonts, so captions_fit_ass can verify them.
+    if prof.get("pov_style"):
+        hook_font = _cap_font(56)
+        hook_top = (script.get("hook_top") or "").strip()
+        hook_bot = (script.get("hook_bottom") or "").strip()
+        part = (script.get("part") or "Part 1").strip()
+        if hook_top or hook_bot:
+            hook_end = 3.5
+            if timings:
+                hook_end = min(3.5, timings[0][1] + 0.25)
+            segs = []
+            for chunk in _break_text_by_width(hook_top, hook_font, max_w):
+                segs.append(chunk)
+            segs.append("{\\c&H001FD2FF&}")
+            for chunk in _break_text_by_width(hook_bot, hook_font, max_w):
+                segs.append(chunk)
+            segs.append("{\\c&H00FFFFFF&}{\\fs36}" + part +
+                        " • Raw Footage")
+            hook_txt = "\\N".join(segs)
+            lines.append(f"Dialogue: 0,{_ass_time(0.25)},"
+                         f"{_ass_time(hook_end)},Hook,,0,0,0,,{hook_txt}")
+        quote = (script.get("quote") or "").strip()
+        if quote and timings:
+            qf = _serif_font(44)
+            qtxt = quote if quote.startswith('"') else f'"{quote}"'
+            qlines = _break_text_by_width(qtxt, qf, max_w)
+            q_start, q_end = timings[-1][0] + 0.25, timings[-1][1] + 0.25
+            lines.append(f"Dialogue: 0,{_ass_time(q_start)},"
+                         f"{_ass_time(q_end)},Quote,,0,0,0,,"
+                         f"{'\\N'.join(qlines)}")
     open(path, "w").write("\n".join(lines))
     return path
 
@@ -2930,6 +3159,211 @@ def render_shot(img, motion, dur, w, h, fps, out_path, slow=False,
 # 30s Short, roughly 10-20s of CPU per Short on a GitHub runner.
 # Raises on failure — the caller falls back to zoompan render_shot.
 # ============================================================
+# ---------- POV phone overlay (It Happened To Me, 2026-12-08) ----------
+# The phone is a STORYTELLING DEVICE, never decoration: it appears
+# ONLY on scenes where it DOES something — the narrator RECORDS on it
+# (the Raw Footage feel), LOOKS at it for evidence (chat / document /
+# receipt), or a CALL comes in. Pure action scenes get NO phone.
+# The overlay is drawn with PIL (rounded phone frame + chat bubbles /
+# incoming-call screen) and pasted FIXED in the frame while the POV
+# background moves behind it (Ken Burns) — like holding a phone while
+# the camera moves. The generated scene image itself must NOT contain
+# a phone (the system prompt forbids it) — the overlay IS the phone.
+PHONE_W, PHONE_H = 430, 780
+_PHONE_IMG_CACHE = {}
+
+
+def _phone_font(size, bold=True):
+    try:
+        return ImageFont.truetype(
+            DEJAVU_TTF if bold else DEJAVU_REG_TTF, size)
+    except Exception:
+        return ImageFont.load_default()
+
+
+def _wrap_text_pil(d, text, font, max_w):
+    words = str(text).split()
+    lines, cur = [], ""
+    for wd in words:
+        t = (cur + " " + wd).strip()
+        if d.textlength(t, font=font) > max_w and cur:
+            lines.append(cur)
+            cur = wd
+        else:
+            cur = t
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def _render_phone_image(chat_messages, mode="chat", caller=""):
+    """Render the phone overlay (RGBA PIL image, PHONE_W x PHONE_H).
+    mode "chat": light chat screen with bubbles for chat_messages
+    (max 4; ME on the right in blue, others on the left in grey with
+    the sender name above). mode "call": dark incoming-call screen
+    for `caller` (or the first chat sender). Never raises — on any
+    error returns a plain dark phone."""
+    try:
+        img = Image.new("RGBA", (PHONE_W, PHONE_H), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        # outer body: near-black rounded rect + thin rim
+        d.rounded_rectangle([2, 2, PHONE_W - 2, PHONE_H - 2], radius=42,
+                            fill=(16, 16, 18, 255),
+                            outline=(70, 70, 75, 255), width=3)
+        # notch
+        d.rounded_rectangle([PHONE_W // 2 - 55, 14, PHONE_W // 2 + 55, 34],
+                            radius=10, fill=(0, 0, 0, 255))
+        if mode == "call":
+            _phone_call_screen(d, caller or _phone_first_sender(
+                chat_messages))
+            return img
+        # ---- chat screen (light, iMessage-style) ----
+        d.rounded_rectangle([14, 14, PHONE_W - 14, PHONE_H - 14],
+                            radius=30, fill=(242, 242, 247, 255))
+        # header: time + chat name
+        hf = _phone_font(26)
+        tf = _phone_font(30)
+        d.text((34, 48), "9:41", font=hf, fill=(0, 0, 0, 255))
+        senders = [(m.get("sender") or "") for m in (chat_messages or [])]
+        others = [s for s in senders if s and s.upper() != "ME"]
+        header = others[0] if len(set(others)) == 1 else "THE FAMILY"
+        hw = d.textlength(header, font=tf)
+        d.text(((PHONE_W - hw) / 2, 44), header, font=tf,
+               fill=(0, 0, 0, 255))
+        d.line([34, 92, PHONE_W - 34, 92], fill=(200, 200, 205, 255),
+               width=2)
+        # bubbles
+        bf = _phone_font(30)
+        nf = _phone_font(24)
+        y = 112
+        max_bw = PHONE_W - 110
+        for m in (chat_messages or [])[:4]:
+            sender = (m.get("sender") or "").strip()
+            text = (m.get("text") or "").strip()
+            if not text:
+                continue
+            is_me = sender.upper() == "ME"
+            lines = _wrap_text_pil(d, text, bf, max_bw - 40)
+            lh = 38
+            bh = len(lines) * lh + 26
+            bw = max(d.textlength(ln, font=bf) for ln in lines) + 40
+            bw = min(bw, max_bw)
+            if is_me:
+                x0 = PHONE_W - 34 - bw
+                fill = (0, 122, 255, 255)
+                tfill = (255, 255, 255, 255)
+            else:
+                x0 = 34
+                fill = (229, 229, 234, 255)
+                tfill = (0, 0, 0, 255)
+                # sender name above the bubble
+                d.text((x0 + 8, y), sender, font=nf,
+                       fill=(150, 60, 60, 255))
+                y += 30
+            d.rounded_rectangle([x0, y, x0 + bw, y + bh], radius=20,
+                                fill=fill)
+            for li, ln in enumerate(lines):
+                d.text((x0 + 20, y + 12 + li * lh), ln, font=bf,
+                       fill=tfill)
+            y += bh + 22
+            if y > PHONE_H - 130:
+                break
+        # input bar
+        d.rounded_rectangle([34, PHONE_H - 78, PHONE_W - 34,
+                             PHONE_H - 34], radius=22,
+                            fill=(255, 255, 255, 255),
+                            outline=(200, 200, 205, 255), width=2)
+        d.text((56, PHONE_H - 68), "Message", font=_phone_font(28),
+               fill=(150, 150, 155, 255))
+        return img
+    except Exception:
+        # never break the render on an overlay failure
+        img = Image.new("RGBA", (PHONE_W, PHONE_H), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        d.rounded_rectangle([2, 2, PHONE_W - 2, PHONE_H - 2], radius=42,
+                            fill=(16, 16, 18, 255))
+        return img
+
+
+def _phone_first_sender(chat_messages):
+    for m in (chat_messages or []):
+        s = (m.get("sender") or "").strip()
+        if s and s.upper() != "ME":
+            return s
+    return "Unknown"
+
+
+def _phone_call_screen(d, caller):
+    """Incoming-call screen on the phone overlay canvas."""
+    d.rounded_rectangle([14, 14, PHONE_W - 14, PHONE_H - 14],
+                        radius=30, fill=(12, 12, 16, 255))
+    cf = _phone_font(44)
+    sf = _phone_font(28)
+    name = (caller or "Unknown").strip() or "Unknown"
+    nw = d.textlength(name, font=cf)
+    d.text(((PHONE_W - nw) / 2, 150), name, font=cf,
+           fill=(255, 255, 255, 255))
+    sub = "mobile  •  incoming call"
+    sw = d.textlength(sub, font=sf)
+    d.text(((PHONE_W - sw) / 2, 210), sub, font=sf,
+           fill=(170, 170, 175, 255))
+    # avatar circle with initial
+    cx, cy, r = PHONE_W // 2, 330, 78
+    d.ellipse([cx - r, cy - r, cx + r, cy + r],
+              fill=(90, 60, 110, 255))
+    init = name[:1].upper()
+    af = _phone_font(84)
+    iw = d.textlength(init, font=af)
+    d.text((cx - iw / 2, cy - 58), init, font=af,
+           fill=(255, 255, 255, 255))
+    # decline (red, left) / accept (green, right)
+    for (bx, col, mark) in ((PHONE_W // 2 - 118, (255, 59, 48, 255), "✕"),
+                            (PHONE_W // 2 + 118, (52, 199, 89, 255), "✓")):
+        d.ellipse([bx - 52, 560, bx + 52, 664], fill=col)
+        mf = _phone_font(52)
+        mw = d.textlength(mark, font=mf)
+        d.text((bx - mw / 2, 588), mark, font=mf,
+               fill=(255, 255, 255, 255))
+    for (bx, lbl) in ((PHONE_W // 2 - 118, "Decline"),
+                      (PHONE_W // 2 + 118, "Accept")):
+        lf = _phone_font(26)
+        lw = d.textlength(lbl, font=lf)
+        d.text((bx - lw / 2, 682), lbl, font=lf,
+               fill=(200, 200, 205, 255))
+
+
+def _pov_phone_images(script, out_dir):
+    """Pre-render the phone overlay PNGs for a POV script.
+    Returns {"chat": path} and/or {"call": path} (only the modes the
+    script actually needs). A missing/empty chat just means no chat
+    phone is built. Never raises."""
+    out = {}
+    try:
+        msgs = script.get("chat_messages") or []
+        scenes = script.get("scenes") or []
+        need_call = any(sc.get("phone") and sc.get("phone_mode") == "call"
+                        for sc in scenes)
+        need_chat = any(sc.get("phone") and sc.get("phone_mode") != "call"
+                        for sc in scenes)
+        if need_chat and msgs:
+            p = os.path.join(out_dir, "phone_chat.png")
+            _render_phone_image(msgs, mode="chat").save(p)
+            out["chat"] = p
+        if need_call:
+            caller = ""
+            for sc in scenes:
+                if sc.get("phone") and sc.get("phone_mode") == "call":
+                    caller = sc.get("caller") or ""
+                    break
+            p = os.path.join(out_dir, "phone_call.png")
+            _render_phone_image(msgs, mode="call",
+                                caller=caller).save(p)
+            out["call"] = p
+    except Exception as e:
+        log(f"  phone overlay pre-render failed ({str(e)[:100]})")
+    return out
+
+
 def render_shot_pil(img, shot, dur, w, h, fps, out_path, slow=False,
                     extra_s=0.0):
     import subprocess as sp
@@ -3019,6 +3453,25 @@ def render_shot_pil(img, shot, dur, w, h, fps, out_path, slow=False,
             frame = src.crop((int(left), int(top),
                               int(left + cw), int(top + ch)))
             frame = frame.resize((w, h), Image.BILINEAR)
+            # --- POV phone overlay: fixed in the frame while the
+            # background moves (Ken Burns) — like holding a phone
+            # while the camera moves. Slight hold bob for life.
+            # The phone sits bottom-right, clear of the top captions
+            # and the bottom quote (the quote scene never gets a
+            # phone — see run_bot). Only on flagged shots.
+            pimg_path = shot.get("phone_img")
+            if pimg_path:
+                try:
+                    if pimg_path not in _PHONE_IMG_CACHE:
+                        _PHONE_IMG_CACHE[pimg_path] = Image.open(
+                            pimg_path).convert("RGBA")
+                    pimg = _PHONE_IMG_CACHE[pimg_path]
+                    bob = int(3 * math.sin(2 * math.pi * t / 2.0))
+                    px = w - pimg.width - 28
+                    py = h - pimg.height - 90 + bob
+                    frame.paste(pimg, (px, py), pimg)
+                except Exception:
+                    pass
             if blur > 0.5:
                 frame = frame.filter(ImageFilter.GaussianBlur(blur))
             last_bytes = frame.tobytes()
@@ -3940,12 +4393,19 @@ def et_to_ist(et_hhmm):
 
 def write_upload_pack(script, prof, video_path, thumb_path, out_path):
     tags = ", ".join(script.get("hashtags", []))
+    if prof.get("pov_style"):
+        visuals_line = ("Visuals: photorealistic POV raw-footage style "
+                        "(first-person, like a real phone recording — "
+                        "the narrator's own eyes). ")
+    else:
+        visuals_line = ("Visuals: AI-generated illustrations, animated "
+                        "with motion. ")
     desc = (script.get("description", "") + "\n\n"
             + script.get("debate_question", "") + "\n"
             + script.get("tease", "") + "\n\n"
             + " ".join(script.get("hashtags", [])) + "\n\n"
-            + "Visuals: AI-generated illustrations, animated with motion. "
-              "Music: original procedural ambient bed (no attribution needed).")
+            + visuals_line
+            + "Music: original procedural ambient bed (no attribution needed).")
     pack = (
         f"TITLE: {script.get('title','')}\n\n"
         f"DESCRIPTION:\n{desc}\n\n"
@@ -4286,6 +4746,45 @@ def run_bot():
     log(f"Planned {len(shots)} shots "
         f"(pace {prof.get('pace_s') or 'variable/story-driven'}s).")
     mark("shot-plan", "ok", f"{len(shots)} shots")
+    # ---- POV phone overlay (It Happened To Me): the phone appears
+    # ONLY on scenes where it DOES something (records / shows
+    # evidence / incoming call). Scenes flagged "phone": true get
+    # the overlay (chat or call mode); if the model flagged NONE,
+    # default to scene 0 + the twist scene (the evidence beats).
+    # NEVER the last scene — the bottom quote sits there.
+    if prof.get("pov_style"):
+        try:
+            phone_imgs = _pov_phone_images(SCRIPT, OUT)
+            nsc = len(SCRIPT.get("scenes") or [])
+            phone_scenes = {}
+            for si, sc in enumerate(SCRIPT.get("scenes") or []):
+                if sc.get("phone"):
+                    phone_scenes[si] = ("call" if sc.get(
+                        "phone_mode") == "call" else "chat")
+            if not phone_scenes and nsc:
+                twist_si = next(
+                    (si for si, sc in enumerate(
+                        SCRIPT.get("scenes") or [])
+                     if sc.get("twist")), None)
+                phone_scenes[0] = "chat"
+                if twist_si is not None and twist_si != 0:
+                    phone_scenes[twist_si] = "chat"
+            if nsc:
+                phone_scenes.pop(nsc - 1, None)  # quote scene: no phone
+            for sh in shots:
+                mode = phone_scenes.get(sh.get("scene"))
+                if mode and phone_imgs.get(mode):
+                    sh["phone_img"] = phone_imgs[mode]
+            if phone_scenes:
+                mark("phone-overlay", "ok",
+                     f"scenes {sorted(phone_scenes)} "
+                     f"({', '.join(sorted(set(phone_scenes.values())))})")
+            else:
+                mark("phone-overlay", "skipped", "no phone scenes")
+        except Exception as e:
+            log(f"  phone overlay attach failed ({str(e)[:100]}) — "
+                "continuing without it.")
+            mark("phone-overlay", "FALLBACK", "attach failed")
     # ---- render shots (PIL energy renderer for Shorts stills) ----
     slow = prof["kind"] == "longform"
     shot_files = []
