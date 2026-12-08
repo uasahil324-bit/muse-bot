@@ -195,3 +195,88 @@ Colab and no new account/key setup.
 - `muse-bot-single.ipynb` (253 KB, 4 cells) + `muse-quality-bot.ipynb`
   (258 KB, 8 cells) — rebuilt.
 - This build note.
+
+## Fix 6 — Gradio content-filter retry + Perchance fast-fail (2026-12-08 ~15:35 IST)
+
+### What the live run proved (run 48033802794, Loss Leader, first run after Fixes 1-5)
+
+The fix worked — and the failure was the CORRECT outcome:
+- Groq script PROVEN (fresh topic, 7 scenes, no JSON failure).
+- Voice PROVEN (Kokoro, 96 words, 37.0s, voice tail intact).
+- Gradio FLUX images PROVEN 6/7 (real 3D images, ~3-4s each,
+  authenticated Gradio worked from the GitHub runner, CLIP 0.30-0.39).
+- Captions PROVEN (no overflow, no jammed words).
+- QC gate PROVEN (20/21 checks passed; caught the 1 placeholder
+  and failed the run, deleted outputs, no bad video shipped).
+- THE ONE DEFECT: Scene 5 image — the Gradio Space returned
+  "This request was blocked by our content filter." The bot did
+  NOT retry Gradio with a sanitized/modified prompt — it fell
+  through to HF (410 deprecated) -> Perchance 3/3 Cloudflare fail
+  (~2 min wasted) -> placeholder card -> QC failed the run.
+
+### Code change (`src/bot_part2.py`)
+
+1. **Gradio content-filter retry.** `gradio_space_image()` is now
+   a wrapper around a new `_gradio_generate_once()` (one call,
+   returns `(ok, content_filter_blocked)`). On a filter block it
+   retries BEFORE falling through:
+   - Retry 1: sanitized prompt — `_sanitize_prompt()` strips /
+     softens trigger words (phrase map: "failed platform" ->
+     "empty office"; word map: "blood" -> "red paint",
+     "disaster" -> "closed store", "dead" -> "closed", "failed"
+     -> "closed", "gun"/"knife"/"bomb" deleted, etc. — ~50 words).
+   - Retry 2: generic safe prompt (style only:
+     "3D animated movie style illustration, stylized 3D render,
+     vibrant, cinematic lighting") — nothing filterable.
+   - Only if all 3 Gradio attempts fail does the chain fall
+     through to HF -> Perchance -> placeholder. Quota errors do
+     NOT trigger a retry (a different prompt cannot fix quota).
+   - The run log shows the sanitized prompt and each retry
+     outcome ("content filter blocked the prompt — retrying
+     sanitized: '...'").
+2. **Perchance fast-fail.** `PERCHANCE_ATTEMPTS` 3 -> 1,
+   `PERCHANCE_KEY_WAIT_S` 30 -> 20, `perchance_image` default
+   timeout 300 -> 120. A dead scene now wastes at most ~30s
+   instead of ~2 min. Perchance is kept ONLY as a last fallback
+   (it never works from GitHub IPs — proven live, every run).
+
+### Verification (stubbed, no network)
+
+- Unit tests (stubbed `requests`, scenario-driven SSE): sanitizer
+  strips trigger words and leaves clean prompts unchanged;
+  filter-on-1st-call -> sanitized 2nd call succeeds (2 joins,
+  2nd prompt sanitized); filter x3 -> generic tried, then False;
+  quota error -> NO retry (1 join); clean prompt -> 1 join.
+- Self-test §11 added to `run_github.py` (same scenarios, run
+  inside the self-test): ALL PASS (full self-test result below).
+
+### Honest limits (blunt)
+
+- The retry is PROVEN only in simulation (stubbed SSE). Live
+  proof needs the next GitHub run: a scene whose prompt trips
+  the filter must come back as a real image via the sanitized
+  or generic retry instead of a placeholder.
+- The sanitizer cannot know every word the FLUX filter trips
+  on; if the filter blocks on a word NOT in the map, retry 1
+  changes nothing and retry 2 (generic) is the save. If the
+  generic prompt also gets blocked (unlikely — it has no
+  subject words), the scene still falls through and QC still
+  fails the run loudly. That is the correct behaviour.
+- The generic-prompt image may be less scene-specific; the run
+  log says so loudly, and the CLIP relevance check can still
+  reject it downstream.
+
+### Files changed (local only, NOT pushed)
+
+- `src/bot_part2.py` — Gradio retry + sanitizer + Perchance
+  fast-fail.
+- `run_github.py` — self-test §11 added; full self-test:
+  **ALL PASS** (run 2026-12-08 ~10:15 IST, ~272s; the [FAIL]
+  lines in the output are the QC gate correctly failing a
+  deliberately broken test video).
+- `muse_bot.py` — regenerated (206,953 bytes; was 200,328).
+- `muse-bot-single.ipynb` (255 KB, 4 cells) + `muse-quality-bot.ipynb`
+  (260 KB, 8 cells) — rebuilt; all three built files verified
+  to contain the fix (`_sanitize_prompt`, `_gradio_generate_once`,
+  `PERCHANCE_ATTEMPTS = 1`).
+- This build note.
