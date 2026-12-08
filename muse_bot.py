@@ -3,8 +3,13 @@
 Run by exec'ing this file in a namespace where these are already defined:
     CHANNEL  ("what-if-only" | "loss-leader" | "the-forgotten-version" | "chat-stories")
     TOPIC    (e.g. "Thanos at a self-checkout")
-    DURATION_S (e.g. 30 for Shorts, 480-780 for long-form)
-    WATERMARK env var already set (os.environ["WATERMARK"])
+    DURATION_S (e.g. 30 for Shorts, 600 for long-form — DURATION_S >= 180
+                auto-selects long-form mode; LONG_FORM=1 env also works)
+    WATERMARK env var already set (os.environ["WATERMARK"]) — "" =
+                blended own channel name (default), "none" = no watermark.
+Long-form: 1 per channel per day max, same channels (Loss Leader,
+Chat Stories, Relationship Stories), 10-min first-test cap (600s).
+Watermark: blended own-logo only (small, 0.20 opacity, bottom-right).
 Also needs: GROQ_API_KEY in env (PIXABAY no longer used — 3D-only),
 nest_asyncio applied, ffmpeg on PATH. Sets RESULT = {"video", "thumb", "pack", "qc_ok"}.
 Part 1: Groq script + Edge TTS voice (gTTS fallback).
@@ -28,6 +33,34 @@ GROQ_MODEL = "openai/gpt-oss-120b"
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 PIXABAY_KEY = os.environ.get("PIXABAY_API_KEY", "")
 WATERMARK = os.environ.get("WATERMARK", "")  # "" = none; e.g. "@WHATIFONLY"
+
+# LONG-FORM MODE — one long-form per channel per day, SAME channels,
+# no new account (user, 2026-12-08: "inme hi long form bhi start
+# krte h"). A run is long-form when the LONG_FORM env var is "1" OR
+# DURATION_S >= 180. First-test cap: LONG_FORM_MAX_S = 600 (10 min)
+# for every long-form channel — Loss Leader wants 10-15 min
+# eventually, but 12-15 min only after the first 10-min test proves
+# the GitHub CPU runtime fits the 90-min job timeout.
+LONG_FORM_MAX_S = 600
+# HOOK FORMULA (user direction, 2026-12-08 — applies to EVERY script,
+# Shorts AND long-form): the hook is DIRECT (sidha, no warmup), a
+# STRONG statement, BREAKING/shocking, and something that sounds VERY
+# STRANGE/WEIRD to hear ("sunne me boht ajeeb lage"). The viewer must
+# stop and think "what?!". Examples: "MY STEPMOM CHECKED INTO A
+# LUXURY HOTEL... SO I CHECKED INTO THE ROOM ACROSS THE HALLWAY" /
+# "MY FIANCE TRIED TO FLEE THE COUNTRY WITH MY TRUST FUND..." / "MY
+# ENTIRE FAMILY WAS ARRESTED AT 3 AM...". NO introduction, NO title
+# card before the hook — the video starts directly with the hook line.
+HOOK_FORMULA = (
+    "HOOK FORMULA (never break it): the hook is DIRECT (no warmup, "
+    "no introduction, no title card — the video starts directly "
+    "with the hook line), a STRONG statement, BREAKING/shocking, and "
+    "something that sounds VERY STRANGE/WEIRD to hear — the viewer "
+    "must stop and think 'what?!'. Like: 'MY STEPMOM CHECKED INTO A "
+    "LUXURY HOTEL... SO I CHECKED INTO THE ROOM ACROSS THE HALLWAY' "
+    "or 'MY FIANCE TRIED TO FLEE THE COUNTRY WITH MY TRUST FUND...'. "
+    "The first line IS the most absurd/shocking moment of the story."
+)
 
 def log(msg):
     print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)
@@ -128,6 +161,29 @@ PROFILES = {
                        "watermark, text, words, letters, signage, logo"),
     "thumb_text_color": "C9A227",
     "publish_et": "08:00",
+    "longform_n_scenes": 20,        # 10-min long-form: ~1 scene / 30s
+    "longform_publish_et": "19:00", # long-form posts in the evening ET
+    "longform_structure": (
+        "LONG-FORM STRUCTURE (10-minute documentary, chapters): "
+        "1) HOOK first (see HOOK FORMULA — direct shocking statement, "
+        "no intro). 2) CHAPTERS: the story is told in clear chapters "
+        "(the rise, the decision, the fallout, the aftermath) — each "
+        "chapter opens with its own mini-hook. 3) RE-HOOK every ~2 "
+        "minutes: every chapter ends with an open loop, a question or "
+        "a twist that makes the viewer NEED the next chapter. 4) One "
+        "BIG mid-video reveal that reframes the whole story. 5) Put "
+        "2-3 on-screen text overlays (dates, dollar amounts, sources) "
+        "in the 'overlay' field of the matching scenes. 6) End with a "
+        "debate question + a 'Tomorrow, ...' tease naming the next "
+        "video. NEVER say 'subscribe'. 7) NEVER fabricate numbers, "
+        "quotes or facts — only figures you are confident are true "
+        "from SEC filings / reputable press; if unsure, phrase it "
+        "qualitatively. 8) This is a FRESH, DISTINCT story — it must "
+        "NOT be the same topic or script as any Short on this channel, "
+        "and it must NOT be a stretched-out Short: the long-form goes "
+        "deeper (background, the decision, the numbers, the fallout) "
+        "than any Short could."
+    ),
     "system_prompt": (
         "You write YouTube Shorts scripts for the faceless channel 'Loss "
         "Leader' (@lossleader-v6k, Education, US audience 25-54). Niche: "
@@ -244,6 +300,22 @@ PROFILES = {
                        "signage, logo"),
     "thumb_text_color": "FFD21F",
     "publish_et": "19:00",
+    "longform_max_msgs": 160,       # 10-min chat drama: ~1 msg / 3.5s
+    "longform_publish_et": "21:00", # long-form posts late evening ET
+    "longform_structure": (
+        "LONG-FORM STRUCTURE (10-minute group-chat drama, acts): the "
+        "conversation plays out in ACTS — Act 1: the problem explodes "
+        "(hook in message 1, see HOOK FORMULA — direct, shocking, "
+        "strange); Act 2: escalation — the argument spreads, more "
+        "characters jump in, the stakes rise, a re-hook every ~2 "
+        "minutes (a new reveal, a betrayal, a twist); Act 3: the BIG "
+        "mid-conversation twist that reframes everything; Act 4: the "
+        "climax + fallout. End with a debate question + a 'Next time, "
+        "...' tease. Every message stays punchy, funny AND relatable, "
+        "max 12 words, in its sender's personality. This is a FRESH, "
+        "DISTINCT story — NOT the same topic or script as any Short on "
+        "this channel, and NOT a stretched-out Short."
+    ),
     "system_prompt": (
         "You write YouTube Shorts scripts for the faceless channel "
         "'Chat Stories' (Entertainment, US audience 18-44). Format: a "
@@ -393,6 +465,29 @@ PROFILES = {
                        "signage, logo"),
     "thumb_text_color": "FFD21F",
     "publish_et": "09:00",
+    "longform_n_scenes": 20,        # 10-min long-form: ~1 scene / 30s
+    "longform_captions": True,      # long-form KEEPS burned captions
+                                    # (POV raw-footage style + karaoke
+                                    # captions + hook block + quote)
+    "longform_publish_et": "20:00",  # long-form posts in the evening ET
+    "longform_structure": (
+        "LONG-FORM STRUCTURE (10-minute POV drama, chapters): 1) HOOK "
+        "first — the two-part hook (hook_top setup + hook_bottom "
+        "twist, see HOOK FORMULA — direct, shocking, strange, no "
+        "intro). Mark it 'Part 1'. 2) CHAPTERS: the story unfolds in "
+        "chapters (the betrayal, the evidence, the confrontation, the "
+        "justice) — each chapter opens with its own mini-hook. 3) A "
+        "NEW shocking detail every scene; a re-hook every ~2 minutes. "
+        "4) ONE BIG mid-video TWIST that REFRAMES everything. 5) The "
+        "phone appears ONLY where it DOES something (records, shows "
+        "evidence, a call comes in) — 1-3 phone scenes per chapter at "
+        "most, never every scene. 6) End with a debate question + a "
+        "'Tomorrow, ...' tease. NEVER say 'subscribe'. 7) This is a "
+        "FRESH, DISTINCT story — NOT the same topic or script as any "
+        "Short on this channel, and NOT a stretched-out Short: the "
+        "long-form goes deeper (the backstory, the evidence trail, the "
+        "confrontation, the aftermath) than any Short could."
+    ),
     "system_prompt": (
         "You write YouTube Shorts scripts for the faceless channel 'It "
         "Happened To Me' (@ItHappenedToMe, Entertainment, US audience, "
@@ -801,13 +896,16 @@ def _topic_is_duplicate(cand, used_topics):
             return True
     return False
 
-def research_topic(channel, used_topics, n=10):
+def research_topic(channel, used_topics, n=10, long_form=False):
     """Ask Groq for fresh topics. Returns a list (possibly empty).
     Never raises — on any failure it logs and returns []."""
     niche = TOPIC_RESEARCH.get(channel) or TOPIC_RESEARCH["what-if-only"]
     used_txt = "\n".join(f"- {t}" for t in used_topics[-60:]) or "(none yet)"
+    kind_txt = ("long-form video topics (8-15 minute deep dives / "
+                "dramas — a story with chapters, not a quick Short)"
+                if long_form else "YouTube Shorts topics")
     user = (
-        f"Generate {n} fresh YouTube Shorts topics for this channel:\n{niche}\n"
+        f"Generate {n} fresh {kind_txt} for this channel:\n{niche}\n"
         f"Already-used topics — NEVER repeat, rephrase or closely copy any of these:\n{used_txt}\n"
         f"Each topic: one line, specific, surprising, clickable. "
         f'Return ONLY JSON: {{"topics": ["...", "..."]}}'
@@ -851,20 +949,26 @@ def _record_used_topic(used, channel, topic):
     used[channel] = lst
     _save_used_topics(used)
 
-def pick_topic_auto(channel):
+def pick_topic_auto(channel, topic_key=None):
     """Research-first topic pick. Never raises.
     1) Groq researches 10 fresh candidates, filtered against used.
     2) Fallback: unused topic from the built-in bank.
-    3) Bank exhausted: reuse the OLDEST used topic (logged clearly)."""
+    3) Bank exhausted: reuse the OLDEST used topic (logged clearly).
+    topic_key is the used-topics bucket — 'channel' for Shorts,
+    'channel:long' for long-form, so a long-form topic never repeats
+    a Shorts topic (and vice versa). The bank/research still use the
+    base channel."""
+    key = topic_key or channel
     used = _load_used_topics(channel)
-    done = list(used.get(channel, []))
+    done = list(used.get(key, []))
     try:
-        cands = research_topic(channel, done)
+        cands = research_topic(channel, done,
+                               long_form=key.endswith(":long"))
         fresh = [c for c in cands if not _topic_is_duplicate(c, done)]
         if fresh:
             pick = random.choice(fresh)
             log(f"TOPIC (researched fresh): {pick}")
-            _record_used_topic(used, channel, pick)
+            _record_used_topic(used, key, pick)
             return pick
         if cands:
             log("Topic research returned only duplicates — "
@@ -876,7 +980,7 @@ def pick_topic_auto(channel):
     if fresh_bank:
         pick = random.choice(fresh_bank)
         log(f"TOPIC (bank fallback): {pick}")
-        _record_used_topic(used, channel, pick)
+        _record_used_topic(used, key, pick)
         return pick
     if done:
         pick = done[0]
@@ -884,7 +988,7 @@ def pick_topic_auto(channel):
         return pick
     pick = random.choice(bank)
     log(f"TOPIC (bank): {pick}")
-    _record_used_topic(used, channel, pick)
+    _record_used_topic(used, key, pick)
     return pick
 
 # ============================================================
@@ -1036,16 +1140,35 @@ def generate_script(topic, prof, duration_s):
         # CHAT STORIES: conversation script, not scenes. Messages become
         # pseudo-scenes afterwards (narration = message text) so the
         # voice-timing / render code downstream works unchanged.
-        user = (f"Topic: {topic}\nTarget: a {duration_s}s vertical Short, "
-                f"a text-message conversation, 8-12 messages, about "
-                f"80-120 spoken words total, every message max 12 words "
-                f"(1 line). First message MUST be the hook line (states "
-                f"the problem). Last messages carry the twist, then the "
-                f"debate question + tease.\n" + CHAT_JSON_SPEC)
+        lf = bool(prof.get("_long_form"))
+        if lf:
+            # Long-form chat drama (10 min): ~1 message / 3.5s, words
+            # adjusted for the 0.35s typing gap baked into the voice.
+            max_msgs = prof.get("longform_max_msgs", 160)
+            words = max(900, int((duration_s - max_msgs * 0.35) / 60 * 150))
+            user = (f"Topic: {topic}\nTarget: a {duration_s}s LONG-FORM "
+                    f"vertical video, a text-message conversation, about "
+                    f"{max_msgs} messages, about {words} spoken words "
+                    f"total, every message max 12 words (1 line). "
+                    f"{HOOK_FORMULA} First message MUST be the hook "
+                    f"line (states the problem). "
+                    f"{prof.get('longform_structure', '')} Last "
+                    f"messages carry the twist, then the debate "
+                    f"question + tease.\n" + CHAT_JSON_SPEC)
+            max_tokens = 12000
+        else:
+            max_msgs = 12
+            user = (f"Topic: {topic}\nTarget: a {duration_s}s vertical Short, "
+                    f"a text-message conversation, 8-12 messages, about "
+                    f"80-120 spoken words total, every message max 12 words "
+                    f"(1 line). First message MUST be the hook line (states "
+                    f"the problem). Last messages carry the twist, then the "
+                    f"debate question + tease.\n" + CHAT_JSON_SPEC)
+            max_tokens = 4000
         for attempt in range(3):
             try:
                 raw = groq_chat(prof["system_prompt"], user,
-                                max_tokens=4000, temp=0.85)
+                                max_tokens=max_tokens, temp=0.85)
                 try:
                     script = _extract_json(raw)
                 except Exception:
@@ -1055,10 +1178,10 @@ def generate_script(topic, prof, duration_s):
                         if isinstance(m, dict) and (m.get("text") or "").strip()]
                 if len(msgs) < 4:
                     raise ValueError("too few messages")
-                # normalize senders + cap at 12 messages, then split any
+                # normalize senders + cap messages, then split any
                 # message that is still too long (fast pace: <=12 words)
                 clean = []
-                for m in msgs[:12]:
+                for m in msgs[:max_msgs]:
                     clean.append({"sender": _chat_sender(m.get("sender")),
                                   "text": str(m["text"]).strip(),
                                   "emotion": str(m.get("emotion") or "")[:20]})
@@ -1121,16 +1244,31 @@ def generate_script(topic, prof, duration_s):
         max_tokens = 8000
     else:
         words = max(900, int(duration_s / 60 * 150))
-        nscenes = 12
+        nscenes = prof.get("longform_n_scenes", 12)
+        # POV profiles (It Happened To Me) use the relationship spec
+        # in long-form too — two-part hook, quote, Part 1 marker,
+        # narrator gender, evidence chat + per-scene phone flag.
+        spec = REL_JSON_SPEC if pov else SCRIPT_JSON_SPEC
+        structure = prof.get("longform_structure") or (
+            "Follow the hook -> tease proof early -> 'wait for it' "
+            "middle -> payoff at end structure. Put 2-3 on-screen text "
+            "overlays (dates/sources) in the 'overlay' field of the "
+            "matching scenes.")
+        narrator_note_lf = (' Pick "narrator" male or female to fit '
+                            'the story (who is "I"?). Set "phone": true '
+                            'ONLY on scenes where the phone DOES '
+                            'something: the narrator records on it, '
+                            'looks at it for evidence, or a call comes '
+                            'in (then "phone_mode": "call", "caller": '
+                            'name); pure action scenes get "phone": '
+                            'false.' if pov else "")
         user = (f"Topic: {topic}\nTarget: a {duration_s}s long-form "
-                f"documentary, about {words} spoken words total, "
-                f"{nscenes} scenes. Follow the hook -> tease proof early "
-                f"-> 'wait for it' middle -> payoff at end structure. "
-                f"Put 2-3 on-screen text overlays (dates/sources) in the "
-                f"'overlay' field of the matching scenes. The visuals must "
-                f"follow the story: EVERY element mentioned in a scene's "
-                f"narration must appear in that scene's image_prompt.\n"
-                + SCRIPT_JSON_SPEC)
+                f"video, about {words} spoken words total, {nscenes} "
+                f"scenes. {HOOK_FORMULA} {structure}{narrator_note_lf} "
+                f"The visuals must follow the story: EVERY element "
+                f"mentioned in a scene's narration must appear in that "
+                f"scene's image_prompt. Last scene ends with the "
+                f"debate question + tease.\n" + spec)
         max_tokens = 12000
     last_err = None
     for attempt in range(3):
@@ -1325,8 +1463,38 @@ def _synth_gtts(script, prof, out_mp3):
     plain = " ".join(s.get("narration", "") for s in script["scenes"])
     if not plain.strip():
         return [], 0.0
-    tts = gTTS(text=plain, lang="en", slow=False)
-    tts.save(out_mp3)
+    # gTTS rejects very long text — chunk at sentence boundaries
+    # (<=4000 chars each) and concat. Shorts never hit this.
+    chunks = []
+    cur = ""
+    for sent in split_sentences(plain):
+        if cur and len(cur) + len(sent) + 1 > 4000:
+            chunks.append(cur)
+            cur = sent
+        else:
+            cur = (cur + " " + sent).strip()
+    if cur:
+        chunks.append(cur)
+    if len(chunks) == 1:
+        tts = gTTS(text=chunks[0], lang="en", slow=False)
+        tts.save(out_mp3)
+    else:
+        import subprocess
+        tmpdir = os.path.join(os.path.dirname(out_mp3), "gtts_chunks")
+        os.makedirs(tmpdir, exist_ok=True)
+        parts = []
+        for ci, ch in enumerate(chunks):
+            p = os.path.join(tmpdir, f"chunk_{ci:02d}.mp3")
+            gTTS(text=ch, lang="en", slow=False).save(p)
+            parts.append(p)
+        lst = os.path.join(tmpdir, "concat.txt")
+        with open(lst, "w") as f:
+            for p in parts:
+                f.write(f"file '{p}'\n")
+        r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat",
+                            "-safe", "0", "-i", lst, "-c", "copy", out_mp3])
+        if r.returncode != 0:
+            raise RuntimeError("gTTS chunk concat failed")
     if not os.path.exists(out_mp3) or os.path.getsize(out_mp3) == 0:
         return [], 0.0
     dur = ffprobe_duration(out_mp3)
@@ -1413,6 +1581,92 @@ def _synth_kokoro(script, prof, out_mp3):
     words = [{"text": t, "start": i * per, "end": (i + 1) * per}
              for i, t in enumerate(toks)]
     return words, dur
+
+def _synth_kokoro_per_scene(script, prof, out_mp3):
+    """Long-form voice: synthesize EACH scene separately with Kokoro
+    (one small call per scene, ~30s of audio each) and concat — a
+    10-minute narration as one Kokoro call is slow and a single
+    failure would kill the whole voice. Per-scene calls bound the
+    failure to one scene and give exact per-scene word timings.
+    Returns (words, dur). Raises if no scene produces audio."""
+    from kokoro import KPipeline
+    import numpy as np
+    import wave
+    import subprocess
+    if (script or {}).get("narrator") == "male" and prof.get(
+            "kokoro_voice_male"):
+        voice = prof["kokoro_voice_male"]
+    else:
+        voice = prof.get("kokoro_voice", "am_adam")
+    speed = prof.get("kokoro_speed", 1.0)
+    pipeline = KPipeline(lang_code='a')
+    tmpdir = os.path.join(os.path.dirname(out_mp3), "kokoro_chunks")
+    os.makedirs(tmpdir, exist_ok=True)
+    sr = 24000
+    all_words, parts = [], []
+    offset = 0.0
+    for i, sc in enumerate(script.get("scenes") or []):
+        nar = (sc.get("narration") or "").strip()
+        if not nar:
+            continue
+        chunk = os.path.join(tmpdir, f"scene_{i:02d}.wav")
+        audio = None
+        try:
+            try:
+                gen = pipeline(nar, voice=voice, speed=speed)
+            except TypeError:
+                gen = pipeline(nar, voice=voice)
+            chunks = []
+            for _gs, _ps, au in gen:
+                if au is None:
+                    continue
+                arr = au.cpu().numpy() if hasattr(au, "cpu") \
+                    else np.asarray(au)
+                if len(arr):
+                    chunks.append(np.asarray(arr, dtype=np.float32))
+            if chunks:
+                audio = np.concatenate(chunks)
+        except Exception as e:
+            log(f"Kokoro per-scene: scene {i} failed ({str(e)[:100]})")
+        if audio is None or len(audio) == 0:
+            log(f"Kokoro per-scene: scene {i} produced no audio — "
+                "skipping (voice will be short).")
+            continue
+        pcm = (np.clip(audio, -1.0, 1.0) * 32767).astype(np.int16)
+        with wave.open(chunk, "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(sr)
+            w.writeframes(pcm.tobytes())
+        d = len(audio) / sr
+        toks = nar.split()
+        per = d / max(len(toks), 1)
+        for j, tok in enumerate(toks):
+            all_words.append({"text": tok, "start": offset + j * per,
+                              "end": offset + (j + 1) * per})
+        parts.append(chunk)
+        offset += d
+    if not parts:
+        raise RuntimeError("Kokoro per-scene produced no audio at all")
+    lst = os.path.join(tmpdir, "concat.txt")
+    with open(lst, "w") as f:
+        for p in parts:
+            f.write(f"file '{p}'\n")
+    r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat",
+                        "-safe", "0", "-i", lst, "-c", "copy", out_mp3])
+    if r.returncode != 0:
+        # re-encode concat (slower, but always valid)
+        inputs = "".join(f' -i "{p}"' for p in parts)
+        filt = "".join(f"[{i}:a]" for i in range(len(parts)))
+        r2 = run(f'ffmpeg -y -v error {inputs} -filter_complex '
+                 f'"{filt}concat=n={len(parts)}:v=0:a=1[a]" -map "[a]" '
+                 f'"{out_mp3}"', check=False)
+        if r2.returncode != 0:
+            raise RuntimeError("Kokoro per-scene concat failed")
+    dur = ffprobe_duration(out_mp3)
+    log(f"Kokoro per-scene voice OK: {len(all_words)} words, "
+        f"{dur:.1f}s ({len(parts)} scenes)")
+    return all_words, dur
 
 def _synth_chat_kokoro(script, prof, out_mp3):
     """Chat voiceover: each message spoken in its sender's Kokoro voice.
@@ -1506,6 +1760,21 @@ def synth_voice(script, prof, out_mp3):
         log(f"Chat voice OK (gTTS fallback): {len(words)} words, "
             f"{dur:.1f}s")
         return words, dur
+    if prof.get("_long_form"):
+        # Long-form: Kokoro per-scene FIRST — Edge TTS is IP-blocked
+        # from GitHub runners (proven) and a 10-minute SSML is
+        # fragile; Kokoro is local, proven on the runner, and
+        # per-scene calls bound any failure to one scene. If it
+        # fails, the standard chain below still runs.
+        try:
+            words, dur = _synth_kokoro_per_scene(script, prof, out_mp3)
+            if words:
+                log(f"Voice OK (long-form Kokoro per-scene): "
+                    f"{len(words)} words, {dur:.1f}s")
+                return words, dur
+        except Exception as e:
+            log(f"Long-form Kokoro per-scene failed ({e}) — "
+                "falling back to the standard chain...")
     ssml, scene_word_counts = build_ssml(script, prof)
     words = []
     # 1) Full SSML, up to 3 attempts (Edge TTS is unofficial and can 403
@@ -1613,6 +1882,29 @@ def process_voice(raw_mp3, proc_wav, hook_end_s):
 # __RUN_PART1__
 # ---- RUN PART 1: script + voiceover ----
 PROFILE = get_profile(CHANNEL)
+# LONG-FORM MODE — same channels, 1 long-form per channel per day max,
+# no new account. Triggered by LONG_FORM=1 env (GitHub workflow) or
+# DURATION_S >= 180 (notebook / manual). Capped at LONG_FORM_MAX_S
+# (600s) for the first test — 12-15 min only after the first 10-min
+# test proves the GitHub CPU runtime fits the 90-min job timeout.
+LONG_FORM = (os.environ.get("LONG_FORM", "") == "1") or (DURATION_S >= 180)
+if LONG_FORM:
+    if DURATION_S > LONG_FORM_MAX_S:
+        log(f"LONG-FORM: requested {DURATION_S}s exceeds the 10-min "
+            f"first-test cap — clamped to {LONG_FORM_MAX_S}s.")
+        DURATION_S = LONG_FORM_MAX_S
+    PROFILE = dict(PROFILE)
+    PROFILE["_long_form"] = True
+    PROFILE["kind"] = "longform"
+    PROFILE.setdefault("max_shot_s", 12.0)
+    PROFILE.setdefault("min_shot_s", 3.0)
+    if PROFILE.get("longform_publish_et"):
+        PROFILE["publish_et"] = PROFILE["longform_publish_et"]
+    log(f"LONG-FORM MODE: {PROFILE['display']} | {DURATION_S}s "
+        f"(cap {LONG_FORM_MAX_S}s) | publish {PROFILE['publish_et']} ET")
+# Used-topic bucket: Shorts and long-form never repeat each other —
+# long-form topics live under "channel:long", Shorts under "channel".
+TOPIC_KEY = CHANNEL + (":long" if LONG_FORM else "")
 if PROFILE["kind"] == "longform" and DURATION_S < 120:
     print("NOTE: long-form channel with short duration — "
           "set DURATION_S to 480-780 for a full episode.")
@@ -1620,13 +1912,13 @@ if not TOPIC.strip():
     # Auto-pick: Groq researches a fresh topic first (filtered against
     # everything already used); the built-in bank is only a fallback.
     # The pick is recorded immediately so the next run never repeats it.
-    TOPIC = pick_topic_auto(CHANNEL)
+    TOPIC = pick_topic_auto(CHANNEL, topic_key=TOPIC_KEY)
 else:
     print(f"TOPIC (yours): {TOPIC}")
     # Record user-supplied topics too, so research avoids them later.
     try:
         _u = _load_used_topics(CHANNEL)
-        _record_used_topic(_u, CHANNEL, TOPIC)
+        _record_used_topic(_u, TOPIC_KEY, TOPIC)
     except Exception as e:
         log(f"WARNING: could not record used topic ({e})")
 SCRIPT = generate_script(TOPIC, PROFILE, DURATION_S)
@@ -3026,20 +3318,17 @@ def plan_shots(script, words, timings, prof):
                 last_motion = shots[-1]["motion"]
                 last_trans = shots[-1]["transition"]
         else:
-            # long-form: one shot per scene, split only if > max_shot_s
+            # long-form: split the scene into ~max_shot_s chunks (a
+            # 50s scene becomes ~5x10s shots, alternating full/detail
+            # crops) — never hold one visual too long.
             dur = e0 - s0
-            if dur > prof["max_shot_s"]:
-                mid = s0 + dur / 2
-                for (a, b, det) in [(s0, mid, False), (mid, e0, True)]:
-                    shots.append(_mk_shot(si, sc, a, b, motions, mi,
-                                          last_motion, last_trans,
-                                          detail=det))
-                    mi += 1
-                    last_motion = shots[-1]["motion"]
-                    last_trans = shots[-1]["transition"]
-            else:
-                shots.append(_mk_shot(si, sc, s0, e0, motions, mi,
-                                      last_motion, last_trans))
+            n = max(1, int(math.ceil(dur / prof["max_shot_s"])))
+            for ci in range(n):
+                a = s0 + dur * ci / n
+                b = s0 + dur * (ci + 1) / n
+                shots.append(_mk_shot(si, sc, a, b, motions, mi,
+                                      last_motion, last_trans,
+                                      detail=(ci % 2 == 1)))
                 mi += 1
                 last_motion = shots[-1]["motion"]
                 last_trans = shots[-1]["transition"]
@@ -4150,10 +4439,14 @@ def render_chat_video(script, prof, words, timings):
     # ---- states: (image, duration) ----
     states = []
 
-    def _add_held(maker, dur, chunk=0.30):
+    def _add_held(maker, dur, chunk=None):
         """Append a held state as pulse micro-states (online dot
         pulses, ~0.30s each) so frames keep changing — no dead static
-        stretch longer than ~0.30s anywhere. maker(phase) -> image."""
+        stretch longer than ~0.30s anywhere. Long-form uses longer
+        holds (0.90s) — the conversation itself moves, and ~150
+        messages would otherwise create ~2000 micro-states."""
+        if chunk is None:
+            chunk = 0.90 if prof.get("_long_form") else 0.30
         if dur <= 0.02:
             return
         n = max(1, int(round(dur / chunk)))
@@ -4232,6 +4525,37 @@ def render_chat_video(script, prof, words, timings):
     mid.save(thumb_src, "PNG")
     return silent_v, total_dur, thumb_src
 
+# ============================================================
+# WATERMARK — blended own-logo ONLY (user, 2026-12-08).
+# "koi watermark nhi hona chahiye sirf mere channel ka" — no
+# watermark except the channel's OWN name/logo, BLENDED (small,
+# low opacity, bottom-right corner — recognisable but never
+# intrusive). NEVER a centre watermark, NEVER a third-party name.
+# Default ON for every video (Shorts AND long-form); WATERMARK env
+# overrides the text; WATERMARK=none/off disables it.
+# ============================================================
+def _watermark_text(prof):
+    """Own-logo watermark text: WATERMARK env if set, else the
+    channel's own display name. 'none'/'off' disables it."""
+    wm = (WATERMARK or "").strip()
+    if wm.lower() in ("none", "off", "no"):
+        return ""
+    if wm:
+        return wm
+    return (prof.get("display") or "").upper()
+
+def _blended_watermark_filter(prof, bottom_margin=20):
+    """ffmpeg drawtext filter for the blended own-logo watermark:
+    small (26pt), low opacity (0.20), bottom-right corner."""
+    text = _watermark_text(prof)
+    if not text:
+        return ""
+    text = text.replace("'", "").replace(":", " -").replace("\\", "")
+    fontfile = ANTON_TTF if os.path.exists(ANTON_TTF) else DEJAVU_TTF
+    return (f"drawtext=fontfile={fontfile}:text='{text}':fontsize=26:"
+            f"fontcolor=white@0.20:x=w-text_w-20:"
+            f"y=h-text_h-{bottom_margin}")
+
 def run_chat_bot(prof):
     """Chat Stories build: no scene images, no AnimateDiff — the chat
     screen IS the visual. Fixed avatars + bubbles + typing indicators,
@@ -4270,12 +4594,11 @@ def run_chat_bot(prof):
     os.makedirs(final_dir, exist_ok=True)
     final_mp4 = f"{final_dir}/{slug}-{stamp}.mp4"
     vf_parts = []
-    wm = WATERMARK or prof.get("watermark_default", "")
-    if wm:
-        fontfile = ANTON_TTF if os.path.exists(ANTON_TTF) else DEJAVU_TTF
-        vf_parts.append(
-            f"drawtext=fontfile={fontfile}:text='{wm}':fontsize=64:"
-            f"fontcolor=white@0.35:x=(w-text_w)/2:y=(h-text_h)/2")
+    # Blended own-logo watermark (bottom-right, ABOVE the input bar
+    # at y 1800-1890 — margin 140 keeps it off the bar).
+    wm_filter = _blended_watermark_filter(prof, bottom_margin=140)
+    if wm_filter:
+        vf_parts.append(wm_filter)
     vf = ",".join(vf_parts)
     cmd = (f'ffmpeg -y -v error -i "{silent_v}" -i "{audio_mix}" '
            + (f'-vf "{vf}" ' if vf else "")
@@ -4564,8 +4887,10 @@ def qc_video(mp4, expected_dur, thumb, pack, prof, ass_path=None,
                   lead_max < -30.0, f"(max {lead_max:.1f} dB)")
         except Exception as e:
             check("voice lead-in (probe failed)", False, str(e)[:100])
-    # --- captions (Shorts only): no jammed words, >=80% coverage ---
-    if ass_path and prof["kind"] == "shorts":
+    # --- captions (Shorts + Relationship long-form): no jammed
+    #     words, >=80% coverage ---
+    if ass_path and (prof["kind"] == "shorts"
+                     or prof.get("longform_captions")):
         try:
             txt = open(ass_path).read()
             cap_lines = [ln for ln in txt.splitlines()
@@ -4862,7 +5187,11 @@ def run_bot():
     mark("concat", "ok", f"{total_dur:.1f}s")
     # ---- captions (Shorts) or overlays only (Forgotten Version) ----
     ass_path = None
-    if prof["kind"] == "shorts":
+    if prof["kind"] == "shorts" or prof.get("longform_captions"):
+        # Shorts AND Relationship long-form: burned word-by-word
+        # karaoke captions (+ POV hook block + bottom quote for
+        # It Happened To Me). Loss Leader long-form gets overlays
+        # only (no burned captions — standing rule).
         ass_path = OUT + "/caps.ass"
         build_ass(WORDS, TIMINGS, SCRIPT, prof, ass_path)
         log("Captions: word-by-word karaoke ASS + impact callouts built.")
@@ -4889,13 +5218,11 @@ def run_bot():
     os.makedirs(final_dir, exist_ok=True)
     final_mp4 = f"{final_dir}/{slug}-{stamp}.mp4"
     vf_parts = []
-    wm = WATERMARK or prof.get("watermark_default", "")
-    if wm:
-        fontfile = ANTON_TTF if os.path.exists(ANTON_TTF) else DEJAVU_TTF
-        fs = 64 if vertical else 44
-        vf_parts.append(
-            f"drawtext=fontfile={fontfile}:text='{wm}':fontsize={fs}:"
-            f"fontcolor=white@0.35:x=(w-text_w)/2:y=(h-text_h)/2")
+    # Blended own-logo watermark (bottom-right corner, small, 0.20
+    # opacity) — the channel's own name only, never a centre mark.
+    wm_filter = _blended_watermark_filter(prof, bottom_margin=20)
+    if wm_filter:
+        vf_parts.append(wm_filter)
     if ass_path:
         vf_parts.append(f"subtitles='{ass_path}'")
     vf = ",".join(vf_parts)
@@ -4937,7 +5264,9 @@ def run_bot():
     expected = PROC_DUR
     qc_ok, qc_reasons = qc_video(
         final_mp4, expected, thumb, pack_path, prof,
-        ass_path=ass_path if prof["kind"] == "shorts" else None,
+        ass_path=(ass_path if (prof["kind"] == "shorts"
+                               or prof.get("longform_captions"))
+                  else None),
         voice_wav=OUT + "/audio/voice_proc.wav",
         clip_low_scenes=clip_low, n_scenes=len(SCRIPT["scenes"]),
         placeholder_scenes=list(_PLACEHOLDER_SCENES),
