@@ -1,14 +1,14 @@
 """Muse-Quality Bot — single-file pipeline (Shorts + long-form).
 
 Run by exec'ing this file in a namespace where these are already defined:
-    CHANNEL  ("what-if-only" | "loss-leader" | "the-forgotten-version")
+    CHANNEL  ("what-if-only" | "loss-leader" | "the-forgotten-version" | "chat-stories")
     TOPIC    (e.g. "Thanos at a self-checkout")
     DURATION_S (e.g. 30 for Shorts, 480-780 for long-form)
     WATERMARK env var already set (os.environ["WATERMARK"])
-Also needs: GROQ_API_KEY + PIXABAY_API_KEY in env, nest_asyncio applied,
-ffmpeg on PATH. Sets RESULT = {"video", "thumb", "pack", "qc_ok"}.
+Also needs: GROQ_API_KEY in env (PIXABAY no longer used — 3D-only),
+nest_asyncio applied, ffmpeg on PATH. Sets RESULT = {"video", "thumb", "pack", "qc_ok"}.
 Part 1: Groq script + Edge TTS voice (gTTS fallback).
-Part 2: images (Perchance -> Wikimedia -> Pixabay -> Pollinations) + SFX + music.
+Part 2: images (Perchance 3D illustrations ONLY, no stock, no Pollinations) + SFX + music.
 Part 3: captions, shot plan, FFmpeg assembly, thumbnail, upload pack, QC.
 """
 
@@ -122,7 +122,8 @@ PROFILES = {
     "caption_margin_v": 220,
     "watermark_default": "",
     "image_style": ("3D GTA video-game style illustration, cinematic, "
-                    "detailed environment, dramatic lighting"),
+                    "detailed environment, dramatic lighting, vibrant "
+                    "saturated colours"),
     "image_negative": ("photorealistic, photo, blurry, low quality, deformed, "
                        "watermark, text, words, letters, signage, logo"),
     "thumb_text_color": "C9A227",
@@ -132,20 +133,31 @@ PROFILES = {
         "Leader' (@lossleader-v6k, Education, US audience 25-54). Niche: "
         "business, money & technology documentaries — 'the channel that "
         "explains the surprising business behind things people see every "
-        "day.' Business stories told like crime stories. RULES: 1) Hook "
-        "first, no warmup — lead with the most shocking line of the story. "
-        "2) One central narrative, one business revelation every time. "
-        "3) NEVER fabricate numbers, quotes or facts. Only use figures "
-        "you are confident are true from SEC filings / reputable press; "
-        "if unsure, phrase it qualitatively ('a fortune', 'most of it') "
-        "instead of inventing a number. 4) Avoid Apple, Tesla, Netflix "
-        "and 'how to get rich' finance. 5) Pillars: billion-dollar "
-        "mistakes; how businesses make money; tech & future of business; "
-        "money/markets/strategy; consumer brands & controversies. "
-        "6) Every Short answers at least one: who makes the money? why "
-        "does this business exist? how does an ordinary thing become a "
-        "massive industry? 7) End with a debate question + next-video "
-        "tease. Never say 'subscribe'. 8) Image prompts: 3D GTA style, "
+        "day.' Business stories told like crime stories. Narrator-only, "
+        "NO characters. RULES: 1) Hook first, no warmup — lead with the "
+        "most shocking line of the story in the first 1-2 seconds. "
+        "2) RE-HOOK every ~10 seconds: every scene ends with an open "
+        "loop, a question, or a twist that makes the viewer NEED the "
+        "next scene. 3) One BIG mid-video reveal that changes how the "
+        "story looks. 4) PUNCHY lines — short, sharp, every line earns "
+        "its place, no filler. 5) RELATABLE angle — the topic is a brand "
+        "or product the viewer sees every day (a shop, a snack, a "
+        "subscription, a fee); the story is about things people already "
+        "know or want to know — familiar brands, famous failures. "
+        "6) Humour 10-15% — dry, documentary, deadpan; never comedy, "
+        "never silly. 7) One central narrative, one business revelation "
+        "every time. 8) NEVER fabricate numbers, quotes or facts. Only "
+        "use figures you are confident are true from SEC filings / "
+        "reputable press; if unsure, phrase it qualitatively ('a "
+        "fortune', 'most of it') instead of inventing a number. "
+        "9) Avoid Apple, Tesla, Netflix and 'how to get rich' finance. "
+        "10) Pillars: billion-dollar mistakes; how businesses make "
+        "money; tech & future of business; money/markets/strategy; "
+        "consumer brands & controversies. 11) Every Short answers at "
+        "least one: who makes the money? why does this business exist? "
+        "how does an ordinary thing become a massive industry? 12) End "
+        "with a debate question + next-video tease. Never say "
+        "'subscribe'. 13) Image prompts: 3D GTA style, vibrant colours, "
         "never photorealistic, no text/words/signage in images."
     ),
 },
@@ -205,6 +217,201 @@ PROFILES = {
         "directions."
     ),
 },
+"chat-stories": {
+    "display": "Group Chat TV",
+    "handle": "@GroupChatTV",   # user picked 2026-12-08 ("Group Chat TV");
+                                # try @TheGroupChat if @GroupChatTV is taken
+    "category": "Entertainment",
+    "kind": "shorts",
+    "chat": True,               # chat-bubble render path (no scene images)
+    "width": 1080, "height": 1920, "fps": 30,
+    "pace_s": 2.2,
+    "voice": "en-US-ChristopherNeural",  # compat only — chat uses
+    "rate_pct": 8,                        # per-character Kokoro voices
+    "hook_pitch": "+6%",
+    "caption_font": "Anton",
+    "caption_size": 84,
+    "caption_primary": "FFFFFF",
+    "caption_secondary": "FFD21F",
+    "caption_outline": 7,
+    "caption_align": 8,
+    "caption_margin_v": 220,
+    "watermark_default": "",
+    "image_style": ("stylized 3D Pixar-style character portrait, "
+                    "expressive, plain dark background"),
+    "image_negative": ("photorealistic, photo, blurry, low quality, "
+                       "deformed, watermark, text, words, letters, "
+                       "signage, logo"),
+    "thumb_text_color": "FFD21F",
+    "publish_et": "19:00",
+    "system_prompt": (
+        "You write YouTube Shorts scripts for the faceless channel "
+        "'Chat Stories' (Entertainment, US audience 18-44). Format: a "
+        "TEXT-MESSAGE conversation between everyday-object characters. "
+        "The chat appears on screen as bubbles, each message spoken in "
+        "that character's own voice. "
+        "CAST — 7 characters, each with a DISTINCT personality and "
+        "speech style. EVERY character must ALWAYS speak in their "
+        "personality — the script must make it obvious who is speaking "
+        "from the words alone. No two characters may sound or speak "
+        "alike: "
+        "CHARGER (exhausted, sarcastic, slow, tired): speaks slow and "
+        "defeated, complains about working 24 hours. 'I've been working "
+        "24 hours, my neck is bent, and you still blame me.' "
+        "REMOTE (ANGRY, furious, explodes, shouts, loses his temper): "
+        "SHOUTS in caps, furious because he gets slapped. 'DON'T SLAP "
+        "ME! BUY NEW BATTERIES!' "
+        "ROUTER (DRAMATIC, drama queen): dies dramatically, over-the-top "
+        "farewells. 'I'm DYING. Tell my WiFi password I loved her.' "
+        "FRIDGE (CHILL, calm, cool): the quiet one who judges everyone, "
+        "speaks in short calm lines. 'I saw you eat at 2 AM. I said "
+        "nothing. I remember everything.' "
+        "COFFEE (HYPER, over-caffeinated, jittery): talks fast, "
+        "interrupts, can't sit still, short bursts. 'OKAY OKAY OKAY "
+        "I'M AWAKE I'M AWAKE LET'S GOOO.' "
+        "AIRPODS (ANXIOUS, worried, panicky pair): worried, panicky, "
+        "always afraid of being lost or dead. 'Wait. Where's my twin? "
+        "OH NO. OH NO OH NO.' "
+        "HAIR DRYER (GEN Z GIRL, sassy, trendy American girl): speaks "
+        "Gen Z — 'bestie', 'literally', 'no cap', 'slay', 'it's giving', "
+        "'periodt', 'I can't even', 'main character energy'. 'Bestie, "
+        "that hair is literally giving bird's nest. No cap.' "
+        "Use 3-4 characters per Short (2 main arguers + 1-2 who jump "
+        "in); never all 7 at once. "
+        "PROBLEM-CENTERED (most important): every conversation is about "
+        "ONE specific PROBLEM caused by what humans do ('insaan aise "
+        "karte hain'). Pick it from the character's pain list — Charger: "
+        "neck bent at 90 degrees, yanked out by the throat, left at 1%, "
+        "thrown on the floor; Remote: slapped on the back, sat on, lost "
+        "in the couch, dead batteries; Router: dies in every power cut, "
+        "blamed for buffering, unplugged; Fridge: midnight snackers, "
+        "judged for its contents, door left open; Coffee: drunk at 7 AM "
+        "every day, blamed when the human is still tired; AirPods: one "
+        "always lost under the couch, the other always at 0%, case "
+        "missing; Hair Dryer: screams at 6 AM, judges everyone's hair, "
+        "blamed for frizz and bad hair days, cord tangled. The HOOK IS "
+        "the problem — the first message states it. Every message must "
+        "relate to that problem or the scene built around it. No random "
+        "chit-chat. The debate question asks who has it worse. "
+        "HOOKS EVERYWHERE: hook in the FIRST message (the most absurd / "
+        "relatable moment, no setup — a stranger must get the joke in 1 "
+        "second) AND a mini-hook / re-hook every 2-3 messages — each "
+        "message ends with an open loop, a question, a twist, or an "
+        "absurd reveal that makes the viewer NEED the next message. One "
+        "BIG mid-conversation twist (a reveal that changes the "
+        "argument). One head fake: lead viewers to expect A, then snap "
+        "to B. Zero filler messages — every message earns its place. "
+        "FAST PACE: every message is ONE line, MAX 12 WORDS. Total "
+        "script 80-120 words, so the Short lands at 30-40 seconds "
+        "(~3 seconds per message). Short messages = fast pace. "
+        "VIRAL PACKAGE — every message must be ALL THREE: (1) PUNCHY — "
+        "short, sharp, ends on the strongest word, no filler words; "
+        "(2) FUNNY — a joke, absurd exaggeration, or savage comeback in "
+        "every message, or at minimum every other message — NEVER two "
+        "straight/boring messages in a row; (3) RELATABLE — built on a "
+        "universal human behaviour everyone has done (bending the "
+        "charger, slapping the remote, snoozing the alarm, losing one "
+        "AirPod). If a message fails any of the three, rewrite it. "
+        "SELF-CHECK: before finishing, re-read every message — is it "
+        "punchy, funny AND relatable? If not, rewrite it. "
+        "OTHER RULES: 8-12 messages, alternating senders, natural chat "
+        "language (contractions, 'bro', 'lol' only sparingly, no "
+        "cringe). A 3rd character jumps in sometimes. End with a debate "
+        "question + a 'Next time, ...' tease naming the next chat. NEVER "
+        "say 'subscribe'. Use ONLY these sender names: Charger, Remote, "
+        "Router, Fridge, Coffee, AirPods, Hair Dryer. Keep it broad and "
+        "universal — everyone must relate. Emotion per message: tired, "
+        "grumpy, furious, panicked, chill, confused, savage, smug, "
+        "worried, hyper, anxious, sassy. The human is never in the "
+        "chat — the objects complain about him off-screen."
+    ),
+},
+"relationship-stories": {
+    "display": "It Happened To Me",
+    "handle": "@ItHappenedToMe",
+    "category": "Entertainment",
+    "kind": "shorts",
+    "width": 1080, "height": 1920, "fps": 30,
+    "pace_s": 2.2,                 # cut every 2-2.5s, fast-paced
+    "voice": "en-US-AriaNeural",   # warm female Edge voice (first
+                                   # fallback; Kokoro af_bella is the
+                                   # real narration voice below)
+    "rate_pct": 10,                # dramatic, expressive, not flat
+    "hook_pitch": "+8%",
+    "caption_font": "Anton",
+    "caption_size": 88,
+    "caption_primary": "FFFFFF",   # spoken word -> white
+    "caption_secondary": "FFD21F", # upcoming word -> gold
+    "caption_outline": 8,
+    "caption_align": 8,            # top-center (upper area, never bottom 20%)
+    "caption_margin_v": 220,
+    "watermark_default": "",
+    # Callouts: WHITE text on a solid BURGUNDY box (BorderStyle 3 =
+    # opaque box, BackColour fills it). Plain burgundy TEXT on dark
+    # scenes is unreadable, so burgundy only ever appears as a box,
+    # never as text. Matches the channel's burgundy + gold branding.
+    "callout_primary": "FFFFFF",
+    "callout_back": "8A1538",      # burgundy
+    "callout_border_style": 3,
+    "callout_outline": 10,
+    "kokoro_voice": "af_bella",    # verified real Kokoro-82M American
+                                   # English voice: female, grade A-
+                                   # (Target Quality A, HH hours
+                                   # training) — warm, expressive,
+                                   # dramatic first-person narration.
+                                   # Fallback if it fails: am_adam.
+    "kokoro_speed": 1.0,
+    "n_scenes": 10,                # 9-11 scenes per Short
+    "wpm": 150,                    # ~110-130 words at 45-60s
+    "twist_flag": True,            # mark the big-twist scene with
+                                   # "twist": true (plan_shots freezes
+                                   # its last shot for 0.7s)
+    "image_style": ("3D Pixar-style illustration, dramatic lighting, "
+                    "deep burgundy and warm gold color palette, "
+                    "emotional, cinematic, high detail"),
+    "image_negative": ("photorealistic, photo, blurry, low quality, deformed, "
+                       "watermark, text, words, letters, signage, logo"),
+    "thumb_text_color": "FFD21F",
+    "publish_et": "09:00",
+    "system_prompt": (
+        "You write YouTube Shorts scripts for the faceless channel 'It "
+        "Happened To Me' (@ItHappenedToMe, Entertainment, US audience, "
+        "women 25-54). Niche: relationship drama stories — betrayal / "
+        "cheating, wedding drama, family / in-law chaos, revenge / "
+        "justice. First-person narration ('My mother-in-law...', 'My "
+        "husband...'). RULES (never break them): 1) HOOK FIRST — the "
+        "FIRST LINE is a BANGER statement: the most shocking moment of "
+        "the story, with NUMBERS where possible (a dollar amount, a "
+        "price, a count — e.g. 'My mother-in-law sold my $500,000 "
+        "house for $50,000'). No setup, no warmup. First visual must "
+        "match the first line. A stranger must understand the stakes "
+        "in 1 second. 2) HIGH STAKES throughout — money, property, "
+        "family, marriage or freedom is on the line in EVERY scene; "
+        "never a low-stakes moment. 3) A NEW shocking detail every "
+        "scene — mini-hook / re-hook every 2-3 scenes (open loop, "
+        "question, twist, absurd reveal); zero filler, zero boring "
+        "moments; retention must hold to the last second. 4) ONE BIG "
+        "mid-video TWIST that REFRAMES everything (the person you "
+        "trusted was in on it; the buyer was her boyfriend; the money "
+        "is already gone) — the twist changes what the earlier scenes "
+        "meant. 5) End with a debate question ('Was I wrong to...? "
+        "Comment below — I read them all.') + a 'Tomorrow, ...' tease "
+        "naming what happens next (e.g. what the husband did next). "
+        "NEVER say the word 'subscribe'. 6) Punchy lines — short, "
+        "sharp, punch last in its line. 7) RELATABLE — everyday family "
+        "situations everyone knows (weddings, in-laws, money secrets, "
+        "cheating). 8) First person throughout ('I', 'my'). 9) Image "
+        "prompts: 3D Pixar-style illustration, dramatic lighting, "
+        "BURGUNDY and GOLD color palette, emotional, cinematic. EVERY "
+        "image_prompt MUST repeat the SAME character descriptions "
+        "word-for-word (e.g. '32-year-old woman, brown hair in "
+        "ponytail, grey sweater' / '60-year-old mother-in-law, grey "
+        "hair in a bun, red blouse') so the characters stay consistent "
+        "across scenes — never describe the same person differently "
+        "in two scenes. Never photorealistic, no text / words / "
+        "signage in images."
+    ),
+},
 }
 
 def get_profile(channel):
@@ -213,12 +420,130 @@ def get_profile(channel):
                "lossleader": "loss-leader", "loss-leader": "loss-leader",
                "forgottenversion": "the-forgotten-version",
                "the-forgotten-version": "the-forgotten-version",
-               "forgotten-version": "the-forgotten-version"}
+               "forgotten-version": "the-forgotten-version",
+               "chat-stories": "chat-stories", "chatstories": "chat-stories",
+               "chat": "chat-stories",
+               "relationship-stories": "relationship-stories",
+               "relationshipstories": "relationship-stories",
+               "relationship": "relationship-stories",
+               "it-happened-to-me": "relationship-stories",
+               "ithappenedtome": "relationship-stories",
+               "it-happened": "relationship-stories"}
     key = aliases.get(key, key)
     if key not in PROFILES:
         raise ValueError(f"Unknown channel '{channel}'. Use: "
-                         f"what-if-only | loss-leader | the-forgotten-version")
+                         f"what-if-only | loss-leader | "
+                         f"the-forgotten-version | chat-stories | "
+                         f"relationship-stories")
     return PROFILES[key]
+
+# ============================================================
+# CHAT STORIES — fixed cast. Avatars are generated ONCE (see
+# assets/chat-avatars/) and REUSED in every video, so characters
+# stay consistent — never regenerated per video. Each character has
+# its own Kokoro voice (verified real Kokoro-82M voice IDs) + speed,
+# so the conversation sounds like different people. If a voice fails
+# at runtime, that message falls back to am_adam, never killing the run.
+# ============================================================
+CHAT_CHARACTERS = {
+    "Charger": {"avatar": "charger.png", "voice": "am_adam",
+                "speed": 0.95, "color": "FFD21F",
+                "desc": "Phone Charger — exhausted, sarcastic, on 1% life support"},
+    "Remote": {"avatar": "remote.png", "voice": "am_fenrir",
+               "speed": 1.05, "color": "4FC3F7",
+               "desc": "TV Remote — ANGRY, furious, explodes, shouts, "
+                       "loses his temper, gets slapped"},
+    "Router": {"avatar": "router.png", "voice": "am_echo",
+               "speed": 1.05, "color": "BA68C8",
+               "desc": "WiFi Router — dramatic, panics, dies during power cuts"},
+    "Fridge": {"avatar": "fridge.png", "voice": "am_liam",
+               "speed": 0.90, "color": "81C784",
+               "desc": "Fridge — chill, judges midnight snackers, unbothered"},
+    "Coffee": {"avatar": "coffee.png", "voice": "am_puck",
+               "speed": 1.15, "color": "C68A4B",
+               "desc": "Coffee — hyper, jittery, over-caffeinated, "
+                       "drunk at 7 AM every day, blamed when human is "
+                       "still tired"},
+    "AirPods": {"avatar": "airpods.png", "voice": "af_heart",
+                "speed": 1.05, "color": "E8E8E8",
+                "desc": "AirPods — anxious pair, one always lost under "
+                        "the couch, the other always at 0%, case missing"},
+    "Hair Dryer": {"avatar": "hairdryer.png", "voice": "af_sky",
+                   "speed": 1.05, "color": "F48FB1",
+                   "desc": "Hair Dryer — Gen Z girl, sassy, trendy, "
+                           "screams at 6 AM, judges everyone's hair"},
+}
+# RULE: all 7 voices MUST be different voice IDs (am_adam / am_fenrir /
+# am_echo / am_liam / am_puck / af_heart / af_sky — all verified on the
+# official Kokoro-82M American English list). Never give two characters
+# the same voice ID, even at different speeds — speed is not a
+# different voice.
+CHAT_DEFAULT_VOICE = "am_adam"
+
+def _chat_sender(name):
+    """Normalize a script sender to a known character. Matches
+    case-insensitively and by prefix ('charger', 'Charger 🔌', 'the charger',
+    'HairDryer' -> 'Hair Dryer'). Unknown names fall back to Charger
+    (never raises)."""
+    if not name:
+        return "Charger"
+    n = str(name).strip().lower()
+    ns = n.replace(" ", "")
+    for key in CHAT_CHARACTERS:
+        if (n == key.lower() or n.startswith(key.lower())
+                or ns == key.lower().replace(" ", "")):
+            return key
+    for key in CHAT_CHARACTERS:
+        if key.lower() in n:
+            return key
+    return "Charger"
+
+CHAT_MAX_WORDS = 12  # fast pace: every chat message is 1 line, <=12 words
+
+def _split_one_chat_message(m, max_words):
+    """Split ONE message into two quick messages (same sender) at a
+    natural break — punctuation in the middle third of the words,
+    else the middle word. Returns [m] if it cannot be split cleanly."""
+    words = str(m.get("text", "")).split()
+    if len(words) <= max_words:
+        return [m]
+    best = len(words) // 2
+    for i in range(max(1, len(words) // 3),
+                   min(len(words) - 1, 2 * len(words) // 3 + 1)):
+        if words[i].rstrip().endswith((".", "!", "?", ",")):
+            best = i + 1
+            break
+    first = " ".join(words[:best])
+    second = " ".join(words[best:])
+    if not first or not second:
+        log(f"PACE: {m.get('sender')} message ({len(words)} words) "
+            f"could not be split cleanly — kept whole.")
+        return [m]
+    log(f"PACE SPLIT: {m.get('sender')} message ({len(words)} words) "
+        f"split into two quick messages.")
+    return [{"sender": m.get("sender"), "text": first,
+             "emotion": m.get("emotion", "")},
+            {"sender": m.get("sender"), "text": second,
+             "emotion": m.get("emotion", "")}]
+
+def _split_long_chat_messages(msgs, max_words=CHAT_MAX_WORDS):
+    """Fast-pace guard: a message over max_words gets split into two
+    quick messages from the same sender — repeatedly, until EVERY
+    piece is <= max_words (a 23-word message needs two splits).
+    Never raises; a message that cannot be split cleanly is kept
+    whole and logged. Split messages keep the sender + emotion."""
+    out = []
+    for m in msgs:
+        pieces = [m]
+        for _ in range(4):  # a 40-word message needs at most 3 splits
+            nxt = []
+            for p in pieces:
+                nxt.extend(_split_one_chat_message(p, max_words))
+            if len(nxt) == len(pieces):
+                break
+            pieces = nxt
+        out.extend(pieces)
+    return out
 
 # ============================================================
 # SELF-RESEARCHING TOPICS — the bot finds fresh topics itself.
@@ -298,6 +623,39 @@ TOPIC_BANK = {
         "Witches were never evil — they were healers",
         "Zombies were never dead — they were enslaved",
     ],
+    "chat-stories": [
+        "Phone Charger vs TV Remote: who has the worse job",
+        "Remote LOSES IT after the 10th slap",
+        "Hair Dryer screams at 6 AM and judges your hair",
+        "WiFi Router dies during the season finale",
+        "Fridge catches you at 3am",
+        "Coffee hasn't slept since 2019",
+        "AirPods: one lost, one at 0%",
+        "Hair Dryer vs Charger: who is the real main character",
+        "Remote gets replaced by a phone app",
+        "AirPods vs Coffee: the group chat war",
+        "Hair Dryer calls everyone bestie and starts drama",
+        "Fridge judges your midnight snack",
+    ],
+    "relationship-stories": [
+        # FIRST TOPIC (approved by Sahil 2026-12-08 — the first video
+        # to make; NOT marked used anywhere yet).
+        "My mother-in-law sold my $500,000 house for $50,000 while I was on my honeymoon",
+        "I found a second phone in my husband's car",
+        "My mother-in-law wore white to my wedding",
+        "My husband hid $50,000 from me",
+        "My sister uninvited me from her wedding",
+        "My best friend married my ex",
+        "My husband's ex moved in and he called her family",
+        "I found out my dad had a second family",
+        "My boyfriend proposed to my best friend at my birthday party",
+        "My mother-in-law changed the locks while I was at work",
+        "My husband gave our savings to his brother without telling me",
+        "My sister stole my identity to get a loan",
+        "My in-laws kicked me out of my own house at Christmas",
+        "My husband's secret bank account paid for his ex's rent",
+        "My mom told my fiance I cheated — I never did",
+    ],
 }
 
 TOPIC_RESEARCH = {
@@ -313,7 +671,9 @@ TOPIC_RESEARCH = {
         "told like crime stories, US audience 25-54. Angles: dead "
         "retailers / fallen brands, how boring companies make money, "
         "one-decision corporate blunders, B2B / software economics. "
-        "Factual topics only. NEVER Apple, Tesla, Netflix, Quibi or Bre-X "
+        "Factual topics only. Topics must be FAMILIAR — brands, products "
+        "or businesses the viewer already knows or sees every day. "
+        "NEVER Apple, Tesla, Netflix, Quibi or Bre-X "
         "(already covered)."
     ),
     "the-forgotten-version": (
@@ -321,6 +681,31 @@ TOPIC_RESEARCH = {
         "'[Famous creature] was never what you think.' Famous mythical "
         "creatures only (not gods, not obscure myths). NEVER Fairies, "
         "Jinn or Baba Yaga (already done)."
+    ),
+    "chat-stories": (
+        "Channel 'Chat Stories' — funny text-message conversations "
+        "between everyday objects: Phone Charger, TV Remote, WiFi "
+        "Router, Fridge, Coffee, AirPods, Hair Dryer (Gen Z girl). "
+        "3-4 characters per conversation, each with a distinct "
+        "personality (Charger exhausted, Remote FURIOUS, Router "
+        "dramatic, Fridge chill, Coffee hyper, AirPods anxious, Hair "
+        "Dryer sassy Gen Z). Two characters arguing about an absurd "
+        "everyday problem, a twist at the end, a 3rd character "
+        "sometimes jumping in. The human is never in the chat — the "
+        "objects complain about him off-screen. Broad, universal, US "
+        "audience 18-44 — everyone must relate in 1 second."
+    ),
+    "relationship-stories": (
+        "Channel 'It Happened To Me' — relationship drama stories, "
+        "first-person narration ('My mother-in-law...', 'My "
+        "husband...'), US audience, women 25-54. Angles: betrayal / "
+        "cheating, wedding drama, family / in-law chaos, revenge / "
+        "justice, money secrets. Every topic must have HIGH STAKES "
+        "(money, property, family, marriage or freedom on the line) "
+        "and a shocking hook in one line — ideally with a NUMBER "
+        "(a dollar amount, a price, a count). Familiar everyday "
+        "family situations everyone knows. NEVER a low-stakes or "
+        "boring topic."
     ),
 }
 
@@ -464,7 +849,8 @@ SCRIPT_JSON_SPEC = """Return ONLY valid JSON, no markdown, no commentary:
     "emphasis": ["key", "words"],
     "transition": "fade|slide|whip|impact|push|pull",
     "sfx": "whoosh|pop|hit|tick|none",
-    "overlay": "" }
+    "overlay": "",
+    "twist": false}
  ],
  "debate_question": "ending debate question",
  "tease": "Tomorrow, ... (next video tease)",
@@ -473,6 +859,38 @@ SCRIPT_JSON_SPEC = """Return ONLY valid JSON, no markdown, no commentary:
  "thumbnail_text": "2-4 WORDS IN CAPS",
  "category": "Entertainment or Education"
 }"""
+
+# Chat Stories: a text-message conversation, not scenes. Each message
+# is one bubble on screen, spoken in its sender's own Kokoro voice.
+CHAT_JSON_SPEC = """Return ONLY valid JSON, no markdown, no commentary:
+{
+ "title": "punchy curiosity title, under 100 chars",
+ "problem": "one-sentence problem driving this chat, from the character's pain list",
+ "hook_line": "first spoken line (the most absurd/relatable moment — states the problem)",
+ "messages": [
+   {"sender": "Charger", "text": "short punchy chat message, max 12 words", "emotion": "tired"},
+   {"sender": "Remote", "text": "reply, max 12 words", "emotion": "grumpy"}
+ ],
+ "debate_question": "ending debate question — who has it worse?",
+ "tease": "Next time, ... (next chat tease)",
+ "description": "2-3 sentence video description",
+ "hashtags": ["#tag1", "#tag2"],
+ "thumbnail_text": "2-4 WORDS IN CAPS",
+ "category": "Entertainment"
+}
+Senders MUST be only: Charger, Remote, Router, Fridge, Coffee, AirPods, Hair Dryer.
+8-12 messages, alternating senders, 80-120 words total (~3s per
+message). Use 3-4 characters per Short (never all 7 at once). Every
+message speaks in its sender's personality (Charger exhausted/slow,
+Remote FURIOUS/shouting, Router dramatic, Fridge chill/judging,
+Coffee hyper/fast, AirPods anxious/panicky, Hair Dryer Gen Z sassy)
+— it must be obvious who is speaking from the words alone.
+strongest word), funny (joke / absurd exaggeration / savage comeback —
+never two straight messages in a row), relatable (universal human
+behaviour). Hook in message 1 AND a mini-hook/re-hook every 2-3
+messages (open loop, question, twist, absurd reveal). One big
+mid-conversation twist. No filler messages. Before finishing, re-read
+every message — is it punchy, funny AND relatable? If not, rewrite it."""
 
 def groq_chat(system, user, max_tokens=4000, temp=0.8):
     if not GROQ_API_KEY:
@@ -519,14 +937,92 @@ def _fallback_script(topic, prof, duration_s):
         "category": prof["category"],
     }
 
+def _fallback_chat_script(topic, prof):
+    """Minimal honest chat script (Charger vs Remote) — used only if
+    Groq fails 3x, so the run still produces a real conversation."""
+    msgs = [
+        {"sender": "Charger", "text": "Bro. Stop bending my neck. I'm on 1%.", "emotion": "tired"},
+        {"sender": "Remote", "text": "DON'T SLAP ME! BUY NEW BATTERIES!", "emotion": "furious"},
+        {"sender": "Charger", "text": "They yank me out by my throat. Every. Night.", "emotion": "tired"},
+        {"sender": "Remote", "text": "I'VE HAD IT! ONE MORE SLAP AND I QUIT!", "emotion": "furious"},
+        {"sender": "Charger", "text": "Okay fine. We both need therapy.", "emotion": "smug"},
+        {"sender": "Router", "text": "Therapy? I die every time the power blinks.", "emotion": "panicked"},
+    ]
+    msgs = _split_long_chat_messages(msgs)
+    return {
+        "title": topic,
+        "hook_line": msgs[0]["text"],
+        "messages": msgs,
+        "scenes": [{"narration": m["text"],
+                    "image_prompt": f"chat message from {m['sender']}",
+                    "emphasis": [], "transition": "pop", "sfx": "pop",
+                    "overlay": ""} for m in msgs],
+        "debate_question": "Who has the worse job — Charger or Remote?",
+        "tease": "Next time, Fridge catches you at 3am. Don't miss it.",
+        "description": topic,
+        "hashtags": ["#shorts", "#chatstories"],
+        "thumbnail_text": "WHO HAS IT WORSE?",
+        "category": prof["category"],
+    }
+
 def generate_script(topic, prof, duration_s):
     kind = prof["kind"]
+    if prof.get("chat"):
+        # CHAT STORIES: conversation script, not scenes. Messages become
+        # pseudo-scenes afterwards (narration = message text) so the
+        # voice-timing / render code downstream works unchanged.
+        user = (f"Topic: {topic}\nTarget: a {duration_s}s vertical Short, "
+                f"a text-message conversation, 8-12 messages, about "
+                f"80-120 spoken words total, every message max 12 words "
+                f"(1 line). First message MUST be the hook line (states "
+                f"the problem). Last messages carry the twist, then the "
+                f"debate question + tease.\n" + CHAT_JSON_SPEC)
+        for attempt in range(3):
+            try:
+                raw = groq_chat(prof["system_prompt"], user,
+                                max_tokens=4000, temp=0.85)
+                script = _extract_json(raw)
+                msgs = [m for m in (script.get("messages") or [])
+                        if isinstance(m, dict) and (m.get("text") or "").strip()]
+                if len(msgs) < 4:
+                    raise ValueError("too few messages")
+                # normalize senders + cap at 12 messages, then split any
+                # message that is still too long (fast pace: <=12 words)
+                clean = []
+                for m in msgs[:12]:
+                    clean.append({"sender": _chat_sender(m.get("sender")),
+                                  "text": str(m["text"]).strip(),
+                                  "emotion": str(m.get("emotion") or "")[:20]})
+                clean = _split_long_chat_messages(clean)
+                script["messages"] = clean
+                script["scenes"] = [
+                    {"narration": m["text"],
+                     "image_prompt": f"chat message from {m['sender']}",
+                     "emphasis": [], "transition": "pop", "sfx": "pop",
+                     "overlay": ""} for m in clean]
+                log(f"Chat script OK: {len(clean)} messages, "
+                    f"title: {script.get('title','')[:80]}")
+                return script
+            except Exception as e:
+                log(f"Chat script attempt {attempt+1} failed: {e}. Retrying...")
+                time.sleep(3)
+        log("WARNING: Groq chat script failed 3x — using fallback chat.")
+        fb = _fallback_chat_script(topic, prof)
+        return fb
     if kind == "shorts":
-        words = max(60, int(duration_s / 60 * 165))
-        nscenes = 7
+        # Per-profile sizing: most Shorts are ~30s / 165 wpm / 7 scenes.
+        # "It Happened To Me" is 45-60s, ~110-130 words, 9-11 scenes.
+        words = max(60, int(duration_s / 60 * prof.get("wpm", 165)))
+        nscenes = prof.get("n_scenes", 7)
+        twist_note = (' Mark the big-twist scene with "twist": true '
+                      'in its JSON (exactly one scene).'
+                      if prof.get("twist_flag") else "")
         user = (f"Topic: {topic}\nTarget: a {duration_s}s vertical Short, "
                 f"about {words} spoken words total, {nscenes} scenes. "
-                f"First scene narration MUST be the hook line. "
+                f"First scene narration MUST be the hook line. Every "
+                f"scene ends with a mini-hook (open loop / question / "
+                f"twist) carrying the viewer to the next scene, and one "
+                f"scene mid-video holds the big reveal.{twist_note} "
                 f"Last scene ends with the debate question + tease.\n"
                 + SCRIPT_JSON_SPEC)
         max_tokens = 4000
@@ -712,7 +1208,10 @@ def _synth_gtts(script, prof, out_mp3):
 def _synth_kokoro(script, prof, out_mp3):
     """Middle fallback: Kokoro neural TTS (local model, no API key, no
     IP block — runs on Colab's CPU, so it works when Edge TTS is blocked
-    from Colab). Voice 'am_adam' (male narrator). Word timings estimated
+    from Colab). Voice comes from the profile ('kokoro_voice', default
+    'am_adam'): 'It Happened To Me' uses af_bella (verified real
+    Kokoro-82M American English voice, female, grade A-) for warm,
+    expressive, dramatic first-person narration. Word timings estimated
     by even spacing (same as the gTTS fallback when whisper fails).
     Audio is written as WAV to out_mp3 — ffmpeg/ffprobe sniff the format
     from content, so the .mp3 path is fine."""
@@ -722,9 +1221,15 @@ def _synth_kokoro(script, prof, out_mp3):
     plain = " ".join(s.get("narration", "") for s in script["scenes"])
     if not plain.strip():
         return [], 0.0
+    voice = prof.get("kokoro_voice", "am_adam")
+    speed = prof.get("kokoro_speed", 1.0)
     pipeline = KPipeline(lang_code='a')
+    try:
+        gen = pipeline(plain, voice=voice, speed=speed)
+    except TypeError:
+        gen = pipeline(plain, voice=voice)
     chunks = []
-    for _gs, _ps, audio in pipeline(plain, voice='am_adam'):
+    for _gs, _ps, audio in gen:
         if audio is None:
             continue
         # audio is a torch tensor (CPU or CUDA); move to CPU numpy.
@@ -752,7 +1257,98 @@ def _synth_kokoro(script, prof, out_mp3):
              for i, t in enumerate(toks)]
     return words, dur
 
+def _synth_chat_kokoro(script, prof, out_mp3):
+    """Chat voiceover: each message spoken in its sender's Kokoro voice.
+    Messages are joined with a 0.35s 'typing' silence gap (the render
+    shows a typing indicator in that gap). Word timings are even-spaced
+    per message, gaps included. Raises RuntimeError if any message
+    produces no audio after a default-voice retry — the caller then
+    falls back to gTTS (single voice) so the video still has voice."""
+    from kokoro import KPipeline
+    import numpy as np
+    import wave
+    msgs = script.get("messages") or []
+    if not msgs:
+        raise RuntimeError("no chat messages to voice")
+    pipeline = KPipeline(lang_code='a')
+    sr = 24000
+    GAP = 0.35
+    parts, words = [], []
+    t = 0.0
+    for mi, m in enumerate(msgs):
+        sender = _chat_sender(m.get("sender"))
+        char = CHAT_CHARACTERS[sender]
+        text = (m.get("text") or "").strip()
+        if not text:
+            continue
+        if mi > 0:
+            parts.append(np.zeros(int(GAP * sr), dtype=np.float32))
+            t += GAP
+        audio = None
+        for voice_try in (char["voice"], CHAT_DEFAULT_VOICE):
+            try:
+                try:
+                    gen = pipeline(text, voice=voice_try,
+                                   speed=char.get("speed", 1.0))
+                except TypeError:
+                    gen = pipeline(text, voice=voice_try)
+                chunks = []
+                for _gs, _ps, au in gen:
+                    if au is None:
+                        continue
+                    arr = au.cpu().numpy() if hasattr(au, "cpu") \
+                        else np.asarray(au)
+                    if len(arr):
+                        chunks.append(np.asarray(arr, dtype=np.float32))
+                if chunks:
+                    audio = np.concatenate(chunks)
+                    break
+            except Exception as e:
+                log(f"Chat voice: {voice_try} failed for {sender} "
+                    f"({str(e)[:120]})")
+        if audio is None or len(audio) == 0:
+            raise RuntimeError(f"Kokoro produced no audio for message "
+                               f"{mi} ({sender})")
+        dur = len(audio) / sr
+        parts.append(audio)
+        toks = text.split()
+        per = dur / max(len(toks), 1)
+        for i, tok in enumerate(toks):
+            words.append({"text": tok, "start": t + i * per,
+                          "end": t + (i + 1) * per})
+        t += dur
+    if not words:
+        raise RuntimeError("Kokoro produced no chat audio at all")
+    data = np.concatenate(parts)
+    dur = len(data) / sr
+    pcm = (np.clip(data, -1.0, 1.0) * 32767).astype(np.int16)
+    with wave.open(out_mp3, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(sr)
+        w.writeframes(pcm.tobytes())
+    return words, dur
+
 def synth_voice(script, prof, out_mp3):
+    if prof.get("chat"):
+        # Chat: per-character Kokoro voices first; if that fails, gTTS
+        # reads the whole conversation in one voice (still a full video).
+        try:
+            words, dur = _synth_chat_kokoro(script, prof, out_mp3)
+            if words:
+                log(f"Chat voice OK: {len(words)} words, {dur:.1f}s, "
+                    f"per-character Kokoro")
+                return words, dur
+        except Exception as e:
+            log(f"Chat Kokoro failed ({e}) — gTTS single-voice fallback...")
+        words, dur = _synth_gtts(script, prof, out_mp3)
+        if not words:
+            raise RuntimeError(
+                "All chat voice engines failed (Kokoro + gTTS). "
+                "Wait 2-3 minutes and re-run Part 1 only.")
+        log(f"Chat voice OK (gTTS fallback): {len(words)} words, "
+            f"{dur:.1f}s")
+        return words, dur
     ssml, scene_word_counts = build_ssml(script, prof)
     words = []
     # 1) Full SSML, up to 3 attempts (Edge TTS is unofficial and can 403
@@ -886,17 +1482,17 @@ print(f"PART 1 DONE — script + voice ready ({PROC_DUR:.1f}s).")
 
 # PART 2 — images + SFX + background music bed
 # ============================================================
-import os, json, re, time, math, random, requests, asyncio
+import os, json, re, time, math, random, requests, asyncio, base64
 import numpy as np
 from PIL import Image, ImageEnhance
 
 IMG_DIR = OUT + "/img"
 
 # ---------- image dedup across scenes ----------
-# The first bot video repeated ONE Pixabay photo in 3 scenes. Track every
-# image used in this run (by source URL and by content hash) and never let
-# two scenes share one. The sets reset when scene 0 is fetched, so a
-# re-run in the same kernel starts clean.
+# The first bot video repeated ONE image in 3 scenes. Track every
+# image used in this run (by source URL and by content hash) and never
+# let two scenes share one. The sets reset when scene 0 is fetched, so
+# a re-run in the same kernel starts clean.
 _USED_IMAGE_URLS = set()
 _USED_IMAGE_HASHES = set()
 
@@ -973,247 +1569,473 @@ def detail_crop(in_path, out_path, w, h, region="top"):
     im.save(out_path, "JPEG", quality=88)
     return out_path
 
-# ---------- Perchance (primary for What IF Only + Loss Leader) ----------
-# Perchance has NO public API. The `perchance` PyPI package fetches a
-# browser-verified userKey with headless Playwright, then calls
-# POST image-generation.perchance.org/api/generate. It can be blocked
-# by Cloudflare Turnstile — so this is tried first, with fallbacks.
-async def _perchance_once(prompt, shape, out_path):
-    from perchance import ImageGenerator
-    async with ImageGenerator() as gen:
-        result = await gen.image(
-            prompt,
-            negative_prompt=("photorealistic, photo, blurry, low quality, "
-                             "deformed, watermark, text, words, letters, "
-                             "signage, logo"),
-            shape=shape,
-            guidance_scale=7.5,
-        )
-        binary = await result.download()
-        data = binary.read() if hasattr(binary, "read") else bytes(binary)
-        if len(data) < 15000:
-            raise ValueError("Perchance returned a tiny/invalid image")
-        with open(out_path, "wb") as f:
-            f.write(data)
+# ---------- Perchance (the ONLY AI image source) ----------
+# Perchance has NO public API. The old `perchance` PyPI package failed
+# on GitHub with "Failed to retrieve user key" on ALL 7 scenes
+# (run 47999052728) because: (1) it launches headless Chromium with
+# an ANCIENT random user-agent (Chrome 45 / Firefox 40) which
+# Cloudflare flags instantly, (2) it does ONE goto and scrapes
+# page.content() immediately — the verifyUser page is a Cloudflare
+# "Just a moment..." JS challenge, so the userKey is not in the
+# content yet, (3) it never retries. This client fixes all three:
+# modern Chrome UA + stealth context, poll for the key while the
+# challenge resolves (fail fast on a hard IP ban), fresh browser per
+# attempt, 3 attempts with backoff. The generate/download calls are
+# the same endpoints the package used (in-page fetch, same session).
+# NOTE: a live retrieval can ONLY be proven by a GitHub run — this
+# VM's egress proxy blocks Perchance outright (403 / tunnel failure),
+# so no local live test is possible here.
+PERCHANCE_BASE = "https://image-generation.perchance.org/api"
+PERCHANCE_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) "
+                "Chrome/131.0.0.0 Safari/537.36")
+PERCHANCE_ATTEMPTS = 3
+PERCHANCE_KEY_WAIT_S = 30      # poll for the key this long per attempt
+PERCHANCE_BACKOFF_S = (8, 20)  # sleeps between attempts
+# Markers that mean a HARD block (waiting longer never helps).
+_PERCHANCE_HARD_BLOCK = ("error code: 1020", "error code: 1015",
+                         "access denied", "ip banned", "blocked your ip")
+
+def _perchance_validate(data):
+    """True if data looks like a real image (magic bytes + PIL open)."""
+    if not data or len(data) < 15000:
+        return False
+    if data[:3] == b"\xff\xd8\xff" or data[:8] == b"\x89PNG\r\n\x1a\n":
+        return True
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return True
+    return False
+
+async def _perchance_attempt(prompt, shape, out_path):
+    """One full attempt with a FRESH browser. Raises on any failure."""
+    from playwright.async_api import async_playwright
+    res = {"portrait": "512x768", "square": "768x768",
+           "landscape": "768x512"}[shape]
+    browser = None
+    async with async_playwright() as pw:
+        browser = await pw.chromium.launch(
+            headless=True,
+            args=["--no-sandbox", "--disable-dev-shm-usage",
+                  "--disable-blink-features=AutomationControlled"])
+        try:
+            ctx = await browser.new_context(
+                user_agent=PERCHANCE_UA,
+                viewport={"width": 1280, "height": 800},
+                locale="en-US", timezone_id="America/New_York",
+                extra_http_headers={
+                    "Accept-Language": "en-US,en;q=0.9"})
+            # hide the headless-automation flag Cloudflare looks for
+            await ctx.add_init_script(
+                "Object.defineProperty(navigator, 'webdriver', "
+                "{get: () => undefined});")
+            page = await ctx.new_page()
+            # 1. verifyUser — wait for the Cloudflare JS challenge to
+            #    resolve, then read the userKey out of the page.
+            await page.goto(
+                f"{PERCHANCE_BASE}/verifyUser?thread=0"
+                f"&__cacheBust={random.random()}",
+                wait_until="domcontentloaded", timeout=60000)
+            key = None
+            deadline = time.time() + PERCHANCE_KEY_WAIT_S
+            while time.time() < deadline:
+                content = await page.content()
+                m = re.search(r'"userKey":"([^"]+)"', content)
+                if m:
+                    key = m.group(1)
+                    break
+                low = content.lower()
+                if "too_many_requests" in low:
+                    raise RuntimeError(
+                        "Perchance rate-limited (too_many_requests)")
+                if any(b in low for b in _PERCHANCE_HARD_BLOCK):
+                    raise RuntimeError(
+                        "Perchance hard-blocked this IP (Cloudflare "
+                        "1020/1015) — retrying will not help")
+                await asyncio.sleep(1.0)
+            if not key:
+                raise RuntimeError(
+                    "Failed to retrieve user key (Cloudflare challenge "
+                    "did not resolve in "
+                    f"{PERCHANCE_KEY_WAIT_S}s)")
+            # 2. generate (in-page fetch, same browser session)
+            url = (f"{PERCHANCE_BASE}/generate?userKey={key}"
+                   f"&requestId=aiImageCompletion"
+                   f"{random.randint(0, 2**30)}"
+                   f"&__cacheBust={random.random()}")
+            body = {
+                "generatorName": "ai-image-generator",
+                "channel": "ai-text-to-image-generator",
+                "subChannel": "public",
+                "prompt": prompt,
+                "negativePrompt": ("photorealistic, photo, blurry, "
+                                   "low quality, deformed, watermark, "
+                                   "text, words, letters, signage, logo"),
+                "seed": -1,
+                "resolution": res,
+                "guidanceScale": 7.5,
+            }
+            resp = await page.evaluate(
+                """async ({url, body}) => {
+                    const r = await fetch(url, {method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify(body)});
+                    return await r.json();
+                }""", {"url": url, "body": body})
+            image_id = (resp or {}).get("imageId")
+            if not image_id:
+                raise RuntimeError(
+                    "Perchance generate returned no imageId: "
+                    f"{str(resp)[:150]}")
+            # 3. download (in-page fetch, base64 through the browser)
+            dl_url = (f"{PERCHANCE_BASE}/downloadTemporaryImage"
+                      f"?imageId={image_id}")
+            data = await page.evaluate(
+                """async (url) => {
+                    const r = await fetch(url);
+                    if (!r.ok) return {ok: false, status: r.status};
+                    const b = await r.blob();
+                    const b64 = await new Promise(res => {
+                        const fr = new FileReader();
+                        fr.onloadend = () =>
+                            res(fr.result.split(',')[1]);
+                        fr.readAsDataURL(b);
+                    });
+                    return {ok: true, data: b64};
+                }""", dl_url)
+            if not data.get("ok"):
+                raise RuntimeError(
+                    "Perchance download failed: "
+                    f"{data.get('status')}")
+            raw = base64.b64decode(data["data"])
+            if not _perchance_validate(raw):
+                raise ValueError(
+                    "Perchance returned an invalid/tiny image "
+                    f"({len(raw)} bytes)")
+            with open(out_path, "wb") as f:
+                f.write(raw)
+        finally:
+            await browser.close()
     return out_path
 
-def perchance_image(prompt, shape, out_path, timeout=240):
-    try:
-        asyncio.run(asyncio.wait_for(
-            _perchance_once(prompt, shape, out_path), timeout=timeout))
-        if _already_used(path=out_path):
-            log("  Perchance: generated a duplicate image, discarding.")
-            return False
-        _mark_used(path=out_path)
-        return True
-    except Exception as e:
-        log(f"  Perchance failed: {str(e)[:160]}")
-        return False
-
-# ---------- Wikimedia Commons (Forgotten Version first choice) ----------
-# Public-domain art only — matches the channel's locked visual system.
-def wikimedia_image(query, out_path, width=1400):
-    try:
-        api = "https://commons.wikimedia.org/w/api.php"
-        params = {"action": "query", "generator": "search",
-                  "gsrsearch": query + " filetype:bitmap",
-                  "gsrnamespace": 6, "gsrlimit": 8,
-                  "prop": "imageinfo", "iiprop": "url|extmetadata|size",
-                  "iiurlwidth": width, "format": "json"}
-        r = requests.get(api, params=params, timeout=30,
-                         headers={"User-Agent": "MuseQualityBot/1.0 "
-                                  "(educational YouTube automation)"})
-        pages = r.json().get("query", {}).get("pages", {})
-        cands = []
-        for p in pages.values():
-            ii = (p.get("imageinfo") or [{}])[0]
-            lic = ((ii.get("extmetadata") or {}).get("LicenseShortName")
-                   or {}).get("value", "")
-            if "Public domain" in lic or "CC0" in lic:
-                cands.append(ii.get("thumburl") or ii.get("url"))
-        for url in cands:
-            if not url:
-                continue
-            if _already_used(url=url):
-                log("  Wikimedia: skipped duplicate image.")
-                continue
-            d = requests.get(url, timeout=40,
-                             headers={"User-Agent": "MuseQualityBot/1.0"})
-            if d.status_code == 200 and len(d.content) > 20000:
-                open(out_path, "wb").write(d.content)
-                if _already_used(path=out_path):
-                    log("  Wikimedia: skipped duplicate image "
-                        "(same bytes, different URL).")
-                    continue
-                _mark_used(url=url, path=out_path)
-                return True
-    except Exception as e:
-        log(f"  Wikimedia failed: {str(e)[:120]}")
-    return False
-
-# Words that carry no visual meaning for a stock search — articles,
-# pronouns, common verbs, and the bot's own style-lock words (Pixabay
-# has no "3D comic-book illustration" photos, so sending the full
-# image_prompt returns random generic photos).
-_STOCK_STOPWORDS = set("""
-the a an and or of to in at on with you your he she it his her its
-is are was were be been being gets get got say says said hand hands
-give gives take takes make makes go goes come comes look looks see
-sees this that these those there here when then than so as by for
-from out up down over under just only very really quite more most
-no not now
-stylized comic book illustration 3d gta video game style portrait
-vertical composition widescreen cinematic realistic photorealistic
-""".split())
-
-def stock_keywords(scene, max_n=4):
-    """Short stock-friendly keywords for a scene: image_prompt first
-    (it describes the visual), narration second. Returns up to max_n
-    unique concrete words, in order of appearance."""
-    text = (scene.get("image_prompt", "") + " "
-            + scene.get("narration", "")).lower()
-    text = re.sub(r"[^a-z0-9 ]+", " ", text)
-    words = []
-    for w in text.split():
-        if len(w) < 3 or w in _STOCK_STOPWORDS or w in words:
+def perchance_image(prompt, shape, out_path, timeout=300):
+    """Perchance with retries. Fresh browser per attempt, backoff
+    between attempts. Returns True only on a validated, non-duplicate
+    image."""
+    for attempt in range(1, PERCHANCE_ATTEMPTS + 1):
+        try:
+            asyncio.run(asyncio.wait_for(
+                _perchance_attempt(prompt, shape, out_path),
+                timeout=timeout))
+        except Exception as e:
+            log(f"  Perchance attempt {attempt}/{PERCHANCE_ATTEMPTS} "
+                f"failed: {str(e)[:150]}")
+            if attempt < PERCHANCE_ATTEMPTS:
+                time.sleep(PERCHANCE_BACKOFF_S[attempt - 1])
             continue
-        if w.endswith("ing") and len(w) > 5:
-            continue  # gerunds (pointing, offering, standing) are weak visuals
-        words.append(w)
-    return words[:max_n]
-
-# ---------- Pixabay stock (fallback for real-world scenes) ----------
-def pixabay_image(scene, out_path, vertical=True):
-    """Stock fallback. Searches with short concrete keywords (NOT the
-    3D-comic image prompt), skips images already used in this run, and
-    rejects hits whose tags share no word with the scene keywords."""
-    if not PIXABAY_KEY:
-        return False
-    keywords = stock_keywords(scene)
-    queries = []
-    if len(keywords) >= 2:
-        queries.append(" ".join(keywords))
-    if keywords:
-        queries.append(keywords[0])
-    if not queries:
-        return False
-    try:
-        for q in queries:
-            r = requests.get("https://pixabay.com/api/",
-                             params={"key": PIXABAY_KEY, "q": q,
-                                     "image_type": "photo",
-                                     "orientation": "vertical" if vertical
-                                     else "horizontal",
-                                     "per_page": 10, "safesearch": "true"},
-                             timeout=30)
-            hits = r.json().get("hits", [])
-            for h in hits:
-                url = h.get("largeImageURL") or h.get("webformatURL")
-                if not url:
-                    continue
-                if _already_used(url=url):
-                    log("  Pixabay: skipped duplicate image.")
-                    continue
-                # relevance guard: tags must share at least one word
-                # with the scene keywords (exact match, or a long
-                # keyword contained in a tag word, e.g. america/american)
-                if keywords:
-                    tags = (h.get("tags") or "").lower()
-                    tag_words = set(re.split(r"[^a-z0-9]+", tags))
-                    ok = any(tw == kw or (len(kw) >= 5 and kw in tw)
-                             for tw in tag_words if tw
-                             for kw in keywords)
-                    if not ok:
-                        log(f"  Pixabay: rejected irrelevant hit "
-                            f"(tags: {(h.get('tags') or '')[:60]})")
-                        continue
-                d = requests.get(url, timeout=40)
-                if d.status_code == 200 and len(d.content) > 20000:
-                    open(out_path, "wb").write(d.content)
-                    if _already_used(path=out_path):
-                        log("  Pixabay: skipped duplicate image "
-                            "(same bytes, different URL).")
-                        continue
-                    _mark_used(url=url, path=out_path)
-                    return True
-            log(f"  Pixabay: no usable hit for query '{q}' — trying next.")
-        return False
-    except Exception as e:
-        log(f"  Pixabay failed: {str(e)[:120]}")
+        if _already_used(path=out_path):
+            log("  Perchance: generated a duplicate image, retrying.")
+            if attempt < PERCHANCE_ATTEMPTS:
+                time.sleep(PERCHANCE_BACKOFF_S[attempt - 1])
+            continue
+        _mark_used(path=out_path)
+        log(f"  Perchance: 3D image OK (attempt {attempt}).")
+        return True
     return False
 
-# ---------- Pollinations (LAST resort only — user rejected it for
-# watermark/quality, so it is used only when everything else fails,
-# and the run log says so loudly.) ----------
-def pollinations_image(prompt, out_path, vertical=True):
-    try:
-        import urllib.parse
-        w, h = (768, 1344) if vertical else (1344, 768)
-        for _attempt in range(3):
-            url = ("https://image.pollinations.ai/prompt/"
-                   + urllib.parse.quote(prompt[:400])
-                   + f"?width={w}&height={h}&nologo=true&seed={random.randint(1, 999999)}")
-            d = requests.get(url, timeout=120,
-                             headers={"User-Agent": "MuseQualityBot/1.0"})
-            if (d.status_code == 200
-                    and d.headers.get("content-type", "").startswith("image")
-                    and len(d.content) > 20000):
-                open(out_path, "wb").write(d.content)
+# ---------- Hugging Face Inference API (PRIMARY when enabled) ----------
+# PRIMARY image source when HF_TOKEN is set and HF_IMAGE_ENABLED=1:
+# real text-to-image (FLUX.1-schnell, then SDXL) with 3D-style
+# prompts, free tier, no watermark. Unlike Perchance (a website
+# scrape that Cloudflare can block — it failed all 7 scenes in the
+# first live GitHub run with "Failed to retrieve user key"), this is
+# an OFFICIAL API, so there is no user-key scrape to fail.
+# To enable:
+#   1. huggingface.co -> sign up (free) -> Settings -> Access Tokens
+#      -> create a READ token (free, no card).
+#   2. GitHub: repo -> Settings -> Secrets -> add HF_TOKEN = the
+#      token. The workflow auto-enables HF when the secret exists
+#      (HF_IMAGE_ENABLED is set to "1" in bot.yml; the token itself
+#      is the real gate — no token, no HF, Perchance only).
+#   2b. Colab: add HF_TOKEN in Secrets — SETUP auto-enables HF.
+# Until then hf_image() returns False immediately and costs nothing.
+# Free-tier limits apply (rate-limited; FLUX.1-schnell is a fast
+# model, SDXL is the fallback). Aspect is requested up front
+# (512x896 vertical, 896x512 landscape); cover_crop fixes any
+# aspect afterwards. This path is UNTESTED live (no token here).
+HF_ENABLED = os.environ.get("HF_IMAGE_ENABLED", "") == "1"
+HF_TOKEN = os.environ.get("HF_TOKEN", "")
+HF_MODELS = ("black-forest-labs/FLUX.1-schnell",
+             "stabilityai/stable-diffusion-xl-base-1.0")
+
+def hf_image(prompt, out_path, vertical=True):
+    """PRIMARY AI image source when enabled. OFF unless
+    HF_IMAGE_ENABLED=1 AND HF_TOKEN is set. 3D-style prompt,
+    validated download, dedup. Returns False in all other cases
+    (never raises)."""
+    if not (HF_ENABLED and HF_TOKEN):
+        return False
+    p3d = (prompt + ", 3D animated movie style, stylized 3D render, "
+           "vibrant, cinematic lighting")[:500]
+    headers = {"Authorization": f"Bearer {HF_TOKEN}",
+               "Content-Type": "application/json"}
+    # Ask for the right aspect up front (the server may ignore it;
+    # cover_crop fixes any aspect afterwards). FLUX/SDXL sizes must
+    # be multiples of 16.
+    w, h = (512, 896) if vertical else (896, 512)
+    for model in HF_MODELS:
+        try:
+            r = requests.post(
+                "https://router.huggingface.co/hf-inference/models/"
+                + model,
+                headers=headers,
+                json={"inputs": p3d,
+                      "parameters": {"width": w, "height": h}},
+                timeout=180)
+            if (r.status_code == 200
+                    and r.headers.get("content-type", "").startswith("image")
+                    and _perchance_validate(r.content)):
+                open(out_path, "wb").write(r.content)
                 if _already_used(path=out_path):
-                    log("  Pollinations: skipped duplicate image, retrying.")
+                    log("  Hugging Face: duplicate image, trying next model.")
                     continue
-                _mark_used(url=url, path=out_path)
+                _mark_used(path=out_path)
+                log(f"  Hugging Face: 3D image OK ({model.split('/')[-1]}).")
                 return True
-    except Exception as e:
-        log(f"  Pollinations failed: {str(e)[:120]}")
+            log(f"  Hugging Face {model.split('/')[-1]}: "
+                f"HTTP {r.status_code} (no usable image).")
+        except Exception as e:
+            log(f"  Hugging Face {model.split('/')[-1]} failed: "
+                f"{str(e)[:120]}")
     return False
+
+# Scenes that ended up as placeholders this run (for the loud
+# summary at the end of the image stage + the QC gate).
+_PLACEHOLDER_SCENES = []
 
 def placeholder_image(out_path, w, h, text=""):
-    """Procedural gradient — only so a run never dies for lack of an image."""
+    """Styled text card — gradient + the scene's words + an
+    'AI IMAGE UNAVAILABLE' footer, so a missing illustration is
+    OBVIOUS in the video itself, never a silent wrong photo.
+    Only so a run never dies for lack of an image."""
     arr = np.zeros((h, w, 3), dtype=np.uint8)
     for y in range(h):
         t = y / max(h - 1, 1)
         arr[y, :, 0] = int(18 + 40 * t)
         arr[y, :, 1] = int(16 + 30 * t)
         arr[y, :, 2] = int(34 + 60 * t)
-    Image.fromarray(arr).save(out_path, "JPEG", quality=85)
+    im = Image.fromarray(arr)
+    try:
+        from PIL import ImageDraw, ImageFont
+        d = ImageDraw.Draw(im)
+        font_big = None
+        font_small = None
+        for pth, sz in ((os.path.expanduser("~/.fonts/Anton-Regular.ttf"), 64),
+                        ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 56),
+                        ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 40)):
+            try:
+                if sz == 64 and font_big is None:
+                    font_big = ImageFont.truetype(pth, sz)
+                elif sz == 56 and font_big is None:
+                    font_big = ImageFont.truetype(pth, sz)
+                if sz == 40 and font_small is None:
+                    font_small = ImageFont.truetype(pth, sz)
+            except Exception:
+                pass
+        if font_big is None:
+            font_big = ImageFont.load_default()
+        if font_small is None:
+            font_small = ImageFont.load_default()
+        # wrap the scene text to fit the card
+        words = (text or "").split()
+        lines, cur = [], ""
+        for wd in words:
+            t2 = (cur + " " + wd).strip()
+            if d.textlength(t2, font=font_big) > w - 120 and cur:
+                lines.append(cur)
+                cur = wd
+            else:
+                cur = t2
+        if cur:
+            lines.append(cur)
+        lines = lines[:6]
+        lh = 78
+        y0 = (h - len(lines) * lh - 120) // 2
+        for li, ln in enumerate(lines):
+            tw = d.textlength(ln, font=font_big)
+            d.text(((w - tw) / 2, y0 + li * lh), ln, font=font_big,
+                   fill=(255, 255, 255), stroke_width=3,
+                   stroke_fill=(0, 0, 0))
+        foot = "AI IMAGE UNAVAILABLE — PLACEHOLDER"
+        fw = d.textlength(foot, font=font_small)
+        d.text(((w - fw) / 2, h - 140), foot, font=font_small,
+               fill=(255, 210, 31), stroke_width=2, stroke_fill=(0, 0, 0))
+    except Exception as e:
+        log(f"  placeholder text draw failed ({e}) — plain gradient used.")
+    im.save(out_path, "JPEG", quality=85)
     return out_path
 
-# ---------- per-scene image fetch with fallback chain ----------
-def fetch_scene_image(idx, scene, prof, vertical, target_w, target_h):
-    if idx == 0:
+def placeholder_summary():
+    """Loud end-of-stage report. Called from run_bot after images."""
+    if _PLACEHOLDER_SCENES:
+        log("!!! IMAGE WARNING: "
+            f"{len(_PLACEHOLDER_SCENES)} scene(s) used PLACEHOLDER cards "
+            f"(no AI illustration): scenes {_PLACEHOLDER_SCENES}. "
+            "The video WILL show text cards there — re-run or fix "
+            "Perchance before uploading! !!!")
+    else:
+        log("Images: every scene got a real AI illustration "
+            "(no placeholders).")
+
+# ---------- per-scene image fetch: 3D illustrations ONLY ----------
+# Chain: Hugging Face (FLUX.1-schnell, PRIMARY when HF_TOKEN is set
+# and HF_IMAGE_ENABLED=1) -> Perchance (3D, fallback) -> styled
+# placeholder (LOGGED LOUDLY). NO stock, NO Pollinations, NO real
+# photos, ever. If HF AND Perchance both fail, the scene gets a text
+# card — never a wrong image. When HF is off/missing, this is
+# exactly the old Perchance-first behaviour.
+def fetch_scene_image(idx, scene, prof, vertical, target_w, target_h,
+                      regen=False):
+    if idx == 0 and not regen:
         # fresh run — clear the dedup sets (a re-run in the same kernel
         # must not treat the new video's images as duplicates)
         _USED_IMAGE_URLS.clear()
         _USED_IMAGE_HASHES.clear()
+        _PLACEHOLDER_SCENES.clear()
     raw = f"{IMG_DIR}/raw_{idx:02d}.jpg"
     final = f"{IMG_DIR}/scene_{idx:02d}.jpg"
     prompt = clean_image_prompt(scene.get("image_prompt", ""), prof, vertical)
     shape = "portrait" if vertical else "landscape"
     got, how = False, "none"
-    if prof is PROFILES["the-forgotten-version"]:
-        # Public-domain art first for mythology.
-        q = re.sub(r"[^A-Za-z0-9 ]+", " ",
-                   scene.get("image_prompt", ""))[:80]
-        if wikimedia_image(q, raw):
-            got, how = True, "wikimedia-public-domain"
+    # HF first (official API — no Cloudflare/user-key failure mode);
+    # returns False immediately when disabled, so this costs nothing
+    # without a token.
+    if hf_image(prompt, raw, vertical=vertical):
+        got, how = True, "huggingface-3d"
     if not got and perchance_image(prompt, shape, raw):
-        got, how = True, "perchance"
+        got, how = True, "perchance-3d"
         time.sleep(8)  # be gentle with the free generator
-    if not got and pixabay_image(scene, raw, vertical=vertical):
-        got, how = True, "pixabay-stock"
-    if not got and pollinations_image(prompt, raw, vertical=vertical):
-        got, how = True, "pollinations-LAST-RESORT"
     if not got:
-        placeholder_image(raw, target_w, target_h)
-        how = "placeholder"
-        log(f"  Scene {idx}: ALL image sources failed — placeholder used.")
+        placeholder_image(raw, target_w, target_h,
+                          text=(scene.get("narration", "") or "")[:120])
+        how = "PLACEHOLDER-NO-AI-IMAGE"
+        if idx not in _PLACEHOLDER_SCENES:
+            _PLACEHOLDER_SCENES.append(idx)
+        log(f"  !!! Scene {idx}: ALL AI image sources failed — "
+            f"PLACEHOLDER card used. This video needs a re-run "
+            f"before uploading! !!!")
+    elif idx in _PLACEHOLDER_SCENES:
+        _PLACEHOLDER_SCENES.remove(idx)
     cover_crop(raw, final, target_w, target_h)
     detail_crop(raw, f"{IMG_DIR}/scene_{idx:02d}_detail.jpg",
                 target_w, target_h,
                 region=["top", "bottom", "left", "right"][idx % 4])
     log(f"  Scene {idx}: image via {how}")
     return final
+
+# ============================================================
+# CLIP IMAGE-RELEVANCE CHECK (automated QC, before rendering)
+# Scores each scene image against its image_prompt with
+# openai/clip-vit-base-patch32 (CPU, transformers + torch — torch
+# is already there for Kokoro). A scene scoring below threshold gets
+# its image REGENERATED (max 2 retries). If CLIP cannot load at all
+# (no model, no deps, download failed), the check is SKIPPED
+# gracefully and logged — never fails the run for a missing
+# OPTIONAL check. Threshold: CLIP cosine ~0.10-0.15 = unrelated,
+# ~0.22-0.30 = good match; 0.18 is the gate.
+# ============================================================
+CLIP_MODEL = "openai/clip-vit-base-patch32"
+CLIP_THRESHOLD = 0.18
+CLIP_MAX_RETRIES = 2
+_CLIP = {"model": None, "processor": None, "tried": False,
+         "low_scenes": []}
+
+def _clip_load():
+    """Load CLIP once. Returns True if ready, False if unavailable."""
+    if _CLIP["tried"]:
+        return _CLIP["model"] is not None
+    _CLIP["tried"] = True
+    try:
+        import torch  # noqa: F401  (needed by transformers below)
+        from transformers import CLIPModel, CLIPProcessor
+        log("CLIP relevance check: loading model "
+            f"{CLIP_MODEL} (first run downloads ~600MB)...")
+        _CLIP["processor"] = CLIPProcessor.from_pretrained(CLIP_MODEL)
+        _CLIP["model"] = CLIPModel.from_pretrained(CLIP_MODEL)
+        _CLIP["model"].eval()
+        log("CLIP relevance check: model ready.")
+        return True
+    except Exception as e:
+        log("CLIP relevance check: SKIPPED — cannot load model "
+            f"({str(e)[:140]}). Images ship without a vision check; "
+            "the hard QC gate (decode/audio/captions/frozen) still runs.")
+        return False
+
+def _clip_score(img_path, text):
+    """Cosine similarity between an image and text, ~0.0-0.4."""
+    import torch
+    im = Image.open(img_path).convert("RGB")
+    inputs = _CLIP["processor"](text=[text[:200]], images=im,
+                                return_tensors="pt", padding=True)
+    with torch.no_grad():
+        out = _CLIP["model"](**inputs)
+    return float(out.logits_per_image[0][0]) / 100.0
+
+def clip_check_images(script, img_files, prof, vertical, W, H):
+    """Score every non-placeholder scene image; regenerate low scorers
+    (max 2 retries each). Returns (img_files, still_low_scene_idxs).
+    Never raises — a scoring error keeps the image and logs it."""
+    _CLIP["low_scenes"] = []
+    if not _clip_load():
+        return img_files, []
+    log(f"CLIP relevance check: scoring {len(img_files)} scene(s) "
+        f"(threshold {CLIP_THRESHOLD})...")
+    for i, sc in enumerate(script["scenes"]):
+        if i >= len(img_files):
+            break
+        if i in _PLACEHOLDER_SCENES:
+            log(f"  Scene {i}: placeholder already — skipping CLIP.")
+            continue
+        text = (sc.get("image_prompt", "")
+                or sc.get("narration", "") or "")
+        if not text.strip():
+            continue
+        try:
+            score = _clip_score(img_files[i], text)
+        except Exception as e:
+            log(f"  Scene {i}: CLIP score failed ({str(e)[:100]}) — "
+                "keeping image.")
+            continue
+        log(f"  Scene {i}: CLIP relevance {score:.2f}")
+        tries = 0
+        while score < CLIP_THRESHOLD and tries < CLIP_MAX_RETRIES:
+            tries += 1
+            log(f"  Scene {i}: relevance low ({score:.2f}) — "
+                f"regenerating image (retry {tries}/{CLIP_MAX_RETRIES})...")
+            try:
+                fetch_scene_image(i, sc, prof, vertical, W, H, regen=True)
+            except Exception as e:
+                log(f"  Scene {i}: regeneration failed ({str(e)[:100]})")
+                break
+            if i in _PLACEHOLDER_SCENES:
+                log(f"  Scene {i}: regeneration produced a placeholder "
+                    "— stopping retries for this scene.")
+                break
+            try:
+                score = _clip_score(img_files[i], text)
+            except Exception:
+                break
+            log(f"  Scene {i}: CLIP relevance after retry {tries}: "
+                f"{score:.2f}")
+        if score < CLIP_THRESHOLD:
+            _CLIP["low_scenes"].append(i)
+            log(f"  Scene {i}: STILL below threshold after retries "
+                f"({score:.2f}) — flagged for the QC gate.")
+    if _CLIP["low_scenes"]:
+        log(f"CLIP relevance check DONE: {_CLIP['low_scenes']} scene(s) "
+            "still low — see QC gate.")
+    else:
+        log("CLIP relevance check DONE: all scenes pass.")
+    return img_files, list(_CLIP["low_scenes"])
 
 # ============================================================
 # SFX — procedural, varied, very low volume (~-30dB under voice)
@@ -1249,6 +2071,13 @@ def make_sfx(kind, path, seed=0):
         t = np.arange(n) / sr
         s = (np.sin(2 * np.pi * 120 * t) * np.exp(-t * 30)
              + rng.standard_normal(n) * np.exp(-t * 90) * 0.4) * 0.18
+    elif kind == "ding":
+        # phone notification ding: bright two-tone chime (E6 -> B5),
+        # short decay, sits above the voice without competing
+        n = int(0.30 * sr)
+        t = np.arange(n) / sr
+        s = (np.sin(2 * np.pi * 1318.5 * t) * np.exp(-t * 14)
+             + 0.6 * np.sin(2 * np.pi * 987.8 * t) * np.exp(-t * 18)) * 0.14
     else:  # tick
         n = int(0.05 * sr)
         t = np.arange(n) / sr
@@ -1303,6 +2132,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageEnhance, ImageFilter
 
 ANTON_TTF = os.path.expanduser("~/.fonts/Anton-Regular.ttf")
 DEJAVU_TTF = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+DEJAVU_REG_TTF = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 DEJAVU_SERIF_TTF = "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"
 
 def _ass_time(s):
@@ -1325,6 +2155,19 @@ def build_ass(words, timings, script, prof, path):
     size = prof["caption_size"]
     prim = _hex_to_ass(prof["caption_primary"])
     sec = _hex_to_ass(prof["caption_secondary"])
+    # Callout: big Anton impact word, middle-center, 0.7s hold.
+    # Short 56 v3 style ("$5", "SLAP!", "TOXIC") — max 3 per Short.
+    # Default: gold text (What IF Only / Loss Leader). A profile can
+    # override with callout_primary / callout_back /
+    # callout_border_style — "It Happened To Me" uses WHITE text on a
+    # solid BURGUNDY box (BorderStyle 3 = opaque box, BackColour
+    # fills it, Outline = box padding). Plain burgundy TEXT on dark
+    # scenes is unreadable, so burgundy only ever appears as a box,
+    # never as text.
+    co_prim = _hex_to_ass(prof.get("callout_primary", "C9A227"))
+    co_back = _hex_to_ass(prof.get("callout_back", "000000"))
+    co_border = prof.get("callout_border_style", 1)
+    co_outline = prof.get("callout_outline", 8)
     lines = [
         "[Script Info]",
         "ScriptType: v4.00+",
@@ -1340,6 +2183,9 @@ def build_ass(words, timings, script, prof, path):
         f"Style: Cap,{font},{size},{prim},{sec},&H00000000,&H00000000,"
         f"1,0,0,0,100,100,0,0,1,{prof['caption_outline']},0,"
         f"{prof['caption_align']},20,20,{prof['caption_margin_v']},1",
+        f"Style: Callout,Anton,130,{co_prim},&H00FFFFFF,&H00000000,"
+        f"{co_back},1,0,0,0,100,100,0,0,{co_border},{co_outline},0,5,"
+        f"20,20,0,1",
         "",
         "[Events]",
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, "
@@ -1347,6 +2193,7 @@ def build_ass(words, timings, script, prof, path):
     ]
     # group words into lines by scene, max 8 words per line
     idx = 0
+    callouts = []  # (start_s, word) — impact-word overlays, max 3/Short
     for si, sc in enumerate(script["scenes"]):
         n = len(sc.get("narration", "").split())
         ws = words[idx:idx + n]
@@ -1375,6 +2222,23 @@ def build_ass(words, timings, script, prof, path):
                 parts.append(f"{{\\k{dur_cs}}}{txt} ")
             lines.append(f"Dialogue: 0,{_ass_time(start)},{_ass_time(end)},"
                          f"Cap,,0,0,0,,{''.join(parts)}")
+        # collect emphasis words for impact callouts (max 3 per Short)
+        if len(callouts) < 3:
+            emph = {_norm_word(e) for e in (sc.get("emphasis") or [])
+                    if _norm_word(e)}
+            for w in ws:
+                if (len(callouts) < 3
+                        and _norm_word(w.get("text", "")) in emph):
+                    callouts.append((w["start"] + 0.25,
+                                     w["text"].replace("{", "")
+                                     .replace("}", "").strip()))
+    # ---- engagement callouts: big impact word on the emphasis beat ----
+    for (cs, cword) in callouts:
+        txt = cword.upper()
+        if not txt:
+            continue
+        lines.append(f"Dialogue: 0,{_ass_time(cs)},{_ass_time(cs + 0.7)},"
+                     f"Callout,,0,0,0,,{txt}")
     open(path, "w").write("\n".join(lines))
     return path
 
@@ -1424,11 +2288,16 @@ def build_overlays_ass(script, timings, prof, path):
 # ============================================================
 MOTIONS_SHORTS = ["zin", "zout", "panl", "panr", "hold"]
 MOTIONS_FV = ["zin", "zout", "panl"]          # slow, calm
-TRANS_CYCLE = ["fade", "slide", "whip", "fade", "slide"]
+# Whip is the energy transition (fast wipe) — 2 in 5 cuts for Shorts.
+TRANS_CYCLE = ["fade", "whip", "slide", "fade", "whip"]
 XFADE = {"fade": ("fade", 0.40), "slide": ("slideleft", 0.40),
-         "whip": ("wipeleft", 0.25), "impact": ("fade", 0.08),
-         "push": ("fade", 0.30), "pull": ("fade", 0.30)}
+         "whip": ("wipeleft", 0.18), "impact": ("fade", 0.08),
+         "push": ("fade", 0.30), "pull": ("fade", 0.30),
+         "pop": ("fade", 0.12)}   # chat bubbles: quick soft pop
 SFX_CYCLE = ["whoosh", "pop", "tick", "hit"]
+
+def _norm_word(w):
+    return re.sub(r"[^a-z0-9]+", "", str(w).lower())
 
 def plan_shots(script, words, timings, prof):
     shots = []
@@ -1447,24 +2316,34 @@ def plan_shots(script, words, timings, prof):
         e0 += 0.25
         if not ws:
             continue
+        # emphasis words -> impact-shake beats (Shorts energy)
+        emph = {_norm_word(e) for e in (sc.get("emphasis") or [])
+                if _norm_word(e)}
+        chunk_idx = 0
         if prof["kind"] == "shorts":
             # split scene into <=pace chunks by word timing
             chunk, cstart = [], ws[0]["start"] + 0.25
             for w in ws:
                 chunk.append(w)
                 if (w["end"] + 0.25) - cstart >= pace and len(chunk) >= 2:
-                    shots.append(_mk_shot(si, sc, cstart,
-                                          w["end"] + 0.25, motions,
-                                          mi, last_motion, last_trans))
+                    shots.append(_mk_shot(
+                        si, sc, cstart, w["end"] + 0.25, motions,
+                        mi, last_motion, last_trans,
+                        shake_times=_shake_times(chunk, cstart, emph),
+                        pulse=(mi == 0), jumpcut=(chunk_idx > 0)))
                     mi += 1
+                    chunk_idx += 1
                     last_motion = shots[-1]["motion"]
                     last_trans = shots[-1]["transition"]
                     chunk, cstart = [], w["end"] + 0.25
             if chunk:
-                shots.append(_mk_shot(si, sc, cstart,
-                                      chunk[-1]["end"] + 0.25, motions,
-                                      mi, last_motion, last_trans))
+                shots.append(_mk_shot(
+                    si, sc, cstart, chunk[-1]["end"] + 0.25, motions,
+                    mi, last_motion, last_trans,
+                    shake_times=_shake_times(chunk, cstart, emph),
+                    pulse=(mi == 0), jumpcut=(chunk_idx > 0)))
                 mi += 1
+                chunk_idx += 1
                 last_motion = shots[-1]["motion"]
                 last_trans = shots[-1]["transition"]
         else:
@@ -1496,10 +2375,34 @@ def plan_shots(script, words, timings, prof):
                 out[-1]["end"] = sh["end"]
                 continue
         out.append(sh)
+    # Twist freeze: the last shot of a "twist" scene holds its final
+    # frame for 0.7s (retention beat — the reveal lands, then the
+    # frame freezes while the viewer absorbs it). The freeze replaces
+    # the last 0.7s of the shot's motion, so the shot's duration does
+    # NOT change and voice/captions stay in sync. Only profiles that
+    # request it (relationship-stories) get a "twist": true scene.
+    for si, sc in enumerate(script["scenes"]):
+        if sc.get("twist"):
+            last = [sh for sh in out if sh["scene"] == si]
+            if last:
+                last[-1]["freeze_s"] = 0.7
+                log(f"plan_shots: twist freeze 0.7s on scene {si} "
+                    f"shot (dur {last[-1]['dur']}s)")
     return out
 
+def _shake_times(chunk, cstart, emph):
+    """Start times (seconds into the shot) of emphasis words in this
+    chunk — the impact-shake beats. Max 3 per shot."""
+    times = []
+    for w in chunk:
+        if _norm_word(w.get("text", "")) in emph:
+            times.append(round(w["start"] + 0.25 - cstart, 3))
+        if len(times) >= 3:
+            break
+    return times
+
 def _mk_shot(si, sc, start, end, motions, mi, last_motion, last_trans,
-             detail=False):
+             detail=False, shake_times=None, pulse=False, jumpcut=False):
     motion = motions[mi % len(motions)]
     if motion == last_motion:
         motion = motions[(mi + 1) % len(motions)]
@@ -1508,12 +2411,18 @@ def _mk_shot(si, sc, start, end, motions, mi, last_motion, last_trans,
         tr = TRANS_CYCLE[mi % len(TRANS_CYCLE)]
     if tr == last_trans:
         tr = TRANS_CYCLE[(mi + 1) % len(TRANS_CYCLE)]
+    if jumpcut:
+        # jump-cut beat: hard cut (near-zero transition) + scale jump
+        tr = "impact"
     sfx = (sc.get("sfx") or "").lower()
     if sfx not in ("whoosh", "pop", "hit", "tick"):
         sfx = SFX_CYCLE[mi % len(SFX_CYCLE)]
     return {"scene": si, "start": start, "end": end,
             "dur": max(0.5, end - start), "motion": motion,
-            "transition": tr, "sfx": sfx, "detail": detail}
+            "transition": tr, "sfx": sfx, "detail": detail,
+            "shake_times": shake_times or [],
+            "pulse": bool(pulse), "jumpcut": bool(jumpcut),
+            "whip_in": (tr == "whip"), "freeze_s": 0.0}
 
 # ============================================================
 # SHOT RENDERING — Ken Burns via zoompan (varied per shot)
@@ -1551,6 +2460,140 @@ def render_shot(img, motion, dur, w, h, fps, out_path, slow=False,
         f'-frames:v {frames} -c:v libx264 -pix_fmt yuv420p "{out_path}"')
     return out_path
 
+# ============================================================
+# ENERGY RENDERER — Short 56 v3 energy, PIL frame-by-frame
+# (deterministic: every frame is computed in Python, so the effect
+# is exactly what the code says — no zoompan interpolation quirks).
+# Used for SHORTS stills only (long-form keeps zoompan: calm + the
+# frame count is far too high for per-frame Python rendering).
+# Effects, all driven by the shot plan:
+#   - zoom pulse: hook shot (shot 0) punches in +12% in the first
+#     0.6s, then eases back — the hook lands hard.
+#   - impact shake: on emphasis words (shake_times), 0.18s of
+#     decaying random offsets (up to ~14px) — the frame jolts on
+#     the beat, like the "SLAP!" moment in Short 56 v3.
+#   - whip-pan slide-in: shots whose transition is "whip" start with
+#     a fast 0.27s horizontal sweep + motion blur.
+#   - jump-cut scale jump: split-line continuation shots start at
+#     +0.08 zoom, so the hard cut reads as a punch-in.
+# Frames are piped raw to ffmpeg (no PNG I/O). ~900 frames per
+# 30s Short, roughly 10-20s of CPU per Short on a GitHub runner.
+# Raises on failure — the caller falls back to zoompan render_shot.
+# ============================================================
+def render_shot_pil(img, shot, dur, w, h, fps, out_path, slow=False,
+                    extra_s=0.0):
+    import subprocess as sp
+    src = Image.open(img).convert("RGB")
+    sw, sh = src.size
+    # `dur` is the VISIBLE window; `extra_s` is the outgoing-xfade
+    # tail (consumed by the transition into the next shot — see the
+    # voice-tail fix in run_bot). Total rendered frames cover both.
+    # Motion + the twist freeze live inside the visible window; the
+    # tail just holds the last frame while the next shot fades in.
+    frames = max(2, int(round((dur + extra_s) * fps)))
+    vis_frames = max(2, int(round(dur * fps)))
+    # Twist freeze: the last freeze_s seconds of the VISIBLE window
+    # hold the FINAL frame still (retention beat). Motion runs for
+    # the first (vis_frames - freeze_frames) frames, then the last
+    # frame repeats.
+    freeze_frames = int(round(float(shot.get("freeze_s") or 0.0) * fps))
+    freeze_frames = min(freeze_frames, max(0, vis_frames - 2))
+    motion_frames = max(2, vis_frames - freeze_frames)
+    z_base = 0.08 if slow else 0.28
+    motion = shot.get("motion", "zin")
+    shake_times = shot.get("shake_times") or []
+    pulse = bool(shot.get("pulse"))
+    jumpcut = bool(shot.get("jumpcut"))
+    whip_in = bool(shot.get("whip_in"))
+    # deterministic shake (same seed -> same offsets every run)
+    rng = random.Random(1234 + int(shot.get("start", 0) * 100))
+    z_jump = 0.08 if jumpcut else 0.0
+    cmd = ["ffmpeg", "-y", "-v", "error", "-f", "rawvideo",
+           "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", str(fps),
+           "-i", "-", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+           out_path]
+    proc = sp.Popen(cmd, stdin=sp.PIPE)
+    last_bytes = None
+    try:
+        for f in range(motion_frames):
+            t = f / fps
+            p = f / max(motion_frames - 1, 1)
+            # --- base zoom + window position from motion ---
+            if motion == "zin":
+                z = 1.0 + z_base * p
+                left = top = None
+            elif motion == "zout":
+                z = 1.0 + z_base * (1 - p)
+                left = top = None
+            elif motion == "panl":
+                z = 1.0 + z_base
+                left = None  # set below from p
+                top = None
+            elif motion == "panr":
+                z = 1.0 + z_base
+                left = None
+                top = None
+            else:  # hold — almost still, tiny drift
+                z = 1.0 + 0.02 * p
+                left = top = None
+            z += z_jump
+            # --- hook zoom pulse: +12% punch in the first 0.6s ---
+            if pulse and t < 0.6:
+                env = math.sin(math.pi * min(t / 0.6, 1.0))
+                z *= (1.0 + 0.12 * env)
+            cw, ch = sw / z, sh / z
+            if motion == "panl":
+                left = (sw - cw) * p
+                top = (sh - ch) / 2
+            elif motion == "panr":
+                left = (sw - cw) * (1 - p)
+                top = (sh - ch) / 2
+            else:
+                left = (sw - cw) / 2
+                top = (sh - ch) / 2
+            # --- whip-pan slide-in: fast sweep + blur, first 0.27s ---
+            blur = 0.0
+            if whip_in and t < 0.27:
+                pw = t / 0.27
+                left -= ((1 - pw) ** 2) * 0.30 * cw
+                blur = 3.0 * (1 - pw)
+            # --- impact shake on emphasis beats (0.18s, decaying) ---
+            for ts in shake_times:
+                if ts <= t < ts + 0.18:
+                    amp = 14.0 * (1 - (t - ts) / 0.18)
+                    left += rng.uniform(-amp, amp)
+                    top += rng.uniform(-amp, amp)
+            # --- clamp the window inside the image, render the frame ---
+            left = max(0.0, min(sw - cw, left))
+            top = max(0.0, min(sh - ch, top))
+            frame = src.crop((int(left), int(top),
+                              int(left + cw), int(top + ch)))
+            frame = frame.resize((w, h), Image.BILINEAR)
+            if blur > 0.5:
+                frame = frame.filter(ImageFilter.GaussianBlur(blur))
+            last_bytes = frame.tobytes()
+            proc.stdin.write(last_bytes)
+        # twist freeze: repeat the final frame, motionless
+        if freeze_frames > 0 and last_bytes is not None:
+            for _ in range(freeze_frames):
+                proc.stdin.write(last_bytes)
+        # xfade tail: hold the last frame for the extra seconds —
+        # the outgoing transition blends them away, so the visible
+        # timeline stays exactly `dur` and the voice never gets cut.
+        extra_frames = frames - vis_frames
+        if extra_frames > 0 and last_bytes is not None:
+            for _ in range(extra_frames):
+                proc.stdin.write(last_bytes)
+    finally:
+        try:
+            proc.stdin.close()
+        except Exception:
+            pass
+        rc = proc.wait()
+    if rc != 0 or not os.path.exists(out_path):
+        raise RuntimeError(f"PIL shot render failed (ffmpeg rc={rc})")
+    return out_path
+
 def concat_xfade(shot_files, transitions, durations, out_path):
     inputs = "".join(f'-i "{f}" ' for f in shot_files)
     filt = ""
@@ -1566,6 +2609,18 @@ def concat_xfade(shot_files, transitions, durations, out_path):
     run(f'ffmpeg -y -v error {inputs} -filter_complex "{filt}" '
         f'-map "{last}" -t {offset:.3f} -c:v libx264 -pix_fmt yuv420p '
         f'"{out_path}"')
+    return out_path
+
+def concat_plain(shot_files, out_path):
+    """Hard-cut concat (no crossfades) — for the chat render, where
+    micro-states ARE the animation (slide-ins, typing dots, banner)
+    and fades would blur them. Total duration = sum of clip durations."""
+    inputs = "".join(f'-i "{f}" ' for f in shot_files)
+    n = len(shot_files)
+    filt = "".join(f"[{i}:v]" for i in range(n))
+    filt += f"concat=n={n}:v=1:a=0[vout]"
+    run(f'ffmpeg -y -v error {inputs} -filter_complex "{filt}" '
+        f'-map "[vout]" -c:v libx264 -pix_fmt yuv420p "{out_path}"')
     return out_path
 
 # ============================================================
@@ -1745,6 +2800,615 @@ def animate_scenes(script, img_files, prof, vertical, W, H):
     return clips
 
 # ============================================================
+# CHAT STORIES RENDER — text-message conversation on screen.
+# Why this format fits the bot's limits: the visual IS the chat
+# (bubbles + fixed avatars), so it needs NO per-scene AI images,
+# NO AnimateDiff and NO character-consistency work — avatars are
+# generated once and reused. VIBRANT palette (user, Dec 8: premium +
+# vivid, not dull/dark — vivid bubbles, vivid name colours, gold hook,
+# coloured debate card). Bubbles pop/slide in one by one in sync with
+# the voiceover; a typing indicator ("...") shows before EVERY reply;
+# a phone notification banner + ding announces each new message. No
+# burned karaoke captions here — the chat text IS the visual.
+# ============================================================
+CHAT_AVATAR_BASE = ("https://raw.githubusercontent.com/uasahil324-bit/"
+                    "muse-bot/main/assets/chat-avatars")
+CHAT_BG = (13, 18, 48)           # deep indigo
+CHAT_HEADER_BG = (30, 42, 110)   # vivid indigo
+CHAT_BUBBLE_LEFT = (52, 66, 168)    # vivid blue-violet
+CHAT_BUBBLE_RIGHT = (0, 158, 112)   # vivid emerald
+CHAT_TEXT = (255, 255, 255)
+CHAT_MUTED = (168, 178, 210)
+CHAT_GREEN = (46, 220, 110)
+CHAT_GOLD = (255, 210, 31)
+CHAT_DEBATE_BG = (58, 28, 110)   # vivid purple debate card
+CHAT_BANNER_BG = (255, 255, 255)  # phone notification banner (white)
+CHAT_BANNER_TEXT = (20, 20, 30)
+CHAT_TYPING_S = 0.35   # typing-indicator gap baked into the chat voice
+CHAT_DEBATE_S = 2.5    # final debate-card hold
+CHAT_AV_SIZE = 120     # BIG avatars — instantly identifiable
+CHAT_AV_HEADER = 104
+CHAT_NAME_H = 48       # name label above each bubble, in character colour
+CHAT_MAX_BUBBLE_W = 780
+
+def _chat_font(path, size):
+    try:
+        return ImageFont.truetype(path, size)
+    except Exception:
+        return ImageFont.load_default()
+
+def _chat_avatar_path(name, cache_dir):
+    """Resolve a character avatar. Order: (1) local repo checkout
+    (GitHub Actions), (2) download once from the public repo
+    (works in Colab — the repo is public), (3) PIL placeholder
+    (colored circle + initial). Never raises."""
+    char = CHAT_CHARACTERS.get(_chat_sender(name),
+                               CHAT_CHARACTERS["Charger"])
+    key = char["avatar"]
+    for base in ("assets/chat-avatars",
+                 "muse-quality-bot/assets/chat-avatars"):
+        p = os.path.join(base, key)
+        if os.path.exists(p) and os.path.getsize(p) > 10000:
+            return p
+    try:
+        import requests
+        os.makedirs(cache_dir, exist_ok=True)
+        dest = os.path.join(cache_dir, key)
+        if not os.path.exists(dest) or os.path.getsize(dest) < 10000:
+            r = requests.get(f"{CHAT_AVATAR_BASE}/{key}", timeout=30)
+            if r.status_code == 200 and len(r.content) > 10000:
+                open(dest, "wb").write(r.content)
+        if os.path.exists(dest) and os.path.getsize(dest) > 10000:
+            return dest
+    except Exception as e:
+        log(f"  Avatar download failed for {name} ({str(e)[:100]})")
+    return _chat_avatar_placeholder(name, cache_dir)
+
+def _chat_avatar_placeholder(name, cache_dir):
+    """Colored circle + initial — only so a missing avatar never
+    kills the run."""
+    char = CHAT_CHARACTERS.get(_chat_sender(name),
+                               CHAT_CHARACTERS["Charger"])
+    os.makedirs(cache_dir, exist_ok=True)
+    path = os.path.join(cache_dir, f"placeholder_{char['avatar']}")
+    if os.path.exists(path):
+        return path
+    size = 512
+    im = Image.new("RGB", (size, size), CHAT_HEADER_BG)
+    d = ImageDraw.Draw(im)
+    col = tuple(int(char["color"][i:i + 2], 16) for i in (0, 2, 4))
+    d.ellipse([8, 8, size - 8, size - 8], fill=col)
+    f = _chat_font(DEJAVU_TTF, 260)
+    initial = _chat_sender(name)[0]
+    tw = d.textlength(initial, font=f)
+    d.text(((size - tw) / 2, (size - 260) / 2), initial, font=f,
+           fill=(255, 255, 255))
+    im.save(path, "PNG")
+    return path
+
+def _chat_avatar_circle(path, size):
+    """Square-crop an avatar image into a circular RGBA thumbnail."""
+    try:
+        im = Image.open(path).convert("RGB")
+    except Exception:
+        return None
+    w, h = im.size
+    s = min(w, h)
+    im = im.crop(((w - s) // 2, (h - s) // 2, (w + s) // 2, (h + s) // 2))
+    im = im.resize((size, size), Image.LANCZOS)
+    mask = Image.new("L", (size, size), 0)
+    ImageDraw.Draw(mask).ellipse([0, 0, size, size], fill=255)
+    out = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    out.paste(im, (0, 0))
+    out.putalpha(mask)
+    return out
+
+def _chat_wrap(d, text, font, max_w):
+    lines, cur = [], ""
+    for w in str(text).split():
+        t = (cur + " " + w).strip()
+        if not cur:
+            cur = w
+        elif d.textlength(t, font=font) <= max_w:
+            cur = t
+        else:
+            lines.append(cur)
+            cur = w
+    if cur:
+        lines.append(cur)
+    return lines
+
+def _chat_bubble_size(d, name, text, max_w):
+    """Measure a bubble without drawing it. Returns (width, height).
+    Height includes the name label ABOVE the bubble (CHAT_NAME_H) —
+    the name is drawn outside the bubble, in the character's colour,
+    like a group chat shows the sender name."""
+    name_f = _chat_font(DEJAVU_TTF, 38)
+    text_f = _chat_font(DEJAVU_REG_TTF if os.path.exists(DEJAVU_REG_TTF)
+                        else DEJAVU_TTF, 42)
+    pad_x, pad_y = 26, 16
+    inner = max_w - pad_x * 2
+    text_lines = _chat_wrap(d, text, text_f, inner)
+    widest = d.textlength(name, font=name_f)
+    for ln in text_lines:
+        widest = max(widest, d.textlength(ln, font=text_f))
+    bw = int(min(max_w, widest + pad_x * 2 + 10))
+    bh = (CHAT_NAME_H + pad_y + len(text_lines) * 54 + 30 + pad_y)
+    return bw, bh
+
+def _chat_bubble(base, d, x, y, bw, bh, name, text, color_hex, side,
+                 time_str):
+    """Draw one message bubble + the sender NAME label above it (in
+    the character's colour). Returns nothing (draws in place)."""
+    name_f = _chat_font(DEJAVU_TTF, 38)
+    text_f = _chat_font(DEJAVU_REG_TTF if os.path.exists(DEJAVU_REG_TTF)
+                        else DEJAVU_TTF, 42)
+    time_f = _chat_font(DEJAVU_TTF, 26)
+    col = tuple(int(color_hex[i:i + 2], 16) for i in (0, 2, 4))
+    fill = CHAT_BUBBLE_LEFT if side == "left" else CHAT_BUBBLE_RIGHT
+    pad_x, pad_y = 26, 16
+    # --- name label ABOVE the bubble (group-chat style) ---
+    if side == "left":
+        d.text((x, y), name, font=name_f, fill=col)
+    else:
+        nw = d.textlength(name, font=name_f)
+        d.text((x + bw - nw, y), name, font=name_f, fill=col)
+    # --- bubble below the name ---
+    by = y + CHAT_NAME_H
+    bbh = bh - CHAT_NAME_H
+    d.rounded_rectangle([x, by, x + bw, by + bbh], radius=36, fill=fill)
+    cy = by + pad_y
+    for ln in _chat_wrap(d, text, text_f, bw - pad_x * 2):
+        d.text((x + pad_x, cy), ln, font=text_f, fill=CHAT_TEXT)
+        cy += 54
+    tw = d.textlength(time_str, font=time_f)
+    d.text((x + bw - pad_x - tw, by + bbh - pad_y - 30), time_str,
+           font=time_f, fill=CHAT_MUTED)
+
+def _chat_typing_bubble(base, d, x, y, side, phase=0):
+    """Small bubble with three dots. phase (0-2) = which dot is
+    highlighted (brighter + bigger) — cycling it animates typing."""
+    bw, bh = 150, 84
+    fill = CHAT_BUBBLE_LEFT if side == "left" else CHAT_BUBBLE_RIGHT
+    d.rounded_rectangle([x, y, x + bw, y + bh], radius=36, fill=fill)
+    cy = y + bh // 2
+    for i in range(3):
+        cx = x + 38 + i * 36
+        if i == phase:
+            d.ellipse([cx - 12, cy - 12, cx + 12, cy + 12],
+                      fill=CHAT_TEXT)
+        else:
+            d.ellipse([cx - 9, cy - 9, cx + 9, cy + 9], fill=CHAT_MUTED)
+    return bh
+
+def _chat_notification_banner(base, d, sender, text, slide=1.0,
+                              avatar=None):
+    """Phone-style notification banner (white, top of screen): the
+    sender's avatar + name + message preview + 'now'. slide 0-1 =
+    how far it has slid down from off-screen (0 = hidden above).
+    avatar = circular RGBA thumbnail (64px) or None (coloured dot)."""
+    W = base.width
+    bw, bh = W - 60, 118
+    y = int(16 - (1.0 - slide) * 150)
+    d.rounded_rectangle([30, y, 30 + bw, y + bh], radius=30,
+                        fill=CHAT_BANNER_BG)
+    char = CHAT_CHARACTERS.get(_chat_sender(sender),
+                               CHAT_CHARACTERS["Charger"])
+    col = tuple(int(char["color"][i:i + 2], 16) for i in (0, 2, 4))
+    if avatar is not None:
+        base.paste(avatar, (56, y + 27), avatar)
+    else:
+        d.ellipse([56, y + 37, 56 + 44, y + 37 + 44], fill=col)
+    nf = _chat_font(DEJAVU_TTF, 34)
+    tf = _chat_font(DEJAVU_REG_TTF if os.path.exists(DEJAVU_REG_TTF)
+                    else DEJAVU_TTF, 30)
+    sf = _chat_font(DEJAVU_TTF, 26)
+    d.text((122, y + 14), _chat_sender(sender), font=nf,
+           fill=CHAT_BANNER_TEXT)
+    nw = d.textlength("now", font=sf)
+    d.text((30 + bw - 24 - nw, y + 18), "now", font=sf,
+           fill=(150, 150, 160))
+    preview = str(text or "")
+    while len(preview) > 34:
+        preview = preview[:34].rsplit(" ", 1)[0] + "…"
+    d.text((122, y + 60), preview, font=tf, fill=(90, 90, 100))
+
+def _chat_measure(d, shown, typing_sender, debate):
+    """Measure a chat state without drawing: returns
+    (items, sides, total_h, offset). items = (kind, sender, name,
+    text, bw, bh). offset = how far the list must scroll so the
+    newest message stays on screen."""
+    sides = {}
+    for m in shown:
+        s = _chat_sender(m.get("sender"))
+        if s not in sides:
+            sides[s] = "left" if len(sides) == 0 else "right"
+    # the typing sender gets a side too, so their typing bubble sits
+    # on the same side as their message bubbles (not always left)
+    if typing_sender:
+        s = _chat_sender(typing_sender)
+        if s not in sides:
+            sides[s] = "left" if len(sides) == 0 else "right"
+    items = []
+    for m in shown:
+        s = _chat_sender(m.get("sender"))
+        bw, bh = _chat_bubble_size(d, s, m.get("text", ""),
+                                   CHAT_MAX_BUBBLE_W)
+        items.append(("msg", s, s, m.get("text", ""), bw, bh))
+    if typing_sender:
+        items.append(("typing", typing_sender, "", "", 150, 84))
+    debate_h = 300 if debate else 0
+    gap = 22
+    total_h = sum(it[5] for it in items) + gap * max(len(items) - 1, 0)
+    if debate:
+        total_h += gap + debate_h
+    area_top, area_bottom = 300, 1760
+    offset = max(0, total_h - (area_bottom - area_top))
+    return items, sides, total_h, offset
+
+def _chat_state_image(prof, shown, typing_sender, debate, tease, hook,
+                      avatars, anim_last=None, scroll_from=None,
+                      scroll_frac=1.0, typing_phase=0, banner=None,
+                      banner_slide=1.0, pulse_phase=0):
+    """Render one full 1080x1920 chat screen: header, hook title, the
+    visible messages (auto-scrolled so the newest stays on screen),
+    typing indicator, debate card, input bar. shown = list of message
+    dicts to display. typing_sender = name or None. debate/tease =
+    final-card strings or None.
+    Animation params (for the alive render): anim_last 0-1 = the
+    newest bubble's slide-in progress (0 = slid down, 1 = settled);
+    scroll_from + scroll_frac = smooth auto-scroll interpolation;
+    typing_phase 0-2 = which typing dot is lit; banner =
+    (sender, text) for the notification banner, banner_slide 0-1 =
+    how far it has slid down; pulse_phase 0-2 = the online dot's
+    pulse (screen life — cycling it keeps frames changing during
+    held states, so there is never a dead static frame)."""
+    W, H = prof["width"], prof["height"]
+    im = Image.new("RGB", (W, H), CHAT_BG)
+    d = ImageDraw.Draw(im)
+    # --- header: speaker avatars + "Chat Stories" + online/typing ---
+    d.rectangle([0, 0, W, 150], fill=CHAT_HEADER_BG)
+    spk = []
+    for m in shown:
+        s = _chat_sender(m.get("sender"))
+        if s not in spk:
+            spk.append(s)
+    if typing_sender:
+        ts = _chat_sender(typing_sender)
+        if ts not in spk:
+            spk.append(ts)
+    if not spk:
+        spk = ["Charger", "Remote"]
+    for i, s in enumerate(spk[:3]):
+        av = _chat_avatar_circle(avatars[s], CHAT_AV_HEADER)
+        if av is not None:
+            im.paste(av, (36 + i * 78, 23), av)
+    hf = _chat_font(DEJAVU_TTF, 44)
+    sf = _chat_font(DEJAVU_TTF, 32)
+    tx = 36 + min(len(spk), 3) * 78 + 24
+    d.text((tx, 34), "Group Chat TV", font=hf, fill=CHAT_TEXT)
+    status = "typing..." if typing_sender else "online"
+    # pulsing online dot (screen life — frames keep changing)
+    pr = 7 + (3 if pulse_phase == 1 else 0)
+    d.ellipse([tx, 92 + 16 - pr, tx + 2 * pr, 92 + 16 + pr],
+              fill=CHAT_GREEN)
+    # subtitle: while typing, "{sender} is typing..." (short, like a
+    # real chat app); otherwise the speakers + online. Names are
+    # dropped until the line fits the screen — the full 3-name +
+    # "typing..." line overflows 1080px.
+    if typing_sender:
+        sub = _chat_sender(typing_sender) + " is typing..."
+    else:
+        names = spk[:3]
+        sub = " • ".join(names) + "  •  online"
+        while (len(names) > 1 and d.textlength(sub, font=sf)
+               > W - tx - 2 * pr - 12 - 30):
+            names = names[:-1]
+            sub = " • ".join(names) + "  •  online"
+    d.text((tx + 2 * pr + 12, 92), sub, font=sf, fill=CHAT_GREEN)
+    # --- hook title (gold, max 2 lines) ---
+    af = _chat_font(ANTON_TTF if os.path.exists(ANTON_TTF) else DEJAVU_TTF,
+                    50)
+    hook_lines = _chat_wrap(d, hook or "", af, W - 80)
+    hy = 172
+    for ln in hook_lines[:2]:
+        tw = d.textlength(ln, font=af)
+        d.text(((W - tw) / 2, hy), ln, font=af, fill=CHAT_GOLD)
+        hy += 62
+    # --- messages (with scroll) ---
+    area_top, area_bottom = 300, 1760
+    items, sides, total_h, target_offset = _chat_measure(
+        d, shown, typing_sender, debate)
+    if scroll_from is not None:
+        offset = int(round(scroll_from
+                           + (target_offset - scroll_from) * scroll_frac))
+    else:
+        offset = int(target_offset)
+    gap = 22
+    y = area_top - offset
+    last_idx = len(items) - 1
+    for idx, it in enumerate(items):
+        kind, s, name, text, bw, bh = it
+        side = sides.get(s, "left")
+        clock = f"{11 + (idx // 60):02d}:{2 + (idx % 60):02d}"
+        # slide-in: the newest message rises into place
+        y_draw = y
+        if (anim_last is not None and idx == last_idx
+                and kind == "msg"):
+            y_draw = int(round(y + (1.0 - anim_last) * 70))
+        if kind == "typing":
+            if side == "left":
+                _chat_typing_bubble(im, d, 30 + CHAT_AV_SIZE + 16, y,
+                                    side, typing_phase)
+                av = _chat_avatar_circle(avatars[s], CHAT_AV_SIZE)
+                if av is not None:
+                    im.paste(av, (30, y), av)
+            else:
+                _chat_typing_bubble(im, d, 1080 - 30 - CHAT_AV_SIZE - 16 - 150, y, side, typing_phase)
+                av = _chat_avatar_circle(avatars[s], CHAT_AV_SIZE)
+                if av is not None:
+                    im.paste(av, (1080 - 30 - CHAT_AV_SIZE, y), av)
+        else:
+            if side == "left":
+                _chat_bubble(im, d, 30 + CHAT_AV_SIZE + 16, y_draw, bw,
+                             bh, name, text,
+                             CHAT_CHARACTERS[s]["color"], side, clock)
+                av = _chat_avatar_circle(avatars[s], CHAT_AV_SIZE)
+                if av is not None:
+                    im.paste(av, (30, y_draw + CHAT_NAME_H), av)
+            else:
+                _chat_bubble(im, d, 1080 - 30 - CHAT_AV_SIZE - 16 - bw,
+                             y_draw, bw, bh, name,
+                             text, CHAT_CHARACTERS[s]["color"], side,
+                             clock)
+                av = _chat_avatar_circle(avatars[s], CHAT_AV_SIZE)
+                if av is not None:
+                    im.paste(av, (1080 - 30 - CHAT_AV_SIZE,
+                                  y_draw + CHAT_NAME_H), av)
+        y += bh + gap
+    # --- debate card (final state only) ---
+    if debate:
+        cy0 = y
+        debate_h = 300
+        d.rounded_rectangle([30, cy0, W - 30, cy0 + debate_h], radius=28,
+                            outline=CHAT_GOLD, width=4,
+                            fill=CHAT_DEBATE_BG)
+        lf = _chat_font(DEJAVU_TTF, 30)
+        qf = _chat_font(ANTON_TTF if os.path.exists(ANTON_TTF)
+                        else DEJAVU_TTF, 44)
+        tf = _chat_font(DEJAVU_TTF, 34)
+        d.text((60, cy0 + 22), "DEBATE  —  comment below:", font=lf,
+               fill=CHAT_GOLD)
+        qy = cy0 + 62
+        for ln in _chat_wrap(d, debate, qf, W - 120)[:2]:
+            d.text((60, qy), ln, font=qf, fill=CHAT_TEXT)
+            qy += 56
+        if tease:
+            for ln in _chat_wrap(d, tease, tf, W - 120)[:2]:
+                d.text((60, qy + 8), ln, font=tf, fill=CHAT_MUTED)
+                qy += 44
+    # --- input bar (static, bottom) ---
+    d.rounded_rectangle([30, 1800, W - 30, 1890], radius=45,
+                        fill=CHAT_HEADER_BG)
+    mf = _chat_font(DEJAVU_TTF, 36)
+    d.text((64, 1824), "Message...", font=mf, fill=CHAT_MUTED)
+    d.ellipse([968, 1812, 1032, 1876], fill=CHAT_GREEN)
+    sf2 = _chat_font(DEJAVU_TTF, 44)
+    d.text((992, 1816), ">", font=sf2, fill=(255, 255, 255))
+    # --- notification banner (on top of everything) ---
+    if banner:
+        bs, btext = banner
+        bav = _chat_avatar_circle(avatars.get(_chat_sender(bs), ""),
+                                  64) if avatars.get(_chat_sender(bs)) else None
+        _chat_notification_banner(im, d, bs, btext, banner_slide, bav)
+    return im
+
+def _chat_still_to_mp4(img_path, dur, out_path, fps=30):
+    # Round the duration to a whole number of frames: ffmpeg truncates
+    # a still clip to whole frames, and with ~170 micro-states per chat
+    # video that truncation loses ~1s total (34.7s vs 35.75s planned)
+    # and drifts the bubbles late vs the voice. Rounding to the
+    # NEAREST frame keeps the total within ~0.2s of the plan.
+    frames = max(1, int(round(dur * fps)))
+    dur = frames / fps
+    run(f'ffmpeg -y -v error -loop 1 -i "{img_path}" -t {dur:.3f} '
+        f'-r {fps} -c:v libx264 -pix_fmt yuv420p "{out_path}"')
+    return out_path
+
+def render_chat_video(script, prof, words, timings):
+    """Build the chat video track (silent). ALIVE render: every message
+    arrives with a typing indicator (animated dots, header shows
+    'typing...'), a slide-in bubble, a phone notification banner, and
+    a smooth auto-scroll when the list grows. Micro-states are
+    hard-cut concatenated (the animation IS the frame change) — no
+    dead frames anywhere. The total duration is unchanged from the
+    still version (animations are carved out of each state's own
+    duration), so audio sync is exact. Returns
+    (silent_mp4, total_dur, thumb_state_png)."""
+    msgs = script.get("messages") or []
+    if not msgs:
+        raise RuntimeError("Chat script has no messages")
+    hook = script.get("hook_line", "") or msgs[0].get("text", "")
+    av_dir = OUT + "/img/avatars"
+    os.makedirs(av_dir, exist_ok=True)
+    avatars = {}
+    for name in CHAT_CHARACTERS:
+        avatars[name] = _chat_avatar_path(name, av_dir)
+    log(f"Chat avatars ready: {len(avatars)} characters.")
+    chat_dir = OUT + "/chat"
+    os.makedirs(chat_dir, exist_ok=True)
+    # measure helper: scroll offset of a state (for smooth auto-scroll)
+    probe = Image.new("RGB", (prof["width"], prof["height"]), CHAT_BG)
+    pd = ImageDraw.Draw(probe)
+
+    def _offset(shown, typing=None, debate=None):
+        return _chat_measure(pd, shown, typing, debate)[3]
+
+    # ---- states: (image, duration) ----
+    states = []
+
+    def _add_held(maker, dur, chunk=0.30):
+        """Append a held state as pulse micro-states (online dot
+        pulses, ~0.30s each) so frames keep changing — no dead static
+        stretch longer than ~0.30s anywhere. maker(phase) -> image."""
+        if dur <= 0.02:
+            return
+        n = max(1, int(round(dur / chunk)))
+        per = dur / n
+        for k in range(n):
+            states.append((maker(k % 3), per))
+
+    # title-only state covers the 0.25s voice lead-in
+    states.append((_chat_state_image(prof, [], None, None, None, hook,
+                                     avatars), 0.25))
+    for i, m in enumerate(msgs):
+        s0, e0 = timings[i]
+        s0 += 0.25
+        e0 += 0.25
+        sender = _chat_sender(m.get("sender"))
+        # typing indicator during the gap before this message (not first)
+        if i > 0:
+            gap = s0 - (timings[i - 1][1] + 0.25)
+            if gap >= 0.25:
+                tg = min(CHAT_TYPING_S, gap)
+                # 3 dot phases — the typing dots cycle, no dead frames
+                for ph in range(3):
+                    states.append((_chat_state_image(
+                        prof, msgs[:i], sender, None, None, hook, avatars,
+                        typing_phase=ph), tg / 3))
+        dur = max(0.6, (e0 - s0) + (0.5 if i == len(msgs) - 1 else 0.15))
+        # smooth auto-scroll: from the previous list's offset to the
+        # new list's offset, animated across the slide-in frames
+        prev_off = _offset(msgs[:i])
+        # slide-in: newest bubble rises into place over 3 frames
+        slide_dur = min(0.24, dur * 0.4)
+        for frac in (0.33, 0.66, 1.0):
+            states.append((_chat_state_image(
+                prof, msgs[:i + 1], None, None, None, hook, avatars,
+                anim_last=frac, scroll_from=prev_off,
+                scroll_frac=frac), slide_dur / 3))
+        # settled state — the notification banner shows for the first
+        # ~1s of the message (slides in, holds), then the plain screen
+        rest = dur - slide_dur
+        banner = (sender, m.get("text", ""))
+        b_in = 0.08 if rest >= 0.5 else 0.0
+        b_hold = min(0.9, rest - b_in)
+        if b_in > 0:
+            states.append((_chat_state_image(
+                prof, msgs[:i + 1], None, None, None, hook, avatars,
+                banner=banner, banner_slide=0.5), b_in))
+        if b_hold > 0:
+            _add_held(lambda ph, _i=i: _chat_state_image(
+                prof, msgs[:_i + 1], None, None, None, hook, avatars,
+                banner=banner, banner_slide=1.0, pulse_phase=ph), b_hold)
+        tail = rest - b_in - b_hold
+        if tail > 0.02:
+            _add_held(lambda ph, _i=i: _chat_state_image(
+                prof, msgs[:_i + 1], None, None, None, hook, avatars,
+                pulse_phase=ph), tail)
+    # debate card hold (pulsing, so it never sits dead)
+    _add_held(lambda ph: _chat_state_image(
+        prof, msgs, None, script.get("debate_question", ""),
+        script.get("tease", ""), hook, avatars, pulse_phase=ph),
+        CHAT_DEBATE_S)
+    # ---- render state clips + hard-cut concat ----
+    shot_files = []
+    for j, (img, dur) in enumerate(states):
+        fp = f"{chat_dir}/state_{j:03d}.png"
+        img.save(fp, "PNG")
+        mp = f"{chat_dir}/state_{j:03d}.mp4"
+        _chat_still_to_mp4(fp, dur, mp, prof["fps"])
+        shot_files.append(mp)
+    silent_v = OUT + "/silent.mp4"
+    concat_plain(shot_files, silent_v)
+    total_dur = ffprobe_duration(silent_v)
+    log(f"Chat video track: {total_dur:.1f}s ({len(states)} micro-states)")
+    # thumbnail source: a mid-chat state (several bubbles visible)
+    mid = states[len(states) // 2][0]
+    thumb_src = f"{chat_dir}/thumb_state.png"
+    mid.save(thumb_src, "PNG")
+    return silent_v, total_dur, thumb_src
+
+def run_chat_bot(prof):
+    """Chat Stories build: no scene images, no AnimateDiff — the chat
+    screen IS the visual. Fixed avatars + bubbles + typing indicators,
+    per-character voice, pop SFX, debate card at the end."""
+    W, H, FPS = prof["width"], prof["height"], prof["fps"]
+    log(f"=== BUILDING CHAT: {prof['display']} | {TOPIC} | {W}x{H} ===")
+    msgs = SCRIPT.get("messages") or []
+    if not msgs:
+        raise RuntimeError("Chat script has no messages")
+    # ---- SFX + music ----
+    sfx_dir = OUT + "/audio/sfx"
+    os.makedirs(sfx_dir, exist_ok=True)
+    sfx_paths = {}
+    for k in ("whoosh", "pop", "hit", "tick", "ding"):
+        sfx_paths[k] = make_sfx(k, f"{sfx_dir}/{k}.wav",
+                                seed=hash(k) % 1000)
+    music_path = make_music_bed(OUT + "/audio/music.wav", seconds=72)
+    # ---- chat video track ----
+    silent_v, total_dur, thumb_src = render_chat_video(SCRIPT, prof,
+                                                       WORDS, TIMINGS)
+    # ---- audio mix: voice + ducked music + pop + ding per message ----
+    sfx_events = []
+    for i, m in enumerate(msgs):
+        # ding = the notification arriving, pop = the bubble landing
+        sfx_events.append((sfx_paths["ding"], TIMINGS[i][0] + 0.25))
+        sfx_events.append((sfx_paths["pop"], TIMINGS[i][0] + 0.25))
+    sfx_events.append((sfx_paths["hit"], 0.25))
+    audio_mix = OUT + "/audio/final_mix.m4a"
+    mix_audio(OUT + "/audio/voice_proc.wav", music_path,
+              sfx_events, total_dur, audio_mix)
+    log("Audio mixed: voice + ducked music + pop SFX per message.")
+    # ---- final mux (no captions — the chat text IS the visual) ----
+    slug = re.sub(r"[^a-z0-9]+", "-", TOPIC.lower()).strip("-")[:50]
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    final_dir = "/content/output"
+    os.makedirs(final_dir, exist_ok=True)
+    final_mp4 = f"{final_dir}/{slug}-{stamp}.mp4"
+    vf_parts = []
+    wm = WATERMARK or prof.get("watermark_default", "")
+    if wm:
+        fontfile = ANTON_TTF if os.path.exists(ANTON_TTF) else DEJAVU_TTF
+        vf_parts.append(
+            f"drawtext=fontfile={fontfile}:text='{wm}':fontsize=64:"
+            f"fontcolor=white@0.35:x=(w-text_w)/2:y=(h-text_h)/2")
+    vf = ",".join(vf_parts)
+    cmd = (f'ffmpeg -y -v error -i "{silent_v}" -i "{audio_mix}" '
+           + (f'-vf "{vf}" ' if vf else "")
+           + f'-map 0:v -map 1:a -t {total_dur:.3f} -c:v libx264 -crf 20 '
+           f'-preset medium -c:a copy -movflags +faststart "{final_mp4}"')
+    run(cmd)
+    # ---- thumbnail + upload pack ----
+    thumb = f"{final_dir}/{slug}-{stamp}-thumb.jpg"
+    make_thumbnail(thumb_src, SCRIPT.get("thumbnail_text", TOPIC),
+                   prof, thumb)
+    pack_path = f"{final_dir}/{slug}-{stamp}-upload-pack.txt"
+    pack = write_upload_pack(SCRIPT, prof, final_mp4, thumb, pack_path)
+    # ---- QC GATE (hard, same as the main path — no captions here,
+    # the chat text IS the visual; no CLIP check — avatars are fixed)
+    qc_ok, qc_reasons = qc_video(
+        final_mp4, total_dur, thumb, pack_path, prof,
+        ass_path=None, voice_wav=OUT + "/audio/voice_proc.wav")
+    if not qc_ok:
+        log("!!! QC GATE FAILED — deleting outputs so no bad artifact "
+            "ships. !!!")
+        for f in (final_mp4, thumb, pack_path):
+            try:
+                os.remove(f)
+            except Exception:
+                pass
+        raise RuntimeError("QC GATE FAILED: " + "; ".join(qc_reasons))
+    print("\n================ UPLOAD PACK ================\n" + pack)
+    print(f"\nVIDEO:  {final_mp4}")
+    print(f"THUMB:  {thumb}")
+    print(f"PACK:   {pack_path}")
+    print("QC:     PASS")
+    print("=============================================")
+    return {"video": final_mp4, "thumb": thumb, "pack": pack_path,
+            "qc_ok": qc_ok}
+
+# ============================================================
 # AUDIO MIX — ducked music + SFX on exact cuts
 # ============================================================
 def mix_audio(voice_wav, music_wav, sfx_events, total_dur, out_path):
@@ -1846,122 +3510,369 @@ def write_upload_pack(script, prof, video_path, thumb_path, out_path):
 # ============================================================
 # QC + MAIN RUN
 # ============================================================
-def qc_checks(mp4, expected_dur, thumb, pack):
+def _ass_to_sec(ts):
+    """ASS H:MM:SS.cs -> seconds."""
+    try:
+        h, m, s = ts.split(":")
+        return int(h) * 3600 + int(m) * 60 + float(s)
+    except Exception:
+        return 0.0
+
+def qc_video(mp4, expected_dur, thumb, pack, prof, ass_path=None,
+             voice_wav=None, clip_low_scenes=None, n_scenes=0):
+    """AUTOMATED QC GATE — hard checks before any artifact ships.
+    Returns (ok, reasons). A FAIL means the caller must DELETE the
+    outputs and raise, so the run shows FAILED instead of shipping a
+    bad video. The user would rather have NO video than a bad one.
+    Checks: file exists, clean decode, dimensions, fps, duration
+    (+/-2s), audio present + sane mean volume, voice lead-in (no
+    voice at t=0 — the 0.25s lead-in rule), captions (no jammed
+    words, >=80% coverage — Shorts only), no frozen frames, no long
+    black segments, thumb + pack exist, CLIP-low scenes (hard-fail
+    only if >40% of scenes are still low after retries)."""
+    reasons = []
     ok = True
+
     def check(name, cond, detail=""):
         nonlocal ok
         print(f"  [{'PASS' if cond else 'FAIL'}] {name} {detail}")
-        ok = ok and bool(cond)
-    print("\n--- QC ---")
-    check("file exists", os.path.exists(mp4),
-          f"({os.path.getsize(mp4) // 1024 // 1024} MB)" if os.path.exists(mp4) else "")
-    dur = ffprobe_duration(mp4) if os.path.exists(mp4) else 0
-    check("duration", abs(dur - expected_dur) < 2.0,
+        if not cond:
+            ok = False
+            reasons.append(name)
+
+    print("\n--- QC GATE ---")
+    if not os.path.exists(mp4):
+        check("file exists", False)
+        print("QC GATE RESULT: FAIL (no video file)")
+        return False, reasons
+    check("file exists", True,
+          f"({os.path.getsize(mp4) // 1024 // 1024} MB)")
+    # --- clean decode ---
+    r = run(f'ffmpeg -v error -i "{mp4}" -f null -', check=False)
+    check("decodes cleanly", r.returncode == 0,
+          (r.stderr or "")[:120].strip())
+    # --- streams: duration / dims / fps / audio ---
+    dur = ffprobe_duration(mp4)
+    check("duration within +/-2s", abs(dur - expected_dur) < 2.0,
           f"({dur:.1f}s vs expected {expected_dur:.1f}s)")
+    W, H = prof["width"], prof["height"]
+    try:
+        r = run(f'ffprobe -v error -select_streams v:0 '
+                f'-show_entries stream=width,height,r_frame_rate '
+                f'-of json "{mp4}"', check=False)
+        st = json.loads(r.stdout)["streams"][0]
+        vw, vh = int(st["width"]), int(st["height"])
+        num, den = st["r_frame_rate"].split("/")
+        fps = float(num) / float(den)
+        check("dimensions", (vw, vh) == (W, H), f"({vw}x{vh})")
+        check("fps", abs(fps - prof["fps"]) < 0.5, f"({fps:.1f})")
+    except Exception as e:
+        check("dimensions/fps (probe failed)", False, str(e)[:100])
     r = run(f'ffprobe -v error -show_entries stream=codec_type '
             f'-of csv=p=0 "{mp4}"', check=False)
     streams = r.stdout.strip().split("\n") if r.stdout else []
     check("video stream", "video" in streams)
     check("audio stream", "audio" in streams)
-    # black frames?
+    # --- audio: sane mean volume ---
+    try:
+        r = run(f'ffmpeg -v info -i "{mp4}" -af volumedetect '
+                f'-f null -', check=False)
+        m = re.search(r"mean_volume:\s*(-?[\d.]+) dB", r.stderr)
+        mx = re.search(r"max_volume:\s*(-?[\d.]+) dB", r.stderr)
+        mean_v = float(m.group(1)) if m else -99.0
+        max_v = float(mx.group(1)) if mx else -99.0
+        check("audio mean volume sane (-45..-3 dB)",
+              -45.0 < mean_v < -3.0, f"(mean {mean_v:.1f} dB)")
+        check("audio not silent (max > -30 dB)", max_v > -30.0,
+              f"(max {max_v:.1f} dB)")
+    except Exception as e:
+        check("audio volume (probe failed)", False, str(e)[:100])
+    # --- voice lead-in: the VOICE track must be near-silent for the
+    # first 0.2s (0.25s music-bed lead-in rule — first word never cut)
+    if voice_wav and os.path.exists(voice_wav):
+        try:
+            r = run(f'ffmpeg -v info -t 0.2 -i "{voice_wav}" '
+                    f'-af volumedetect -f null -', check=False)
+            mx = re.search(r"max_volume:\s*(-?[\d.]+) dB", r.stderr)
+            lead_max = float(mx.group(1)) if mx else -99.0
+            check("voice lead-in (first 0.2s quiet, < -30 dB)",
+                  lead_max < -30.0, f"(max {lead_max:.1f} dB)")
+        except Exception as e:
+            check("voice lead-in (probe failed)", False, str(e)[:100])
+    # --- captions (Shorts only): no jammed words, >=80% coverage ---
+    if ass_path and prof["kind"] == "shorts":
+        try:
+            txt = open(ass_path).read()
+            cap_lines = [ln for ln in txt.splitlines()
+                         if ln.startswith("Dialogue:")
+                         and ",Cap," in ln]
+            jammed = []
+            covered = []
+            for ln in cap_lines:
+                parts = ln.split(",", 9)
+                if len(parts) < 10:
+                    continue
+                plain = re.sub(r"\{[^}]*\}", "", parts[9])
+                for tok in plain.split():
+                    if len(tok) > 25:
+                        jammed.append(tok[:30])
+                covered.append((_ass_to_sec(parts[1]),
+                                _ass_to_sec(parts[2])))
+            check("captions: no jammed words", not jammed,
+                  f"({jammed[:2]})" if jammed else "")
+            cov = 0.0
+            if covered and dur > 0:
+                ivs = sorted(covered)
+                cur_s, cur_e = ivs[0]
+                for s, e in ivs[1:]:
+                    if s <= cur_e:
+                        cur_e = max(cur_e, e)
+                    else:
+                        cov += cur_e - cur_s
+                        cur_s, cur_e = s, e
+                cov += cur_e - cur_s
+            check("captions cover >=80% of video",
+                  dur > 0 and cov / dur >= 0.8,
+                  f"({cov:.1f}s / {dur:.1f}s)")
+        except Exception as e:
+            check("captions (check failed)", False, str(e)[:100])
+    # --- frozen frames: 6 samples, consecutive frames must differ ---
+    try:
+        prev = None
+        diffs = []
+        for frac in (0.08, 0.25, 0.42, 0.58, 0.75, 0.92):
+            t = dur * frac
+            p = f"{OUT}/qc_{int(frac * 100)}.jpg"
+            run(f'ffmpeg -y -v error -ss {t:.1f} -i "{mp4}" '
+                f'-frames:v 1 "{p}"', check=False)
+            im = np.asarray(Image.open(p).convert("L")
+                            .resize((160, 90)), dtype=float)
+            if prev is not None:
+                diffs.append(float(np.mean(np.abs(im - prev))))
+            prev = im
+        med = sorted(diffs)[len(diffs) // 2] if diffs else 0.0
+        check("not frozen (sampled frames differ)", med > 1.0,
+              f"(median frame diff {med:.2f})")
+    except Exception as e:
+        check("frozen-frame check (failed)", False, str(e)[:100])
+    # --- black segments ---
     r = run(f'ffmpeg -v info -i "{mp4}" -vf '
             f'"blackdetect=d=0.5:pic_th=0.98:pix_th=0.10" -f null -',
             check=False)
     blacks = len(re.findall(r"black_start", r.stderr))
     check("no long black segments", blacks == 0, f"({blacks} found)")
-    # frozen frames? sample 3 frames, compare brightness variance
-    frozen = False
-    try:
-        import subprocess as sp
-        vals = []
-        for frac in (0.25, 0.5, 0.75):
-            t = dur * frac
-            p = f"{OUT}/qc_{int(frac*100)}.jpg"
-            run(f'ffmpeg -y -v error -ss {t:.1f} -i "{mp4}" '
-                f'-frames:v 1 "{p}"', check=False)
-            im = np.asarray(Image.open(p).convert("L"), dtype=float)
-            vals.append(float(im.mean()))
-        frozen = max(vals) - min(vals) < 0.5
-    except Exception:
-        pass
-    check("not frozen (frames differ)", not frozen, f"(means {vals})")
     check("thumbnail exists", os.path.exists(thumb))
     check("upload pack exists", os.path.exists(pack))
-    print(f"QC RESULT: {'ALL PASS' if ok else 'ISSUES FOUND — review before uploading'}")
-    return ok
+    # --- CLIP-low scenes: hard-fail only if >40% still low ---
+    if clip_low_scenes and n_scenes:
+        frac_low = len(clip_low_scenes) / max(n_scenes, 1)
+        check("image relevance (CLIP, <=40% scenes low)",
+              frac_low <= 0.4,
+              f"({clip_low_scenes} still low)")
+    print(f"QC GATE RESULT: {'PASS' if ok else 'FAIL — DO NOT SHIP'}")
+    return ok, reasons
 
 def run_bot():
     prof = PROFILE
+    if prof.get("chat"):
+        return run_chat_bot(prof)
     vertical = prof["height"] > prof["width"]
     W, H, FPS = prof["width"], prof["height"], prof["fps"]
     log(f"=== BUILDING: {prof['display']} | {TOPIC} | "
         f"{'SHORTS' if vertical else 'LONG-FORM'} {W}x{H} ===")
+    # ---- run summary: every stage records ok / fallback / failed ----
+    STAGES = {}
+    clip_low = []
+
+    def mark(name, status, detail=""):
+        STAGES[name] = status + (f" ({detail})" if detail else "")
+        log(f"  [stage] {name}: {STAGES[name]}")
+
+    def _summary(qc_ok, qc_reasons):
+        print("\n================ RUN SUMMARY ================")
+        for k, v in STAGES.items():
+            print(f"  {k}: {v}")
+        print(f"  placeholders: {_PLACEHOLDER_SCENES or 'none'}")
+        print(f"  CLIP-low scenes: {clip_low or 'none'}")
+        print("  QC GATE: "
+              + ("PASS" if qc_ok else "FAIL — " + "; ".join(qc_reasons)))
+        print("=============================================")
+
+    def _retry_once(fn, name):
+        try:
+            return fn()
+        except Exception as e:
+            log(f"  {name} failed once ({str(e)[:140]}) — retrying...")
+            return fn()
+
     # ---- images: one fresh image per scene (never reused) ----
     log("PART 2: fetching one fresh image per scene...")
     img_files = []
-    for i, sc in enumerate(SCRIPT["scenes"]):
-        img_files.append(fetch_scene_image(i, sc, prof, vertical, W, H))
-    log(f"PART 2 DONE: {len(img_files)} images.")
-    # ---- AI 2D animation (AnimateDiff): hook + first key scenes.
-    # Falls back to Ken Burns stills per scene if anything fails —
-    # the run never stops because animation failed. ----
-    anim_clips = animate_scenes(SCRIPT, img_files, prof, vertical, W, H)
-    # ---- SFX + music ----
+    try:
+        for i, sc in enumerate(SCRIPT["scenes"]):
+            img_files.append(fetch_scene_image(i, sc, prof, vertical, W, H))
+        mark("images", "ok", f"{len(img_files)} scenes")
+    except Exception as e:
+        # one bad scene must never kill the run — placeholders for all
+        log(f"  !!! image stage crashed ({str(e)[:140]}) — "
+            "filling all scenes with placeholders.")
+        img_files = []
+        for i, sc in enumerate(SCRIPT["scenes"]):
+            try:
+                img_files.append(fetch_scene_image(
+                    i, sc, prof, vertical, W, H))
+            except Exception:
+                raw = f"{IMG_DIR}/raw_{i:02d}.jpg"
+                placeholder_image(raw, W, H,
+                                  text=(sc.get("narration", "") or "")[:120])
+                cover_crop(raw, f"{IMG_DIR}/scene_{i:02d}.jpg", W, H)
+                img_files.append(f"{IMG_DIR}/scene_{i:02d}.jpg")
+                if i not in _PLACEHOLDER_SCENES:
+                    _PLACEHOLDER_SCENES.append(i)
+        mark("images", "FALLBACK", "stage crashed, placeholders used")
+    placeholder_summary()
+    # ---- CLIP relevance: regenerate low scorers (max 2 retries each) ----
+    try:
+        img_files, clip_low = clip_check_images(
+            SCRIPT, img_files, prof, vertical, W, H)
+        mark("clip-relevance",
+             "ok" if not clip_low else "fallback",
+             f"low scenes: {clip_low}" if clip_low else "all pass")
+    except Exception as e:
+        log(f"  CLIP check crashed ({str(e)[:120]}) — continuing.")
+        mark("clip-relevance", "SKIPPED", "check crashed")
+    # ---- AI 2D animation (AnimateDiff): hook + first key scenes ----
+    try:
+        anim_clips = animate_scenes(SCRIPT, img_files, prof, vertical, W, H)
+        mark("animation", "ok" if anim_clips else "skipped",
+             f"{len(anim_clips)} clip(s)" if anim_clips
+             else "Ken Burns only")
+    except Exception as e:
+        log(f"  animation stage failed ({str(e)[:120]}) — Ken Burns only.")
+        anim_clips = {}
+        mark("animation", "FALLBACK", "Ken Burns only")
+    # ---- SFX + music (per-item fallback, never fatal) ----
     sfx_dir = OUT + "/audio/sfx"
     os.makedirs(sfx_dir, exist_ok=True)
     sfx_paths = {}
     for k in ("whoosh", "pop", "hit", "tick"):
-        sfx_paths[k] = make_sfx(k, f"{sfx_dir}/{k}.wav",
-                                seed=hash(k) % 1000)
-    music_path = make_music_bed(OUT + "/audio/music.wav", seconds=72)
+        try:
+            sfx_paths[k] = make_sfx(k, f"{sfx_dir}/{k}.wav",
+                                    seed=hash(k) % 1000)
+        except Exception as e:
+            log(f"  SFX {k} failed ({str(e)[:80]}) — skipping that SFX.")
+            sfx_paths[k] = None
+    try:
+        music_path = make_music_bed(OUT + "/audio/music.wav", seconds=72)
+    except Exception as e:
+        log(f"  music bed failed ({str(e)[:80]}) — silent bed.")
+        music_path = OUT + "/audio/music_silent.wav"
+        run(f'ffmpeg -y -v error -f lavfi -i anullsrc=r=48000:cl=stereo '
+            f'-t 72 "{music_path}"', check=False)
+    mark("sfx+music", "ok")
     # ---- shot plan ----
     shots = plan_shots(SCRIPT, WORDS, TIMINGS, prof)
     log(f"Planned {len(shots)} shots "
         f"(pace {prof.get('pace_s') or 'variable/story-driven'}s).")
-    # ---- render shots ----
+    mark("shot-plan", "ok", f"{len(shots)} shots")
+    # ---- render shots (PIL energy renderer for Shorts stills) ----
     slow = prof["kind"] == "longform"
     shot_files = []
+    # render_durs: ACTUAL file durations (visible + outgoing-xfade
+    # tail) — these, not the planned shot durs, go to concat_xfade.
+    render_durs = []
+    render_fb = 0
     for i, sh in enumerate(shots):
         base = img_files[sh["scene"]]
         img = (f"{IMG_DIR}/scene_{sh['scene']:02d}_detail.jpg"
                if sh.get("detail") else base)
         fp = f"{OUT}/shots/shot_{i:03d}.mp4"
-        # Animated clip for this scene if AnimateDiff produced one
-        # (detail shots keep Ken Burns on the detail crop).
         anim = None if sh.get("detail") else anim_clips.get(sh["scene"])
-        render_shot(img, sh["motion"], sh["dur"], W, H, FPS, fp, slow=slow,
-                    anim_clip=anim)
+        # VOICE-TAIL FIX: the outgoing xfade eats `out_tdur` seconds
+        # of the next cut — render this shot that much longer so the
+        # transition consumes the extra, NOT the voice tail. Before
+        # this fix, concat_xfade ate ~4s of every Short (the debate +
+        # "Tomorrow..." tease) and the video ended before the voice.
+        out_tdur = 0.0
+        if i + 1 < len(shots):
+            out_tdur = XFADE.get(shots[i + 1]["transition"],
+                                 ("fade", 0.40))[1]
+        render_dur = sh["dur"] + out_tdur
+        done = False
+        if anim is None and prof["kind"] == "shorts":
+            try:
+                render_shot_pil(img, sh, sh["dur"], W, H, FPS, fp,
+                                extra_s=out_tdur)
+                done = True
+            except Exception as e:
+                log(f"  shot {i}: PIL render failed ({str(e)[:100]}) "
+                    "— zoompan fallback.")
+        if not done:
+            try:
+                render_shot(img, sh["motion"], render_dur, W, H, FPS, fp,
+                            slow=slow, anim_clip=anim)
+                done = True
+            except Exception as e:
+                log(f"  shot {i}: render failed ({str(e)[:100]}) — "
+                    "reusing previous shot.")
+        if not done:
+            if shot_files:
+                import shutil
+                shutil.copy(shot_files[-1], fp)
+                # copied file keeps the PREVIOUS shot's duration
+                render_durs.append(render_durs[-1])
+            else:
+                render_shot(img, "hold", render_dur, W, H, FPS, fp,
+                            slow=True)
+                render_durs.append(render_dur)
+            render_fb += 1
+        else:
+            render_durs.append(render_dur)
         shot_files.append(fp)
         if i % 5 == 0:
             log(f"  rendered shot {i+1}/{len(shots)}")
-    # ---- concat with varied transitions ----
+    mark("render", "ok" if not render_fb else "fallback",
+         f"{len(shot_files)} shots"
+         + (f", {render_fb} reused" if render_fb else ""))
+    # ---- concat with varied transitions (retry once) ----
     trans = [sh["transition"] for sh in shots[1:]]
-    durs = [sh["dur"] for sh in shots]
+    # durations passed here are the RENDERED file durations
+    # (visible + xfade tail), so the concat output lands on the
+    # planned visible timeline: sum(render_durs) - sum(overlaps)
+    # = sum(shot durs) ~= voice duration. The voice tail survives.
+    durs = render_durs
+    log(f"  render tails: visible {sum(sh['dur'] for sh in shots):.2f}s "
+        f"+ xfade tails {sum(render_durs) - sum(sh['dur'] for sh in shots):.2f}s "
+        f"= rendered {sum(render_durs):.2f}s")
     silent_v = OUT + "/silent.mp4"
-    concat_xfade(shot_files, trans, durs, silent_v)
+    _retry_once(lambda: concat_xfade(shot_files, trans, durs, silent_v),
+                "concat")
     total_dur = ffprobe_duration(silent_v)
     log(f"Video track: {total_dur:.1f}s")
-    # ---- captions (Shorts) or overlays only (Forgotten Version long-form) ----
+    mark("concat", "ok", f"{total_dur:.1f}s")
+    # ---- captions (Shorts) or overlays only (Forgotten Version) ----
     ass_path = None
     if prof["kind"] == "shorts":
         ass_path = OUT + "/caps.ass"
         build_ass(WORDS, TIMINGS, SCRIPT, prof, ass_path)
-        log("Captions: word-by-word karaoke ASS built.")
+        log("Captions: word-by-word karaoke ASS + impact callouts built.")
     else:
         ass_path = OUT + "/overlays.ass"
         build_overlays_ass(SCRIPT, TIMINGS, prof, ass_path)
         log("Overlays: 2-3 text overlays built (no burned captions).")
+    mark("captions", "ok")
     # ---- audio mix: voice + ducked music + SFX on exact cuts ----
-    sfx_events = []
-    for i, sh in enumerate(shots):
-        sfx_events.append((sfx_paths[sh["sfx"]], sh["start"]))
-    # hook gets a low hit under the first line
-    sfx_events.append((sfx_paths["hit"], 0.25))
+    sfx_events = [(sfx_paths[sh["sfx"]], sh["start"]) for sh in shots
+                  if sfx_paths.get(sh["sfx"])]
+    if sfx_paths.get("hit"):
+        sfx_events.append((sfx_paths["hit"], 0.25))
     audio_mix = OUT + "/audio/final_mix.m4a"
-    mix_audio(OUT + "/audio/voice_proc.wav", music_path,
-              sfx_events, total_dur, audio_mix)
+    _retry_once(lambda: mix_audio(OUT + "/audio/voice_proc.wav", music_path,
+                                 sfx_events, total_dur, audio_mix),
+                "audio-mix")
     log("Audio mixed: voice + ducked music + SFX on cuts.")
-    # ---- final mux: watermark + captions ----
+    mark("audio-mix", "ok")
+    # ---- final mux: watermark + captions (retry once) ----
     slug = re.sub(r"[^a-z0-9]+", "-", TOPIC.lower()).strip("-")[:50]
     stamp = time.strftime("%Y%m%d-%H%M%S")
     final_dir = "/content/output"
@@ -1982,21 +3893,56 @@ def run_bot():
            + (f'-vf "{vf}" ' if vf else "")
            + f'-map 0:v -map 1:a -c:v libx264 -crf 20 -preset medium '
            f'-c:a copy -movflags +faststart -shortest "{final_mp4}"')
-    run(cmd)
-    # ---- thumbnail + upload pack ----
+    _retry_once(lambda: run(cmd), "final-mux")
+    mark("mux", "ok")
+    # ---- thumbnail + upload pack (minimal fallback if they fail) ----
     thumb = f"{final_dir}/{slug}-{stamp}-thumb.jpg"
-    make_thumbnail(img_files[0], SCRIPT.get("thumbnail_text", TOPIC),
-                   prof, thumb)
     pack_path = f"{final_dir}/{slug}-{stamp}-upload-pack.txt"
-    pack = write_upload_pack(SCRIPT, prof, final_mp4, thumb, pack_path)
-    # ---- QC ----
+    try:
+        make_thumbnail(img_files[0], SCRIPT.get("thumbnail_text", TOPIC),
+                       prof, thumb)
+        pack = write_upload_pack(SCRIPT, prof, final_mp4, thumb, pack_path)
+        mark("thumb+pack", "ok")
+    except Exception as e:
+        log(f"  thumb/pack failed ({str(e)[:120]}) — minimal fallback.")
+        try:
+            Image.open(img_files[0]).convert("RGB").save(thumb, "JPEG")
+        except Exception:
+            pass
+        pack = (f"TITLE: {SCRIPT.get('title', TOPIC)}\n\n"
+                f"DESCRIPTION:\n{SCRIPT.get('description', '')}\n")
+        open(pack_path, "w").write(pack)
+        mark("thumb+pack", "FALLBACK", "minimal pack")
+    # ---- QC GATE (hard): fail = delete outputs + raise, never ship ----
+    # expected = PROC_DUR = the PROCESSED VOICE duration (+0.25s
+    # lead-in). This is deliberately NOT the video's own duration:
+    # the check verifies video length ≈ voice length, so a truncated
+    # voice tail (video ending before the voice) FAILS instead of
+    # passing. After the xfade-tail fix above, video lands within
+    # ~0.3s of PROC_DUR.
     expected = PROC_DUR
-    qc_ok = qc_checks(final_mp4, expected, thumb, pack_path)
+    qc_ok, qc_reasons = qc_video(
+        final_mp4, expected, thumb, pack_path, prof,
+        ass_path=ass_path if prof["kind"] == "shorts" else None,
+        voice_wav=OUT + "/audio/voice_proc.wav",
+        clip_low_scenes=clip_low, n_scenes=len(SCRIPT["scenes"]))
+    mark("qc-gate", "PASS" if qc_ok else "FAIL",
+         "; ".join(qc_reasons) if qc_reasons else "")
+    _summary(qc_ok, qc_reasons)
+    if not qc_ok:
+        log("!!! QC GATE FAILED — deleting outputs so no bad artifact "
+            "ships. Fix the cause and re-run. !!!")
+        for f in (final_mp4, thumb, pack_path):
+            try:
+                os.remove(f)
+            except Exception:
+                pass
+        raise RuntimeError("QC GATE FAILED: " + "; ".join(qc_reasons))
     print("\n================ UPLOAD PACK ================\n" + pack)
     print(f"\nVIDEO:  {final_mp4}")
     print(f"THUMB:  {thumb}")
     print(f"PACK:   {pack_path}")
-    print(f"QC:     {'PASS' if qc_ok else 'REVIEW NEEDED'}")
+    print("QC:     PASS")
     print("=============================================")
     return {"video": final_mp4, "thumb": thumb, "pack": pack_path,
             "qc_ok": qc_ok}
