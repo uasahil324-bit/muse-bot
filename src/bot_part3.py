@@ -4,7 +4,7 @@
 # upload pack, QC + AI 2D animation (AnimateDiff).
 # Run this cell to build the final video.
 # ============================================================
-import os, json, re, time, math, random, subprocess, shlex
+import os, json, re, time, math, random, subprocess, shlex, wave
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageEnhance, ImageFilter
 
