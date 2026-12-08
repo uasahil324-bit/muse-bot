@@ -1,0 +1,12 @@
+# Core bot dependencies for the GitHub Actions runner.
+# Same list as the Colab SETUP cell (minus nest_asyncio, which is
+# Colab-only, and minus faster-whisper, which was removed from SETUP).
+# Kokoro is installed in a SEPARATE workflow step (not here) so a
+# Kokoro install failure never blocks the core packages.
+edge-tts
+perchance
+pillow
+requests
+numpy
+gtts
+playwright
