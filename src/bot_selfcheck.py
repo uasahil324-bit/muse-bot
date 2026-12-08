@@ -888,11 +888,49 @@ def check_video(mp4, prof, expected_dur, requested_dur=None,
                 (v_db if in_voice else g_db).append(db)
             if v_db and g_db:
                 v_med = float(np.median(v_db))
-                g_med = float(np.median(g_db))
-                check("music-low-under-voice (bed audible but "
-                      "below voice)",
-                      6.0 <= (v_med - g_med) <= 40.0,
-                      f"(voice {v_med:.1f} dB, gaps {g_med:.1f} dB)")
+                # Gap level = median of CLEAN gap windows only: a
+                # window counts only if its FULL 0.25s span lies
+                # outside every voice segment (0.05s margin).
+                # Chat gaps are short (0.3-0.7s), so a window
+                # centred in a gap still straddles voice on both
+                # sides — centre-based medians read VOICE leakage,
+                # not the bed (run 48132583638: scale 0.05, end
+                # card -42.6 dB, but median gap read -22.3 dB).
+                # A percentile of centre-based gaps is wrong the
+                # other way: it grabs digital-silence tails (the
+                # self-test sim zeroes the mix after 2.6s, so its
+                # 25th percentile read -134 dB and failed a good
+                # video). Clean windows + median measures the bed
+                # and nothing else. No clean windows = no gaps to
+                # measure = pass (continuous voice).
+                clean_g = []
+                for i, db in enumerate(win_db):
+                    t0 = i * 0.25
+                    t1 = t0 + 0.25
+                    if not any(s - 0.05 <= t1 and t0 <= e + 0.05
+                               for s, e in timings):
+                        clean_g.append(db)
+                # Windows below -60 dB are SILENCE, not the bed
+                # (the bed at scale 0.05 measures ~-42 dB; the
+                # self-test sim zeroes the mix after 2.6s, so its
+                # tail window reads -240 dB and a 2-window median
+                # averages it to -134 dB — a false fail). Measure
+                # the bed from audible clean windows only. All
+                # clean windows silent = bed inaudible = FAIL.
+                audible_g = [db for db in clean_g if db > -60.0]
+                if audible_g:
+                    g_med = float(np.median(audible_g))
+                    check("music-low-under-voice (bed audible but "
+                          "below voice)",
+                          6.0 <= (v_med - g_med) <= 40.0,
+                          f"(voice {v_med:.1f} dB, gaps {g_med:.1f} dB)")
+                elif clean_g:
+                    check("music-low-under-voice (bed audible but "
+                          "below voice)", False,
+                          "(gaps silent — bed inaudible)")
+                else:
+                    check("music-low-under-voice", True,
+                          "(no clean gaps to measure — continuous voice)")
             else:
                 check("music-low-under-voice", True,
                       "(no gaps to measure — continuous voice)")

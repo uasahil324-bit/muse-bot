@@ -2201,9 +2201,12 @@ def _grid_timeline(lines):
 
 def _grid_fetch_panels(slots, prof):
     """Fresh FLUX panel images for the GRID format (one per slot
-    character). Uses the same Cloudflare -> Gradio -> HF ->
-    Perchance chain as fetch_scene_image (Cloudflare first —
-    same FLUX model, same quality). Any total failure writes a
+    character). Uses the same Agnes -> Cloudflare -> Gradio -> HF
+    -> Perchance chain as fetch_scene_image (Agnes primary — the
+    panel function was written before Agnes and never updated, so
+    run 48132583638 lost the Hair Dryer panel: Cloudflare flagged
+    the prompt NSFW, Gradio quota was dead, Perchance was blocked,
+    and Agnes was never tried). Any total failure writes a
     placeholder and is recorded in _PLACEHOLDER_SCENES (the QC
     gate fails the run — a bad video is never shipped). Returns
     (panels, placeholders)."""
@@ -2233,16 +2236,19 @@ def _grid_fetch_panels(slots, prof):
                     f"{len(prompt.split())} words.")
         raw = os.path.join(out_dir, f"panel_{name.lower()}.png")
         ok = False
-        # Same chain as fetch_scene_image, each source called with
-        # its own signature (the old tuple loop passed seed= to
-        # hf_image and vertical= to perchance_image, which both
-        # raised TypeError and were silently skipped — HF and
-        # Perchance never actually ran for panels).
+        # Agnes PRIMARY (same as fetch_scene_image) — Dec 9 fix:
+        # the panel chain never had Agnes, so a Cloudflare NSFW
+        # false-positive + dead Gradio quota = placeholder.
         try:
-            ok = cloudflare_image(prompt, raw, vertical=True,
-                                  seed=2000 + idx * 17)
+            ok = agnes_image(prompt, raw, vertical=True)
         except Exception as e:
-            log(f"Panel {name}: cloudflare_image error: {e}")
+            log(f"Panel {name}: agnes_image error: {e}")
+        if not ok:
+            try:
+                ok = cloudflare_image(prompt, raw, vertical=True,
+                                      seed=2000 + idx * 17)
+            except Exception as e:
+                log(f"Panel {name}: cloudflare_image error: {e}")
         if not ok:
             try:
                 ok = gradio_space_image(prompt, raw, vertical=True,
@@ -2376,7 +2382,7 @@ def _grid_mix_audio(lines, segs, total_dur, punchlines, twist,
     """The v3.2 audio mix: per-line voices (0.95 gain, 15ms click
     fade, 80ms fade-in on the first line), ding on every line
     start, punchline SFX, the beat-aligned sad-funny bed
-    (continuous across the whole video incl. gaps, x0.25, ducked
+    (continuous across the whole video incl. gaps, x0.05, ducked
     0.70 under voices), 0.3s fade-out, peak normalize 0.92.
     Returns out_wav."""
     sr = _GRID_SR
