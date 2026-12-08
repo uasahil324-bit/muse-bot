@@ -1232,6 +1232,131 @@ def self_test():
     except Exception as e:
         check(f"gradio filter-retry sim "
               f"({type(e).__name__}: {str(e)[:200]})", False)
+    # 12. POV raw-footage style (It Happened To Me, 2026-12-08):
+    # the profile must be photorealistic POV (not 3D Pixar), the
+    # script carries narrator / two-part hook / quote / Part 1 /
+    # evidence chat / per-scene phone flag, the voice follows the
+    # narrator, and the render draws the hook + quote + phone
+    # overlay. Static + stubbed functional tests — no network.
+    try:
+        import tempfile as _tf12
+        p1c12 = open(os.path.join(HERE, "src", "bot_part1.py")).read()
+        p3c12 = open(os.path.join(HERE, "src", "bot_part3.py")).read()
+        check("relationship profile is POV raw-footage (photorealistic, "
+              "not 3D Pixar)",
+              '"pov_style": True' in p1c12
+              and "photorealistic first-person POV raw footage" in p1c12
+              and '"3D Pixar-style illustration, dramatic lighting, "\n                    "deep burgundy and warm gold color palette, "' not in p1c12)
+        _rel_neg12 = re.search(
+            r'"relationship-stories": \{.*?image_negative": \(([^)]*)\)',
+            p1c12, re.S)
+        check("POV image negative bans illustration/cartoon, allows "
+              "photorealistic",
+              _rel_neg12 is not None
+              and "illustration, cartoon" in _rel_neg12.group(1)
+              and "photorealistic" not in _rel_neg12.group(1))
+        check("narrator voices: af_bella female default, am_adam male, "
+              "Edge male ChristopherNeural",
+              'kokoro_voice": "af_bella"' in p1c12
+              and 'kokoro_voice_male": "am_adam"' in p1c12
+              and 'voice_male": "en-US-ChristopherNeural"' in p1c12)
+        check("REL_JSON_SPEC has narrator / hook_top / hook_bottom / "
+              "quote / part / chat_messages / phone / phone_mode / caller",
+              all(k in p1c12 for k in
+                  ['"narrator": "male or female',
+                   '"hook_top": "hook setup line',
+                   '"hook_bottom": "hook twist line',
+                   '"quote": "one chilling first-person quote',
+                   '"part": "Part 1"',
+                   '"chat_messages": [',
+                   '"phone_mode": "chat"',
+                   '"caller": ""']))
+        check("generate_script uses REL spec + normalizes POV fields "
+              "for pov profiles",
+              "spec = REL_JSON_SPEC if pov else SCRIPT_JSON_SPEC" in p1c12
+              and 'script["narrator"] = ("male" if nar == "male"' in p1c12
+              and 'script["hook_top"] = ht.upper()[:120]' in p1c12
+              and 'sc["phone_mode"] = ("call" if str(' in p1c12)
+        check("voice follows the narrator (Edge + Kokoro)",
+              "def _edge_voice(prof, script):" in p1c12
+              and 'if (script or {}).get("narrator") == "male" and prof.get(\n            "kokoro_voice_male"):' in p1c12
+              and "_edge_voice(prof, script)" in p1c12)
+        check("phone overlay renderer + POV attach in run_bot",
+              "def _render_phone_image(" in p3c12
+              and "def _pov_phone_images(" in p3c12
+              and 'sh["phone_img"] = phone_imgs[mode]' in p3c12
+              and "phone_scenes.pop(nsc - 1, None)" in p3c12)
+        check("Hook + Quote ASS styles/events in build_ass, measured "
+              "by captions_fit_ass",
+              "Style: Hook,Anton,56" in p3c12
+              and "Style: Quote,DejaVu Serif,44" in p3c12
+              and '"Hook", "Quote"' in p3c12
+              and 'part +\n                        " • Raw Footage")' in p3c12)
+        # --- functional: phone renders + hook/quote ASS, no network ---
+        tmp12 = _tf12.mkdtemp(prefix="pov12-")
+        os.makedirs(os.path.join(tmp12, "img"), exist_ok=True)
+        cut12 = p3c12.find("RESULT = run_bot()")
+        ns12 = {"__name__": "pov12", "OUT": tmp12, "log": lambda m: None}
+        exec(compile(p3c12[:cut12], "bot_part3.py", "exec"), ns12)
+        _ph12 = ns12["_render_phone_image"](
+            [{"sender": "MOM", "text": "DO NOT OPEN THE DOOR"},
+             {"sender": "ME", "text": "I gave them everything."}],
+            mode="chat")
+        check("phone chat overlay renders (430x780 RGBA)",
+              _ph12.size == (430, 780) and _ph12.mode == "RGBA")
+        _pc12 = ns12["_render_phone_image"](
+            [], mode="call", caller="MOM")
+        check("phone incoming-call overlay renders (430x780 RGBA)",
+              _pc12.size == (430, 780) and _pc12.mode == "RGBA")
+        _prof12 = {"width": 1080, "height": 1920, "caption_font": "Anton",
+                   "caption_size": 88, "caption_primary": "FFFFFF",
+                   "caption_secondary": "FFD21F", "caption_outline": 8,
+                   "caption_align": 8, "caption_margin_v": 320,
+                   "callout_primary": "FFFFFF", "callout_back": "8A1538",
+                   "callout_border_style": 3, "callout_outline": 10,
+                   "pov_style": True}
+        _sc12 = {"hook_top": "MY STEPMOM CHECKED INTO A LUXURY HOTEL",
+                 "hook_bottom": "SO I CHECKED INTO THE ROOM ACROSS "
+                                "THE HALLWAY",
+                 "quote": "She told my dad her flight was delayed "
+                          "until morning. I took the flight before hers.",
+                 "part": "Part 1",
+                 "scenes": [{"narration": "My stepmom checked into a "
+                                          "luxury hotel",
+                             "emphasis": ["luxury"], "image_prompt": "x",
+                             "transition": "fade", "sfx": "none",
+                             "overlay": ""},
+                            {"narration": "So I checked into the room "
+                                          "across the hallway",
+                             "emphasis": [], "image_prompt": "y",
+                             "transition": "fade", "sfx": "none",
+                             "overlay": ""}]}
+        _w12, _t12 = [], 0.0
+        for _s in _sc12["scenes"]:
+            for _w in _s["narration"].split():
+                _w12.append({"text": _w, "start": _t12,
+                             "end": _t12 + 0.3})
+                _t12 += 0.3
+        _ass12 = os.path.join(tmp12, "caps.ass")
+        ns12["build_ass"](_w12, [(0.0, 2.1), (2.1, 4.2)], _sc12,
+                          _prof12, _ass12)
+        _txt12 = open(_ass12).read()
+        # the hook/quote are width-broken across \N lines in the ASS,
+        # so join lines before checking the full strings
+        _flat12 = _txt12.replace("\\N", " ")
+        check("Hook + Quote events in the ASS (hook text, quote, "
+              "Part 1 pill)",
+              "Style: Hook" in _txt12 and "Style: Quote" in _txt12
+              and "MY STEPMOM CHECKED INTO A LUXURY HOTEL" in _flat12
+              and "SO I CHECKED INTO THE ROOM ACROSS THE HALLWAY" in _flat12
+              and "She told my dad her flight was delayed" in _flat12
+              and "Part 1" in _txt12 and "Raw Footage" in _txt12)
+        _fits12, _bad12 = ns12["captions_fit_ass"](_ass12, _prof12)
+        check("Hook + Quote lines fit the frame (captions_fit_ass)",
+              _fits12, f"bad={_bad12}")
+    except Exception as e:
+        check(f"POV raw-footage sim "
+              f"({type(e).__name__}: {str(e)[:200]})", False)
     print(f"SELF-TEST: {'ALL PASS' if not fails else 'FAILED: ' + ', '.join(fails)}")
     return 0 if not fails else 1
 
