@@ -1572,18 +1572,22 @@ def detail_crop(in_path, out_path, w, h, region="top"):
 # content yet, (3) it never retries. This client fixes all three:
 # modern Chrome UA + stealth context, poll for the key while the
 # challenge resolves (fail fast on a hard IP ban), fresh browser per
-# attempt, 3 attempts with backoff. The generate/download calls are
-# the same endpoints the package used (in-page fetch, same session).
-# NOTE: a live retrieval can ONLY be proven by a GitHub run — this
-# VM's egress proxy blocks Perchance outright (403 / tunnel failure),
-# so no local live test is possible here.
+# attempt. This client fixes all three: modern Chrome UA + stealth
+# context, poll for the key while the challenge resolves (fail fast
+# on a hard IP ban), fresh browser per attempt.
+# UPDATE 2026-12-08 (Fix 6): Perchance NEVER works from GitHub IPs
+# (Cloudflare 1020/1015 on every scene, every live run) — it is
+# kept ONLY as a last fallback, and it now fast-fails: 1 attempt,
+# 20s key wait, 120s timeout, so a dead scene wastes at most ~30s
+# instead of ~2 min (3 attempts + backoff). Do NOT raise these
+# numbers again without a live run proving Perchance works.
 PERCHANCE_BASE = "https://image-generation.perchance.org/api"
 PERCHANCE_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                 "AppleWebKit/537.36 (KHTML, like Gecko) "
                 "Chrome/131.0.0.0 Safari/537.36")
-PERCHANCE_ATTEMPTS = 3
-PERCHANCE_KEY_WAIT_S = 30      # poll for the key this long per attempt
-PERCHANCE_BACKOFF_S = (8, 20)  # sleeps between attempts
+PERCHANCE_ATTEMPTS = 1
+PERCHANCE_KEY_WAIT_S = 20      # poll for the key this long per attempt
+PERCHANCE_BACKOFF_S = (8, 20)  # sleeps between attempts (unused: 1 attempt)
 # Markers that mean a HARD block (waiting longer never helps).
 _PERCHANCE_HARD_BLOCK = ("error code: 1020", "error code: 1015",
                          "access denied", "ip banned", "blocked your ip")
@@ -1709,10 +1713,12 @@ async def _perchance_attempt(prompt, shape, out_path):
             await browser.close()
     return out_path
 
-def perchance_image(prompt, shape, out_path, timeout=300):
+def perchance_image(prompt, shape, out_path, timeout=120):
     """Perchance with retries. Fresh browser per attempt, backoff
     between attempts. Returns True only on a validated, non-duplicate
-    image."""
+    image. Fix 6: 1 attempt only (PERCHANCE_ATTEMPTS=1) — Perchance
+    never works from GitHub IPs, so a dead scene must fail in ~30s,
+    not ~2 min."""
     for attempt in range(1, PERCHANCE_ATTEMPTS + 1):
         try:
             asyncio.run(asyncio.wait_for(
@@ -1893,28 +1899,107 @@ def _gradio_find_file_url(obj):
                 return found
     return None
 
-def gradio_space_image(prompt, out_path, vertical=True, seed=42):
-    """Generate via the public FLUX.1-schnell Gradio Space (plain
-    HTTP queue API, no token). Returns True on a real image, False
-    otherwise (never raises)."""
-    if not GRADIO_SPACE_ENABLED:
-        return False
+# ---------- Gradio content-filter retry (Fix 6, 2026-12-08) ----------
+# Live run 48033802794 proved Gradio works (6/7 scenes, real 3D
+# images, authenticated Gradio from the GitHub runner) — but Scene 5
+# died because the Space returned "This request was blocked by our
+# content filter." The bot fell straight through to HF (410,
+# deprecated) -> Perchance (3/3 Cloudflare fail, ~2 min wasted) ->
+# placeholder -> QC failed the run. That was the CORRECT outcome,
+# but the run was salvageable: the filter usually trips on ONE word
+# in the prompt ("failed", "disaster", "blood", ...). So
+# gradio_space_image() now retries BEFORE falling through: (1) a
+# sanitized prompt (trigger words stripped/softened), (2) a generic
+# safe prompt (style only, nothing filterable). Only if all 3
+# Gradio attempts fail does the chain fall through.
+_GRADIO_FILTER_MARKERS = (
+    "content filter", "content policy", "violates our policy",
+    "inappropriate content", "not safe for work", "nsfw",
+    "blocked by our content filter", "safety filter",
+    "against our policy", "not allowed",
+)
+
+# Phrase-level replacements first (whole phrase, case-insensitive).
+_GRADIO_TRIGGER_PHRASES = {
+    "failed platform": "empty office",
+    "failed business": "closed store",
+    "dead body": "empty room",
+    "blood bath": "red paint",
+}
+
+# word -> softer replacement (whole-word, case-insensitive).
+# Empty string means delete the word. These are the words that
+# commonly trip FLUX content filters; the replacement keeps the
+# scene readable (a "failed platform" becomes a "closed store",
+# a "disaster" a "closed store", "blood" red paint).
+_GRADIO_TRIGGER_WORDS = {
+    "blood": "red paint", "bloody": "red",
+    "dead": "closed", "death": "ending",
+    "kill": "stop", "killed": "stopped",
+    "murder": "mystery",
+    "gun": "", "knife": "", "weapon": "", "bomb": "",
+    "explosion": "burst of light", "explode": "burst",
+    "fire": "warm light", "burning": "glowing", "burned": "glowing",
+    "corpse": "", "gore": "", "horror": "spooky",
+    "zombie": "", "demon": "",
+    "naked": "dressed", "nude": "dressed", "sexy": "", "erotic": "",
+    "disaster": "closed store",
+    "crash": "slowdown", "crashed": "slowed",
+    "violence": "drama", "violent": "dramatic",
+    "fight": "discussion", "attack": "challenge",
+    "injured": "tired", "wound": "",
+    "fraud": "mistake", "scam": "mistake", "cheat": "mistake",
+    "steal": "borrow", "stole": "borrowed", "thief": "visitor",
+    "bankrupt": "closed", "bankruptcy": "closure",
+    "ruin": "empty", "ruined": "empty",
+    "destroy": "close", "destroyed": "closed",
+    "collapse": "closure", "collapsed": "closed",
+    "failed": "closed", "failure": "closure",
+    "loss": "change", "debt": "bills", "broke": "empty",
+    "drug": "", "drugs": "", "alcohol": "", "cigarette": "",
+    "suicide": "", "terrorist": "",
+    "child": "person", "kid": "person",
+}
+
+# Generic safe prompt for the last Gradio retry after a content-
+# filter block: style only, no subject words at all, so nothing
+# can trip the filter. The image will be generic, but it is a
+# REAL 3D illustration, not a placeholder — and the run log says
+# so loudly.
+_GRADIO_GENERIC_PROMPT = (
+    "3D animated movie style illustration, stylized 3D render, "
+    "vibrant, cinematic lighting")
+
+def _is_content_filter_error(text):
+    """True if an error string is a content-filter block (as
+    opposed to quota, timeout, or a server error)."""
+    low = (text or "").lower()
+    return any(m in low for m in _GRADIO_FILTER_MARKERS)
+
+def _sanitize_prompt(prompt):
+    """Strip/soften words that trip FLUX content filters. Returns
+    the sanitized prompt (may equal the input if nothing
+    matched)."""
+    out = prompt
+    for phrase, rep in _GRADIO_TRIGGER_PHRASES.items():
+        out = re.sub(re.escape(phrase), rep, out, flags=re.IGNORECASE)
+    for bad, good in _GRADIO_TRIGGER_WORDS.items():
+        out = re.sub(r"\b" + re.escape(bad) + r"\b", good, out,
+                     flags=re.IGNORECASE)
+    out = re.sub(r"\s+", " ", out).strip(" ,.")
+    return out
+
+def _gradio_generate_once(prompt, out_path, vertical, seed, headers):
+    """ONE Gradio Space call. Returns (ok, content_filter_blocked):
+    ok=True on a real image; content_filter_blocked=True only when
+    the Space refused the prompt on content grounds (so the caller
+    can retry with a sanitized prompt). Never raises."""
     p3d = (prompt + ", 3D animated movie style, stylized 3D render, "
            "vibrant, cinematic lighting")[:500]
     w, h = (512, 896) if vertical else (896, 512)
     sh = (f"mqbot-{int(time.time())}-"
           f"{random.randint(0, 999999)}")
     base = f"https://{GRADIO_SPACE_HOST}"
-    # Authenticated requests get MORE ZeroGPU quota than anonymous
-    # ones (the Space itself says so when the anonymous quota is
-    # exhausted: "Authenticate with a Hugging Face token for more
-    # quota"). The bot already has HF_TOKEN in both GitHub Secrets
-    # and Colab Secrets, so send it whenever it is set. (A fine-
-    # grained token should work; if HF rejects it for Spaces, a
-    # classic Read token is the fallback — the error will say so.)
-    headers = {"Content-Type": "application/json"}
-    if HF_TOKEN:
-        headers["Authorization"] = f"Bearer {HF_TOKEN}"
     try:
         r = requests.post(
             base + "/gradio_api/queue/join",
@@ -1924,7 +2009,7 @@ def gradio_space_image(prompt, out_path, vertical=True, seed=42):
             headers=headers, timeout=30)
         if r.status_code != 200:
             log(f"  Gradio Space: join HTTP {r.status_code}.")
-            return False
+            return False, False
         # Poll the SSE stream for process_completed (or an error).
         file_url = None
         t0 = time.time()
@@ -1943,9 +2028,10 @@ def gradio_space_image(prompt, out_path, vertical=True, seed=42):
             except Exception:
                 continue
             if isinstance(msg, dict) and msg.get("msg") == "error":
+                _err = str(msg.get("error", ""))
                 log("  Gradio Space: queue error — "
-                    f"{str(msg.get('error', ''))[:100]}")
-                return False
+                    f"{_err[:100]}")
+                return False, _is_content_filter_error(_err)
             if isinstance(msg, dict) and msg.get("msg") in (
                     "process_completed", "complete"):
                 _out = msg.get("output")
@@ -1954,20 +2040,23 @@ def gradio_space_image(prompt, out_path, vertical=True, seed=42):
                     if "quota" in _err.lower():
                         log("  Gradio Space: ZeroGPU quota exhausted "
                             "(shared free quota — try again later).")
+                    elif _is_content_filter_error(_err):
+                        log("  Gradio Space: CONTENT FILTER blocked "
+                            f"the prompt — {_err[:120]}")
                     else:
                         log(f"  Gradio Space: Space error — "
                             f"{_err[:100]}")
-                    return False
+                    return False, _is_content_filter_error(_err)
                 file_url = _gradio_find_file_url(_out)
                 break
         if not file_url:
             log("  Gradio Space: no image URL in stream (timeout?).")
-            return False
+            return False, False
         rd = requests.get(file_url, headers=headers, timeout=60)
         if rd.status_code != 200 or len(rd.content) < 5000:
             log(f"  Gradio Space: file download HTTP "
                 f"{rd.status_code} ({len(rd.content)} bytes).")
-            return False
+            return False, False
         from PIL import Image as _Im
         import io as _io
         im = _Im.open(_io.BytesIO(rd.content))
@@ -1975,16 +2064,73 @@ def gradio_space_image(prompt, out_path, vertical=True, seed=42):
         iw, ih = im.size
         if iw < 256 or ih < 256:
             log("  Gradio Space: image too small, discarding.")
-            return False
+            return False, False
     except Exception as e:
         log(f"  Gradio Space failed: {str(e)[:120]}")
-        return False
+        return False, False
     if _already_used(path=out_path):
         log("  Gradio Space: duplicate image, discarding.")
-        return False
+        return False, False
     _mark_used(path=out_path)
     log(f"  Gradio Space: 3D image OK (FLUX.1-schnell, {w}x{h}).")
-    return True
+    return True, False
+
+def gradio_space_image(prompt, out_path, vertical=True, seed=42):
+    """Generate via the public FLUX.1-schnell Gradio Space (plain
+    HTTP queue API, no token). Retries on content-filter blocks
+    before giving up: (1) sanitized prompt (trigger words
+    stripped/softened), (2) generic safe prompt (style only).
+    Only if all 3 Gradio attempts fail does the caller fall
+    through to HF -> Perchance -> placeholder. Returns True on a
+    real image, False otherwise (never raises)."""
+    if not GRADIO_SPACE_ENABLED:
+        return False
+    # Authenticated requests get MORE ZeroGPU quota than anonymous
+    # ones (the Space itself says so when the anonymous quota is
+    # exhausted: "Authenticate with a Hugging Face token for more
+    # quota"). The bot already has HF_TOKEN in both GitHub Secrets
+    # and Colab Secrets, so send it whenever it is set. (A fine-
+    # grained token should work; if HF rejects it for Spaces, a
+    # classic Read token is the fallback — the error will say so.)
+    headers = {"Content-Type": "application/json"}
+    if HF_TOKEN:
+        headers["Authorization"] = f"Bearer {HF_TOKEN}"
+    ok, blocked = _gradio_generate_once(prompt, out_path, vertical,
+                                        seed, headers)
+    if ok:
+        return True
+    if not blocked:
+        return False
+    # Content filter blocked the prompt — retry with a sanitized
+    # version before falling through to HF/Perchance/placeholder.
+    san = _sanitize_prompt(prompt)
+    if san and san != prompt:
+        log("  Gradio Space: content filter blocked the prompt — "
+            f"retrying sanitized: '{san[:150]}'")
+        ok, blocked = _gradio_generate_once(san, out_path, vertical,
+                                            seed + 1, headers)
+        if ok:
+            log("  Gradio Space: sanitized prompt OK.")
+            return True
+    else:
+        log("  Gradio Space: content filter blocked the prompt — "
+            "sanitizer found nothing to strip.")
+    if not blocked:
+        return False
+    # Last Gradio try: generic safe prompt (style only, nothing
+    # filterable). The image may be less scene-specific — the log
+    # says so loudly, and the CLIP relevance check can still
+    # reject it downstream.
+    log("  Gradio Space: retrying with generic safe prompt.")
+    ok, _ = _gradio_generate_once(_GRADIO_GENERIC_PROMPT, out_path,
+                                  vertical, seed + 2, headers)
+    if ok:
+        log("  Gradio Space: generic safe prompt OK (image may be "
+            "less scene-specific — check relevance).")
+        return True
+    log("  Gradio Space: content filter blocked all retries — "
+        "falling through to next source.")
+    return False
 
 # Scenes that ended up as placeholders this run (for the loud
 # summary at the end of the image stage + the QC gate).
@@ -2077,7 +2223,9 @@ def fetch_scene_image(idx, scene, prof, vertical, target_w, target_h,
     shape = "portrait" if vertical else "landscape"
     got, how = False, "none"
     # Gradio FLUX Space first (plain HTTP — no token, no Colab,
-    # works on GitHub CPU runners).
+    # works on GitHub CPU runners). gradio_space_image() retries
+    # internally on content-filter blocks (sanitized prompt, then
+    # generic safe prompt) before returning False.
     if gradio_space_image(prompt, raw, vertical=vertical,
                           seed=1000 + idx * 13):
         got, how = True, "gradio-flux"
