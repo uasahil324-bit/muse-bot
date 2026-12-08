@@ -2682,11 +2682,84 @@ def render_grid_video(script, prof, lines, slots, panels, twist_idx):
     return out_mp4, total_dur, thumb_frame
 
 # ---------- PHONE CHAT renderer (the @HouseholdChaos reference format) ----------
-# Phone mockup + character images inside the chat + name in colour +
-# caps message + voice waveform + typing indicator + floating
-# symbols + bottom caption. The speaking character's avatar
-# BOUNCES with the voice envelope (louder = bigger bounce) and the
-# waveform plays along — no static frames while a voice plays.
+# Phone mockup ONLY (no TikTok rail, no handle, no caption) + BIG character
+# images inside the chat + chat bubbles with quoted text + color emoji
+# reactions + voice waveform + typing indicator + floating symbols +
+# bottom caption. The SPEAKING character is BIG and bounces with the
+# voice envelope; the others are smaller and dimmed — and NOTHING ever
+# overlaps: the character and the bubble live in separate columns, and
+# the sender NAME sits INSIDE the bubble, never under the avatar.
+# Group name in the phone header: "HOUSEHOLD GROUP CHAT" (suits the
+# household objects) + "GROUP CHAT TV" channel branding at the bottom.
+# (User 2026-12-09: "sirf phone, baki nhi" + "jo bole wo bda, baki
+# chhote, ek dusre ke upr na aaye" + "visually ekdm photo wali".)
+_EMOJI_FONT = "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf"
+# Noto Color Emoji is a bitmap font with a single 109ppem strike:
+# it ONLY loads at size 109 — render there, then downscale.
+_EMOJI_SIZE = 109
+_CHAT_CHAR_EMOJI = {
+    "charger": "\U0001F629",    # 😩 exhausted
+    "remote": "\U0001F624",     # 😤 angry
+    "router": "\U0001F631",     # 😱 dramatic
+    "fridge": "\U0001F60E",     # 😎 chill
+    "coffee": "\U0001F92A",     # 🤪 hyper
+    "airpods": "\U0001F630",    # 😰 anxious
+    "hairdryer": "\U0001F485",  # 💅 sassy
+}
+_emoji_cache = {}
+
+
+def _emoji_image(text, size):
+    """Render color emoji text to an RGBA image of the given height.
+    Returns None when the emoji font is missing (caller skips emojis
+    instead of crashing — the bot must never fail on garnish)."""
+    key = (text, size)
+    if key in _emoji_cache:
+        return _emoji_cache[key]
+    out = None
+    if os.path.exists(_EMOJI_FONT):
+        try:
+            f = ImageFont.truetype(_EMOJI_FONT, _EMOJI_SIZE)
+            tmp = Image.new("RGBA", (_EMOJI_SIZE * len(text) + 20,
+                                     _EMOJI_SIZE + 20), (0, 0, 0, 0))
+            d = ImageDraw.Draw(tmp)
+            d.text((10, 10), text, font=f, embedded_color=True)
+            bbox = tmp.getbbox()
+            if bbox:
+                tmp = tmp.crop(bbox)
+                w, h = tmp.size
+                nw = max(1, int(w * size / h))
+                out = tmp.resize((nw, size), Image.LANCZOS)
+        except Exception:
+            out = None
+    _emoji_cache[key] = out
+    return out
+
+
+def _chat_avatar_rounded(path, size, radius=24):
+    """Cover-crop an avatar image into a rounded-square RGBA tile.
+    Unlike _chat_avatar_circle (tiny 100px circles), this keeps the
+    character BIG and readable — the reference shows full character
+    art, not thumbnails."""
+    try:
+        im = Image.open(path).convert("RGB")
+    except Exception:
+        return None
+    w, h = im.size
+    sc = max(size / w, size / h)
+    im = im.resize((int(w * sc + 0.5), int(h * sc + 0.5)), Image.LANCZOS)
+    x0 = (im.size[0] - size) // 2
+    y0 = (im.size[1] - size) // 2
+    im = im.crop((x0, y0, x0 + size, y0 + size))
+    mask = Image.new("L", (size, size), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, size, size],
+                                          radius=radius, fill=255)
+    out = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    out.paste(im, (0, 0))
+    out.putalpha(mask)
+    return out
+
+
 def render_phone_chat_video(script, prof, lines, slots, twist_idx):
     """Render the phone-chat format. Returns (mp4, total_dur,
     thumb_frame)."""
@@ -2695,6 +2768,9 @@ def render_phone_chat_video(script, prof, lines, slots, twist_idx):
     PHONE = (40, 250, 1040, 1650)   # phone outer rect
     MSG_TOP, MSG_BOT = 370, 1560    # message area inside the phone
     MSG_X, MSG_W = 64, 952
+    CHAR_S = 220                    # BIG character tile
+    CHAR_GAP = 16
+    BUB_W = MSG_W - CHAR_S - CHAR_GAP
     segs, total_dur = _grid_timeline(lines)
     twist = _grid_twist_dict(segs, twist_idx)
     punchlines = [s["punch_t"] for s in segs]
@@ -2717,7 +2793,7 @@ def render_phone_chat_video(script, prof, lines, slots, twist_idx):
            fill=(255, 210, 31))
     # pill: GROUP CHAT • 3:14 AM • N PARTICIPANTS (3 AM is the joke)
     f_pill = _grid_font(DEJAVU_TTF, 26)
-    pill = (f"● GROUP CHAT • 3:14 AM • {len(slots)} PARTICIPANTS")
+    pill = (f"\u25cf GROUP CHAT \u2022 3:14 AM \u2022 {len(slots)} PARTICIPANTS")
     tw = d.textlength(pill, font=f_pill)
     d.rounded_rectangle([(W - tw) / 2 - 18, 190, (W + tw) / 2 + 18,
                          232], radius=21, fill=(26, 26, 40),
@@ -2733,13 +2809,13 @@ def render_phone_chat_video(script, prof, lines, slots, twist_idx):
     d.rectangle([960, 266, 1010, 282], outline=(255, 255, 255), width=2)
     d.rectangle([963, 269, 1002, 279], fill=(120, 220, 120))
     d.rectangle([1012, 271, 1016, 277], fill=(255, 255, 255))
-    # phone header
+    # phone header — the GROUP NAME (household objects suit it)
     f_head = _grid_font(ANTON_TTF, 32)
     hd = "HOUSEHOLD GROUP CHAT"
     d.text(((W - d.textlength(hd, font=f_head)) / 2, 300), hd,
            font=f_head, fill=(255, 255, 255))
     f_sub = _grid_font(DEJAVU_REG_TTF, 22)
-    sub = f"{len(slots)} participants • online"
+    sub = f"{len(slots)} participants \u2022 online"
     d.text(((W - d.textlength(sub, font=f_sub)) / 2, 340), sub,
            font=f_sub, fill=(130, 220, 140))
     d.line([64, 362, 1016, 362], fill=(50, 50, 70), width=2)
@@ -2770,43 +2846,70 @@ def render_phone_chat_video(script, prof, lines, slots, twist_idx):
     d.text(((W - d.textlength(tg, font=f_tag)) / 2, 1832), tg,
            font=f_tag, fill=(160, 160, 180))
 
-    # --- avatars (fixed, circular) ---
-    avatars = {}
+    # --- BIG character tiles (fixed avatars, rounded squares) ---
+    chars = {}
+    chars_dim = {}
     for name in slots:
         try:
             p = _chat_avatar_path(name, os.path.join(OUT, "avatars"))
-            avatars[name] = _chat_avatar_circle(p, 100)
+            tile = _chat_avatar_rounded(p, CHAR_S)
         except Exception as e:
             log(f"Phone chat: avatar for {name} failed ({e}) — "
-                f"using a coloured disc.")
-            disc = Image.new("RGBA", (100, 100), (0, 0, 0, 0))
-            dd = ImageDraw.Draw(disc)
-            dd.ellipse([4, 4, 96, 96],
-                       fill=_grid_hex2rgb(CHAT_CHARACTERS[name]["color"]))
-            avatars[name] = disc
+                f"using a coloured tile.")
+            tile = None
+        if tile is None:
+            tile = Image.new("RGBA", (CHAR_S, CHAR_S), (0, 0, 0, 0))
+            dd = ImageDraw.Draw(tile)
+            dd.rounded_rectangle([4, 4, CHAR_S - 4, CHAR_S - 4],
+                                 radius=24,
+                                 fill=_grid_hex2rgb(
+                                     CHAT_CHARACTERS[name]["color"]) + (255,))
+        chars[name] = tile
+        dim = tile.copy()
+        alpha = dim.split()[3].point(lambda v: int(v * 0.8))
+        dim.putalpha(alpha)
+        chars_dim[name] = dim
 
-    # --- message rows (pre-rendered: name + text; avatar + waveform
-    # are drawn per frame so they can move) ---
+    # --- message rows: BIG character + chat bubble (quoted text) ---
+    # Alternating sides (real chat app): even = character left,
+    # odd = character right. The bubble carries the sender NAME
+    # inside it, so the character can NEVER cover the name/text.
     rows = []
     for i, s in enumerate(segs):
         spk = s["speaker"]
         color = _grid_hex2rgb(CHAT_CHARACTERS[spk]["color"])
+        side = "left" if i % 2 == 0 else "right"
         f_name = _grid_font(ANTON_TTF, 30)
         f_txt = _grid_font(DEJAVU_TTF, 30)
-        wrapped = _grid_wrap_text(ImageDraw.Draw(Image.new("RGB", (10, 10))),
-                                  s["bubble"], f_txt, 800)
-        wrapped = wrapped[:2]
+        quoted = '"' + s["bubble"].strip() + '"'
+        probe = ImageDraw.Draw(Image.new("RGB", (10, 10)))
+        wrapped = _grid_wrap_text(probe, quoted, f_txt, BUB_W - 44)
+        wrapped = wrapped[:3]
         txt_h = len(wrapped) * 40
-        row_h = 16 + 34 + txt_h + 14 + 34 + 16
-        img = Image.new("RGBA", (MSG_W, row_h), (0, 0, 0, 0))
-        d = ImageDraw.Draw(img)
-        d.text((120, 16), spk.upper(), font=f_name, fill=color + (255,))
-        y = 16 + 34
+        bub_h = 16 + 34 + txt_h + 14 + 34 + 16
+        row_h = max(CHAR_S, bub_h) + 16
+        bub = Image.new("RGBA", (BUB_W, bub_h), (0, 0, 0, 0))
+        bd = ImageDraw.Draw(bub)
+        bd.rounded_rectangle([0, 0, BUB_W, bub_h], radius=28,
+                             fill=(38, 38, 58, 255),
+                             outline=(70, 70, 100, 255), width=2)
+        bd.text((22, 14), spk.upper(), font=f_name, fill=color + (255,))
+        # character emoji, top-right of the bubble (never on text)
+        em = _emoji_image(_CHAT_CHAR_EMOJI.get(spk.lower(), "\U0001F602"),
+                          36)
+        if em is not None:
+            bub.paste(em, (BUB_W - 22 - em.size[0], 12), em)
+        yy = 14 + 34
         for ln in wrapped:
-            d.text((120, y), ln, font=f_txt, fill=(255, 255, 255, 255))
-            y += 40
-        rows.append({"seg": s, "img": img, "h": row_h,
-                     "color": color, "txt_top": 16 + 34,
+            bd.text((22, yy), ln, font=f_txt, fill=(255, 255, 255, 255))
+            yy += 40
+        if side == "left":
+            char_x, bub_x = 0, CHAR_S + CHAR_GAP
+        else:
+            bub_x, char_x = 0, BUB_W + CHAR_GAP
+        rows.append({"seg": s, "bub": bub, "bub_h": bub_h,
+                     "h": row_h, "color": color, "side": side,
+                     "char_x": char_x, "bub_x": bub_x,
                      "wave_top": 16 + 34 + txt_h + 14})
     # row layout + scroll keyframes (offset after each message arrives)
     row_ys = []
@@ -2866,7 +2969,12 @@ def render_phone_chat_video(script, prof, lines, slots, twist_idx):
     end_card = _grid_end_card(SCRIPT.get("debate_question", ""),
                               SCRIPT.get("tease", ""))
     end_card_start = total_dur - _GRID_END_CARD_S
-    thumb_t = segs[0]["voice_start"] + 0.5 if segs else 1.0
+    # thumbnail: a SETTLED frame (2nd message fully shown) — never the
+    # pop-in moment, so no avatar ever covers the name/text in it.
+    if len(segs) >= 2:
+        thumb_t = segs[1]["voice_start"] + 1.0
+    else:
+        thumb_t = total_dur * 0.4
     thumb_frame = None
 
     for fi in range(n_frames):
@@ -2892,67 +3000,52 @@ def render_phone_chat_video(script, prof, lines, slots, twist_idx):
             ry = row_ys[i] - off
             if ry + r["h"] < 0 or ry > MSG_BOT - MSG_TOP:
                 continue
-            # pop-in on arrival
+            # pop-in: slide up into place over 0.24s (no scaling, so
+            # nothing ever overlaps mid-animation)
             pop = min(1.0, (t - s["voice_start"]) / 0.24)
-            img = r["img"]
-            if pop < 1.0:
-                sc = _grid_ease_pop(pop)
-                img = img.resize((int(MSG_W * sc), int(r["h"] * sc)),
-                                 Image.LANCZOS)
-                layer.paste(img, (int((MSG_W - img.size[0]) / 2),
-                                  int(ry + (r["h"] - img.size[1]) / 2)), img)
-            else:
-                layer.paste(img, (0, int(ry)), img)
-            # avatar (bounces with the voice envelope when speaking)
-            av = avatars[s["speaker"]]
+            slide = int((1.0 - pop) * 24)
+            ry += slide
             is_spk = speaking is s
+            # bubble
+            layer.paste(r["bub"], (r["bub_x"], int(ry)), r["bub"])
+            # speaking glow border around the bubble
             if is_spk:
-                # pulsing border around the speaking row (the "who is
-                # talking" cue, like the grid's glow border)
-                env0 = s["envelope"]
-                ei0 = int((t - s["voice_start"]) / 0.05)
-                e0 = float(env0[min(ei0, len(env0) - 1)]) if len(env0) else 0.0
-                d = ImageDraw.Draw(layer, "RGBA")
-                d.rounded_rectangle([4, int(ry) + 4, MSG_W - 4,
-                                     int(ry) + r["h"] - 4], radius=16,
-                                    outline=r["color"] + (int(110 + 110 * e0),),
-                                    width=3)
                 env = s["envelope"]
                 ei = int((t - s["voice_start"]) / 0.05)
                 e = float(env[min(ei, len(env) - 1)]) if len(env) else 0.0
-                sz = int(100 * (1.0 + 0.08 * e))
-                bob = -int(4 * e)
-                av2 = av.resize((sz, sz), Image.LANCZOS)
-                layer.paste(av2, (8 + (100 - sz) // 2, int(ry) + 8 + bob), av2)
-                # speaking bars next to the name
                 d = ImageDraw.Draw(layer, "RGBA")
-                for k in range(3):
-                    hh = 8 + int(14 * (0.4 + 0.6 * abs(np.sin(
-                        2 * np.pi * (t * 6 + k * 0.4))) * (0.5 + 0.5 * e)))
-                    xx = 120 + 8 + k * 13
-                    yy = int(ry) + 22
-                    d.rectangle([xx, yy + 18 - hh, xx + 7, yy + 18],
-                                fill=r["color"] + (255,))
-                # glow ring on the speaking avatar
+                d.rounded_rectangle(
+                    [r["bub_x"], int(ry), r["bub_x"] + BUB_W,
+                     int(ry) + r["bub_h"]], radius=28,
+                    outline=r["color"] + (int(110 + 110 * e),), width=3)
+            # character tile (BIG; bounces with the voice envelope
+            # when speaking, smaller + dimmed otherwise)
+            if is_spk:
+                env = s["envelope"]
+                ei = int((t - s["voice_start"]) / 0.05)
+                e = float(env[min(ei, len(env) - 1)]) if len(env) else 0.0
+                sz = int(CHAR_S * (1.0 + 0.10 * e))
+                bob = -int(5 * e)
+                tile = chars[s["speaker"]].resize((sz, sz), Image.LANCZOS)
+                cx = r["char_x"] + (CHAR_S - sz) // 2
+                layer.paste(tile, (cx, int(ry) + bob), tile)
+                # glow ring on the speaking character
                 d = ImageDraw.Draw(layer, "RGBA")
                 a = int(120 + 100 * e)
-                d.ellipse([8 - 3, int(ry) + 8 + bob - 3,
-                           8 + 100 + 3, int(ry) + 8 + bob + 100 + 3],
-                          outline=r["color"] + (a,), width=3)
+                d.rounded_rectangle(
+                    [cx - 3, int(ry) + bob - 3, cx + sz + 3,
+                     int(ry) + bob + sz + 3], radius=27,
+                    outline=r["color"] + (a,), width=3)
             else:
-                # non-speaking avatars: still, slightly dimmed
-                if speaking is not None:
-                    dim = av.copy()
-                    alpha = dim.split()[3].point(lambda v: int(v * 0.75))
-                    dim.putalpha(alpha)
-                    layer.paste(dim, (8, int(ry) + 8), dim)
-                else:
-                    layer.paste(av, (8, int(ry) + 8), av)
+                tile = chars_dim[s["speaker"]] if speaking is not None \
+                    else chars[s["speaker"]]
+                layer.paste(tile, (r["char_x"], int(ry)), tile)
             # waveform (plays along while speaking)
             frac = 1.0
             if is_spk:
                 frac = (t - s["voice_start"]) / max(0.1, s["duration"])
-            draw_waveform(layer, 120, int(ry) + r["wave_top"], 500,
+            draw_waveform(layer, r["bub_x"] + 22,
+                          int(ry) + r["wave_top"], BUB_W - 44,
                           s["envelope"], frac, r["color"],
                           dim=(not is_spk))
         # typing indicator (at the end of the shown list)
@@ -2967,9 +3060,8 @@ def render_phone_chat_video(script, prof, lines, slots, twist_idx):
             ty = min(ty, (MSG_BOT - MSG_TOP) - 70)
             ty = max(0, ty)
             d = ImageDraw.Draw(layer, "RGBA")
-            av = avatars[typing["speaker"]]
-            avs = av.resize((56, 56), Image.LANCZOS)
-            layer.paste(avs, (8, int(ty) + 4), avs)
+            tv = chars[typing["speaker"]].resize((56, 56), Image.LANCZOS)
+            layer.paste(tv, (8, int(ty) + 4), tv)
             for k in range(3):
                 ph = np.sin(2 * np.pi * (t * 4 + k * 0.33))
                 rr = 6 + int(2 * ph)
@@ -2985,11 +3077,21 @@ def render_phone_chat_video(script, prof, lines, slots, twist_idx):
         d = ImageDraw.Draw(frame, "RGBA")
         f_sym = _grid_font(DEJAVU_TTF, 44)
         for (sx, sy, glyph, col) in [
-                (10, 620, "★", (255, 210, 31)),
-                (1032, 900, "⚡", (255, 210, 31)),
-                (10, 1180, "♥", (255, 110, 165))]:
+                (10, 620, "\u2605", (255, 210, 31)),
+                (1032, 900, "\u26a1", (255, 210, 31)),
+                (10, 1180, "\u2665", (255, 110, 165))]:
             bob = int(6 * np.sin(2 * np.pi * t / 2.5 + sx))
             d.text((sx, sy + bob), glyph, font=f_sym, fill=col + (200,))
+        # floating color emojis (reference garnish — only if the font
+        # loaded; never a failure point)
+        em1 = _emoji_image("\U0001F602", 44)
+        em2 = _emoji_image("\U0001F525", 44)
+        if em1 is not None:
+            frame.paste(em1, (1024, 600 + int(6 * np.sin(2 * np.pi * t / 2.5))),
+                        em1)
+        if em2 is not None:
+            frame.paste(em2, (12, 880 + int(6 * np.sin(2 * np.pi * t / 2.5 + 3))),
+                        em2)
         # end card (last 1.8s)
         if t >= end_card_start:
             ec = end_card.copy()
@@ -3017,6 +3119,7 @@ def render_phone_chat_video(script, prof, lines, slots, twist_idx):
         f"-c:v libx264 -pix_fmt yuv420p -crf 18 -r {FPS} "
         f"-c:a aac -b:a 192k -shortest {shlex.quote(out_mp4)}")
     return out_mp4, total_dur, thumb_frame
+
 
 # ---------- thumbnails ----------
 def make_grid_thumbnail(panels, slots, debate, out_path):

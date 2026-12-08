@@ -301,7 +301,7 @@ jobs:
       - name: Install system packages (ffmpeg, espeak, fonts)
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg espeak-ng fonts-dejavu-core
+          sudo apt-get install -y -qq ffmpeg espeak-ng fonts-dejavu-core fonts-noto-color-emoji
 
       - name: Install core Python packages
         run: pip install -q -r requirements-github.txt
