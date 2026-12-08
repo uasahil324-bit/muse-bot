@@ -1,40 +1,77 @@
 # Muse-Quality Bot — GitHub Actions (free, scheduled, automatic)
 #
-# Runs the bot 3x a day with zero clicks from Sahil. Each run makes ONE
-# Short (Loss Leader by default — best niche for GitHub: real business
-# topics, stock photos work, documentary narration), then uploads the
-# video + thumbnail + upload pack as a downloadable artifact.
-# Manual runs can pick any channel (What IF Only / Loss Leader /
-# Forgotten Version) via the Actions tab.
+# Runs the bot 9x a day with zero clicks from Sahil (3 Loss Leader +
+# 3 Chat Stories + 3 It Happened To Me). Each run makes ONE Short,
+# then uploads the video + thumbnail + upload pack as a downloadable
+# artifact. Scheduled runs pick the channel from the UTC hour (hour
+# map in run_github.py). Manual runs can pick any channel (What IF
+# Only / Loss Leader / Forgotten Version / Chat Stories /
+# Relationship Stories) via the Actions tab.
+# What IF Only stays HAND-MADE — it is not on the GitHub schedule.
 #
-# SCHEDULE (US audience — Eastern Time): bot runs 07:30 / 11:30 / 18:30 ET
-# so videos are ready ~08:00 / 12:00 / 19:00 ET (morning, lunch, evening
-# peak). In UTC: 12:30 / 16:30 / 23:30 (EST, UTC-5; in summer EDT the ET
-# times shift 1 hour later, still good). In IST: 18:00 / 22:00 / 05:00.
+# SCHEDULE (US audience — Eastern Time), 9 runs/day, ALL in the
+# early morning so the full day's videos are ready BEFORE the first
+# posting time (user: "time se pehle 3 video ready ho mere paas
+# hmesha"). Loss Leader batch first, then Chat Stories, then
+# Relationship Stories — the three channels stay separate:
+#   05:00 UTC -> Loss Leader           (ready ~00:15 ET)
+#   06:00 UTC -> Loss Leader           (ready ~01:15 ET)
+#   07:00 UTC -> Loss Leader           (ready ~02:15 ET)
+#   08:00 UTC -> Chat Stories          (ready ~03:15 ET)
+#   09:00 UTC -> Chat Stories          (ready ~04:15 ET)
+#   10:00 UTC -> Chat Stories          (ready ~05:15 ET)
+#   11:00 UTC -> Relationship Stories  (ready ~06:15 ET)
+#   12:00 UTC -> Relationship Stories  (ready ~07:15 ET)
+#   13:00 UTC -> Relationship Stories  (ready ~08:15 ET)
+# All 9 videos ready by ~08:15 ET (the 13:00 UTC run finishes
+# ~13:08-13:25 UTC = 08:08-08:25 ET, so ~08:15 ET typically and
+# ~08:25 ET at the latest if a run is slow). The Loss Leader videos
+# for the 08:00 ET post were already ready by ~02:15 ET, and the
+# last Relationship Stories video is ready well before its 09:00 ET
+# post.
+# Posting times (ET): Loss Leader 08:00 / 12:00 / 19:00, Chat Stories
+# 10:00 / 15:00 / 21:00, It Happened To Me 09:00 / 14:00 / 20:00
+# (suggested — morning/afternoon/night). In IST the runs are 10:30 /
+# 11:30 / 12:30 / 13:30 / 14:30 / 15:30 / 16:30 / 17:30 / 18:30.
 # GitHub cron runs on UTC, and scheduled runs can start a few minutes
 # late — that is normal.
 #
 # COST: free. Public repo = unlimited Actions minutes. Private repo =
-# 2,000 min/month free (one Short run is ~15-25 min, so 3 runs/day is
-# ~1,350-2,250 min/month — public is the safe choice, and the repo
+# 2,000 min/month free (one Short run is ~15-25 min, so 9 runs/day is
+# ~4,050-6,750 min/month — public is the safe choice, and the repo
 # contains no secrets, so public is fine).
 #
 # LIMIT: GitHub free runners are CPU-only (2 cores, 7 GB RAM, NO GPU).
-# AnimateDiff needs a CUDA GPU, so it is OFF here — videos are stills +
-# Ken Burns motion (same as the Colab bot before animation was added).
-# For animated (AnimateDiff) videos, run the Colab notebook instead.
+# AnimateDiff needs a CUDA GPU, so it is OFF here — Shorts use the PIL
+# energy renderer (impact shakes, whip-pans, jump-cuts, hook zoom
+# pulse). For AnimateDiff videos, run the Colab notebook instead.
 #
-# KEYS: GROQ_API_KEY + PIXABAY_API_KEY must be added as repo Secrets
-# (Settings -> Secrets and variables -> Actions). They are never
-# written to any file.
+# IMAGES: 3D AI illustrations ONLY. Hugging Face (FLUX.1-schnell)
+# FIRST when the HF_TOKEN secret exists (official API — no
+# Cloudflare/user-key failure like Perchance, which failed all 7
+# scenes in the first live run), then Perchance, then a styled
+# placeholder card. NO stock photos, NO Pollinations. If Perchance
+# fails, the scene gets a styled placeholder card and the QC gate
+# fails the run — a bad video is never shipped as an artifact.
+#
+# KEYS: GROQ_API_KEY must be added as a repo Secret (Settings ->
+# Secrets and variables -> Actions). PIXABAY_API_KEY is no longer
+# used. HF_TOKEN is optional (Hugging Face images, free READ token
+# from huggingface.co -> Settings -> Access Tokens; add it as a repo
+# Secret and HF turns on automatically — HF_IMAGE_ENABLED is set to
+# "1" in the env below, so the token itself is the gate. No token =
+# Perchance only, the workflow still works). Keys are never written
+# to any file.
 #
 
 name: Muse Bot — Daily Shorts
 
 on:
   schedule:
-    # 07:30, 11:30, 18:30 US Eastern Time (UTC 12:30, 16:30, 23:30)
-    - cron: "30 12,16,23 * * *"
+    # 9 runs/day: 3 Loss Leader + 3 Chat Stories + 3 Relationship
+    # Stories, all in the morning (hour map in run_github.py:
+    # 05/06/07 UTC LL, 08/09/10 UTC Chat, 11/12/13 UTC Relationship)
+    - cron: "0 5,6,7,8,9,10,11,12,13 * * *"
   workflow_dispatch:
     inputs:
       channel:
@@ -46,13 +83,15 @@ on:
           - what-if-only
           - loss-leader
           - the-forgotten-version
+          - chat-stories
+          - relationship-stories
       topic:
         description: "Topic (leave empty = bot picks one itself)"
         type: string
         required: false
         default: ""
       duration:
-        description: "Duration in seconds (Shorts: 30-45)"
+        description: "Duration in seconds (Shorts: 30-45; relationship-stories: 45-60)"
         type: string
         required: false
         default: "30"
@@ -74,6 +113,14 @@ jobs:
     env:
       GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
       PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+      # HF_TOKEN: optional. If the secret does not exist, GitHub
+      # passes an empty string (no failure) and the bot runs
+      # Perchance-only, exactly as before. HF_IMAGE_ENABLED is
+      # statically "1" here — the TOKEN is the real gate (the bot
+      # checks HF_ENABLED and HF_TOKEN), so adding the secret alone
+      # turns HF images on.
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      HF_IMAGE_ENABLED: "1"
       CHANNEL: ${{ inputs.channel || 'loss-leader' }}
       TOPIC: ${{ inputs.topic || '' }}
       DURATION_S: ${{ inputs.duration || '30' }}
