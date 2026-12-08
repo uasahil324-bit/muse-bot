@@ -1,7 +1,0 @@
-# Optional — YouTube auto-upload ONLY (upload_youtube.py).
-# Installed in a SEPARATE, non-fatal workflow step, only when the
-# repo variable YT_UPLOAD is "true". The core bot never needs these:
-# if this install fails, the run still finishes and the video is
-# still saved as an artifact. See YOUTUBE-AUTOUPLOAD-SETUP.md.
-google-api-python-client
-google-auth-oauthlib
