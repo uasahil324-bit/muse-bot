@@ -1,16 +1,16 @@
 # Muse-Quality Bot — GitHub Actions (free, scheduled, automatic)
 #
-# Runs the bot 9x a day for Shorts + 3x a day for long-form, with zero
-# clicks from Sahil (3 Loss Leader + 3 Chat Stories + 3 It Happened To
-# Me Shorts in the morning, then 1 long-form per channel in the
-# afternoon/evening — SAME channels, no new account). Each run makes
-# ONE video, then uploads the video + thumbnail + upload pack as a
-# downloadable artifact. Scheduled runs pick the channel from the UTC
-# hour (hour maps in run_github.py). Manual runs can pick any channel
-# (What IF Only / Loss Leader / Forgotten Version / Chat Stories /
-# Relationship Stories) via the Actions tab, plus long_form=1 for a
-# 10-min long-form test.
+# Runs the bot 9x a day for Shorts, with zero clicks from Sahil
+# (3 Loss Leader + 3 Chat Stories + 3 It Happened To Me Shorts in
+# the morning). Each run makes ONE video, then uploads the video +
+# thumbnail + upload pack as a downloadable artifact. Scheduled runs
+# pick the channel from the UTC hour (hour maps in run_github.py).
+# Manual runs can pick any channel (What IF Only / Loss Leader /
+# Forgotten Version / Chat Stories / Relationship Stories) via the
+# Actions tab.
 # What IF Only stays HAND-MADE — it is not on the GitHub schedule.
+# LONG-FORM lives in a SEPARATE repo (muse-bot-longform) so this
+# Shorts bot stays clean and simple.
 #
 # SCHEDULE (US audience — Eastern Time), 9 runs/day, ALL in the
 # early morning so the full day's videos are ready BEFORE the first
@@ -75,16 +75,6 @@ on:
     # Stories, all in the morning (hour map in run_github.py:
     # 05/06/07 UTC LL, 08/09/10 UTC Chat, 11/12/13 UTC Relationship)
     - cron: "0 5,6,7,8,9,10,11,12,13 * * *"
-    # 3 LONG-FORM runs/day (1 per channel, SAME channels, no new
-    # account): AFTER the Shorts batch so nothing collides; the
-    # muse-bot concurrency group queues a run if the previous one
-    # overruns. Hour map in run_github.py (LONG_FORM_HOURS):
-    #   15:00 UTC -> Loss Leader long-form      (10:00 ET / 20:30 IST)
-    #   17:00 UTC -> Chat Stories long-form     (12:00 ET / 22:30 IST)
-    #   19:00 UTC -> Relationship long-form     (14:00 ET / 00:30 IST next day)
-    # First-test cap: 10 min (600s) per long-form — 12-15 min only
-    # after the first 10-min test proves the runtime fits 90 min.
-    - cron: "0 15,17,19 * * *"
   workflow_dispatch:
     inputs:
       channel:
