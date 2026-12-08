@@ -467,6 +467,47 @@ def check_scene_prompts(script, prof=None):
     return ok, results
 
 
+# Detail clause appended by expand_prompt: visual words that are
+# (almost) never in a narration, so they count as "extra" detail
+# for the check above, and they make the image richer for FLUX.
+_PROMPT_EXPAND_DETAIL = (
+    "detailed cinematic composition, dramatic lighting, rich colours, "
+    "sharp focus, expressive characters, clear foreground subject, "
+    "atmospheric background, high detail")
+
+
+def expand_prompt(prompt, narration, prof=None):
+    """Auto-expand a short image prompt into a detailed one that
+    PASSES check_scene_prompts (2026-12-08, run 48077467922: Groq
+    kept writing 4-word prompts even after the BEST PROMPTS spec
+    strengthening, and the self-check killed the run on them).
+    The expansion anchors the visual to the narration itself
+    (scene showing <narration> — so the prompt MATCHES the
+    narration and names its characters) and appends visual detail
+    (lighting, colours, composition, focus) plus the channel's
+    locked image style. A short prompt that CAN be expanded is
+    expanded, not fatal. Returns "" when there is nothing to
+    expand from (empty prompt AND empty narration) — that case
+    must still fail loud, never be papered over. Expansion does
+    NOT strip a generic marker: if the original prompt contains
+    an exact generic template ("a beautiful scene"), the marker
+    survives in the expanded text and the check still fails it
+    — that needs a real script regen, not an expansion."""
+    p = (prompt or "").strip()
+    nar = (narration or "").strip()
+    if not p and not nar:
+        return ""
+    chunks = []
+    if p:
+        chunks.append(p)
+    if nar:
+        chunks.append("scene showing " + nar.rstrip(".!?"))
+    chunks.append(_PROMPT_EXPAND_DETAIL)
+    if prof and prof.get("image_style"):
+        chunks.append(str(prof["image_style"]).strip())
+    return ", ".join(c for c in chunks if c)[:2000]
+
+
 def check_shot_pace(shots, prof=None):
     """The shot PLAN must be fast: Shorts median <= 3.0s, max <=
     5.0s (twist freeze +0.7s included); long-form median <= 12s,

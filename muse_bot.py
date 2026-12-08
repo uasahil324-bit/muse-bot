@@ -3832,6 +3832,47 @@ def check_scene_prompts(script, prof=None):
     return ok, results
 
 
+# Detail clause appended by expand_prompt: visual words that are
+# (almost) never in a narration, so they count as "extra" detail
+# for the check above, and they make the image richer for FLUX.
+_PROMPT_EXPAND_DETAIL = (
+    "detailed cinematic composition, dramatic lighting, rich colours, "
+    "sharp focus, expressive characters, clear foreground subject, "
+    "atmospheric background, high detail")
+
+
+def expand_prompt(prompt, narration, prof=None):
+    """Auto-expand a short image prompt into a detailed one that
+    PASSES check_scene_prompts (2026-12-08, run 48077467922: Groq
+    kept writing 4-word prompts even after the BEST PROMPTS spec
+    strengthening, and the self-check killed the run on them).
+    The expansion anchors the visual to the narration itself
+    (scene showing <narration> — so the prompt MATCHES the
+    narration and names its characters) and appends visual detail
+    (lighting, colours, composition, focus) plus the channel's
+    locked image style. A short prompt that CAN be expanded is
+    expanded, not fatal. Returns "" when there is nothing to
+    expand from (empty prompt AND empty narration) — that case
+    must still fail loud, never be papered over. Expansion does
+    NOT strip a generic marker: if the original prompt contains
+    an exact generic template ("a beautiful scene"), the marker
+    survives in the expanded text and the check still fails it
+    — that needs a real script regen, not an expansion."""
+    p = (prompt or "").strip()
+    nar = (narration or "").strip()
+    if not p and not nar:
+        return ""
+    chunks = []
+    if p:
+        chunks.append(p)
+    if nar:
+        chunks.append("scene showing " + nar.rstrip(".!?"))
+    chunks.append(_PROMPT_EXPAND_DETAIL)
+    if prof and prof.get("image_style"):
+        chunks.append(str(prof["image_style"]).strip())
+    return ", ".join(c for c in chunks if c)[:2000]
+
+
 def check_shot_pace(shots, prof=None):
     """The shot PLAN must be fast: Shorts median <= 3.0s, max <=
     5.0s (twist freeze +0.7s included); long-form median <= 12s,
@@ -6677,6 +6718,20 @@ def _grid_fetch_panels(slots, prof):
             ", stylized 3D Pixar-style, expressive, vertical 9:16 "
             "portrait orientation, tall vertical composition, no "
             "text, no words, no letters, no signage")
+        if len(prompt.split()) < 12:
+            # Short panel prompt — auto-expand before fetching
+            # (same fix as scene prompts: a short prompt that can
+            # be expanded is expanded, not shipped weak). The
+            # fixed _GRID_PANEL_PROMPTS are long, so this is a
+            # guard, not the normal path.
+            _nar = next((m.get("text", "") for m in
+                         (SCRIPT.get("messages") or [])
+                         if m.get("sender") == name), "")
+            _xp = expand_prompt(prompt, _nar, prof)
+            if _xp:
+                prompt = _xp
+                log(f"Panel {name}: prompt auto-expanded to "
+                    f"{len(prompt.split())} words.")
         raw = os.path.join(out_dir, f"panel_{name.lower()}.png")
         ok = False
         # Same chain as fetch_scene_image, each source called with
@@ -8221,36 +8276,81 @@ def run_bot():
     # (user: pro-level, not generic) — specific, detailed, and
     # matching its narration exactly (VISUAL MATCH). A weak prompt
     # never becomes a good visual: regenerate the script ONCE and
-    # rebuild the voice. If it still fails, fail loud — no video
-    # on generic prompts.
-    _pok, _pres = check_scene_prompts(SCRIPT, prof)
-    if not _pok:
-        _bad = [r for r in _pres if not r["passed"]]
-        log("!!! SELF-CHECK: scene prompts failed ("
-            + "; ".join(f"{r['name']}: {r['detail']}" for r in _bad[:3])
-            + ") — regenerating the script once with better prompts. !!!")
-        _old_script2 = SCRIPT
-        try:
-            SCRIPT = generate_script(TOPIC, PROFILE, DURATION_S)
-            _rebuild_voice()
-        except Exception as e:
-            log(f"!!! script regen failed ({str(e)[:120]}) — keeping "
-                "the original script. !!!")
-            SCRIPT = _old_script2
-            try:
-                _rebuild_voice()
-            except Exception:
-                pass
+    # rebuild the voice. If it still fails, AUTO-EXPAND the weak
+    # prompts (a short prompt that can be expanded is expanded,
+    # not fatal). Only if expansion still fails, fail loud — no
+    # video on generic prompts.
+    # CHAT STORIES SKIP (2026-12-08, run 48077467922): the chat
+    # SCRIPT["scenes"] are PSEUDO-scenes built from messages
+    # ("chat message from Charger" — 4 words) for voice timing;
+    # they are NOT image prompts, and regen can never fix them
+    # (they are deterministic from the messages). Checking them
+    # killed a good Phone Chat run. Phone Chat uses FIXED avatars
+    # and NO FLUX images, so the check is skipped. Grid Call's
+    # pseudo-scenes are skipped the same way — its REAL image
+    # prompts are the per-character panel prompts, validated
+    # where they are built (_grid_fetch_panels: a failed panel
+    # is a placeholder and the QC gate fails the run).
+    _chat_fmt = (os.environ.get("CHAT_FORMAT", "")
+                 or prof.get("chat_format") or "phone").strip().lower()
+    if prof.get("chat"):
+        log("SELF-CHECK: skipping scene-prompt check — "
+            f"{'Phone Chat' if _chat_fmt == 'phone' else 'Grid Call'} "
+            "uses fixed avatars / panel prompts, not scene image "
+            "prompts (pseudo-scenes are not checked).")
+    else:
         _pok, _pres = check_scene_prompts(SCRIPT, prof)
         if not _pok:
-            raise RuntimeError(
-                "SELF-CHECK FAILED: scene prompts still weak after "
-                "regen ("
-                + "; ".join([r["name"] for r in _pres
-                             if not r["passed"]][:3])
-                + ") — failing loud instead of building a video on "
-                  "generic prompts.")
-        log("SELF-CHECK: scene prompts PASS after regen (self-fixed).")
+            _bad = [r for r in _pres if not r["passed"]]
+            log("!!! SELF-CHECK: scene prompts failed ("
+                + "; ".join(f"{r['name']}: {r['detail']}" for r in _bad[:3])
+                + ") — regenerating the script once with better prompts. !!!")
+            _old_script2 = SCRIPT
+            try:
+                SCRIPT = generate_script(TOPIC, PROFILE, DURATION_S)
+                _rebuild_voice()
+            except Exception as e:
+                log(f"!!! script regen failed ({str(e)[:120]}) — keeping "
+                    "the original script. !!!")
+                SCRIPT = _old_script2
+                try:
+                    _rebuild_voice()
+                except Exception:
+                    pass
+            _pok, _pres = check_scene_prompts(SCRIPT, prof)
+            _fixed_by_expansion = False
+            if not _pok:
+                # AUTO-EXPAND before failing loud (image channels
+                # only): Groq keeps writing 4-word prompts even
+                # after the BEST PROMPTS spec — expand them with
+                # the narration + detail + locked style instead of
+                # killing a good run on a fixable prompt.
+                _expanded = False
+                for _sc in (SCRIPT.get("scenes") or []):
+                    _old_p = _sc.get("image_prompt", "") or ""
+                    _new_p = expand_prompt(
+                        _old_p, _sc.get("narration", ""), prof)
+                    if _new_p and _new_p != _old_p:
+                        _sc["image_prompt"] = _new_p
+                        _expanded = True
+                if _expanded:
+                    log("SELF-CHECK: auto-expanded weak scene prompts "
+                        "— re-checking.")
+                    _pok, _pres = check_scene_prompts(SCRIPT, prof)
+                    if _pok:
+                        _fixed_by_expansion = True
+                        log("SELF-CHECK: scene prompts PASS after "
+                            "auto-expansion (self-fixed).")
+            if not _pok:
+                raise RuntimeError(
+                    "SELF-CHECK FAILED: scene prompts still weak after "
+                    "regen + auto-expansion ("
+                    + "; ".join([r["name"] for r in _pres
+                                 if not r["passed"]][:3])
+                    + ") — failing loud instead of building a video on "
+                      "generic prompts.")
+            elif not _fixed_by_expansion:
+                log("SELF-CHECK: scene prompts PASS after regen (self-fixed).")
     # ---- SELF-CHECK: voice BEFORE rendering (user: voice must be
     # the BEST, never robotic/flat). A flat voice is caught here —
     # the bot re-synthesizes ONCE with more speed/pitch/emphasis

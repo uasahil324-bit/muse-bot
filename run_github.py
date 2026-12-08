@@ -2949,6 +2949,92 @@ def self_test():
     except Exception as e:
         check(f"Cloudflare sim ({type(e).__name__}: {str(e)[:200]})",
               False)
+    # 19. PHONE-CHAT PROMPT-CHECK SKIP + PROMPT AUTO-EXPANSION
+    #     (2026-12-08, run 48077467922 FAILED: the self-check
+    #     checked chat PSEUDO-scenes ("chat message from Charger"
+    #     — 4 words, built from messages for voice timing) as if
+    #     they were FLUX image prompts, and regen could never fix
+    #     them. Phone Chat uses FIXED avatars and NO images, so
+    #     the check is skipped for it. For image channels, a short
+    #     prompt that CAN be expanded is now expanded (narration
+    #     + detail + locked style) instead of killing the run —
+    #     only a truly empty prompt still fails loud.)
+    try:
+        import tempfile as _tf19
+        _sc_src19 = open(os.path.join(
+            HERE, "src", "bot_selfcheck.py")).read()
+        ns19 = {"__name__": "selfcheck_sim19",
+                "OUT": _tf19.mkdtemp(prefix="selfcheck19-")}
+        ns19["log"] = lambda m: None
+        exec(compile(_sc_src19, "bot_selfcheck.py", "exec"), ns19)
+        _scp19 = ns19["check_scene_prompts"]
+        _exp19 = ns19["expand_prompt"]
+        # (a) live repro: the exact pseudo-scene shape from the
+        #     failed run FAILS the image-prompt check — this is
+        #     WHY the skip exists (the old code killed the run).
+        _chat19 = {"scenes": [
+            {"narration": "I'm so tired, I can't even.",
+             "image_prompt": "chat message from Charger"},
+            {"narration": "Stop slapping me, human!",
+             "image_prompt": "chat message from Remote"},
+            {"narration": "The signal is gone again.",
+             "image_prompt": "chat message from Router"}]}
+        _okc19, _resc19 = _scp19(_chat19, {})
+        check("phone-chat pseudo-scenes FAIL the image-prompt "
+              "check (the live bug, run 48077467922)",
+              not _okc19)
+        # (a2) wiring: run_bot skips the check for chat (phone
+        #      AND grid pseudo-scenes — grid's real prompts are
+        #      the panel prompts, checked at fetch time).
+        _p3_19 = open(os.path.join(
+            HERE, "src", "bot_part3.py")).read()
+        check("wiring: run_bot SKIPS the scene-prompt check for "
+              "Chat Stories (fixed avatars / panel prompts, not "
+              "scene image prompts)",
+              'if prof.get("chat"):' in _p3_19
+              and "skipping scene-prompt check" in _p3_19)
+        # (b) a 4-word prompt gets expanded to >=12 words with
+        #     detail, and the expanded prompt PASSES the check.
+        _nar19 = ("The red coffee maker explodes, spraying hot "
+                  "coffee all over the kitchen.")
+        _expd19 = _exp19("a red coffee maker", _nar19,
+                         {"image_style": "3D animated movie style"})
+        check("expand_prompt turns a 4-word prompt into a "
+              "detailed one (>=12 words)",
+              len(_expd19.split()) >= 12,
+              f"({len(_expd19.split())} words)")
+        _oke19, _rese19 = _scp19(
+            {"scenes": [{"narration": _nar19,
+                         "image_prompt": _expd19}]},
+            {"image_style": "3D animated movie style"})
+        check("expanded prompt PASSES the scene-prompt check "
+              "(match + detail)",
+              _oke19,
+              f"({[r['name'] for r in _rese19 if not r['passed']]})")
+        # (c) a truly empty prompt still fails loud — expansion
+        #     never papers over nothing.
+        check("expand_prompt returns empty for an empty prompt + "
+              "empty narration (still fails loud)",
+              _exp19("", "") == "")
+        _okmt19, _resmt19 = _scp19(
+            {"scenes": [{"narration": "A man walks into a shop.",
+                         "image_prompt": ""}]}, {})
+        check("prompt check FAILS a truly empty prompt (no "
+              "papering over)", not _okmt19)
+        # (b2) wiring: run_bot auto-expands weak prompts in the
+        #      retry path (image channels), and grid panels get
+        #      the same guard at fetch time.
+        check("wiring: run_bot auto-expands weak scene prompts "
+              "before failing loud (image channels)",
+              "expand_prompt(" in _p3_19
+              and "auto-expanded weak scene prompts" in _p3_19
+              and "_fixed_by_expansion" in _p3_19)
+        check("wiring: grid panel prompts get the auto-expand "
+              "guard at fetch time",
+              "prompt auto-expanded to" in _p3_19)
+    except Exception as e:
+        check(f"phone-chat prompt skip + expansion "
+              f"({type(e).__name__}: {str(e)[:200]})", False)
     print(f"SELF-TEST: {'ALL PASS' if not fails else 'FAILED: ' + ', '.join(fails)}")
     return 0 if not fails else 1
 
