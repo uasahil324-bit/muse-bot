@@ -1,24 +1,9 @@
-"""Muse-Quality Bot — single-file pipeline (Shorts + long-form).
-
-Run by exec'ing this file in a namespace where these are already defined:
-    CHANNEL  ("what-if-only" | "loss-leader" | "the-forgotten-version" | "chat-stories")
-    TOPIC    (e.g. "Thanos at a self-checkout")
-    DURATION_S (e.g. 30 for Shorts, 600 for long-form — DURATION_S >= 180
-                auto-selects long-form mode; LONG_FORM=1 env also works)
-    WATERMARK env var already set (os.environ["WATERMARK"]) — "" =
-                blended own channel name (default), "none" = no watermark.
-Long-form: 1 per channel per day max, same channels (Loss Leader,
-Chat Stories, Relationship Stories), 10-min first-test cap (600s).
-Watermark: blended own-logo only (small, 0.20 opacity, bottom-right).
-Also needs: GROQ_API_KEY in env (PIXABAY no longer used — 3D-only),
-nest_asyncio applied, ffmpeg on PATH. Sets RESULT = {"video", "thumb", "pack", "qc_ok"}.
-Part 1: Groq script + Edge TTS voice (gTTS fallback).
-Part 2: images (Perchance 3D illustrations ONLY, no stock, no Pollinations) + SFX + music.
-Part 3: captions, shot plan, FFmpeg assembly, thumbnail, upload pack, QC.
-"""
-
 # ============================================================
-# PART 1 — profiles + Groq script + Edge TTS voiceover
+# MUSE-QUALITY BOT  |  PART 1
+# Channel profiles + Groq script + Edge TTS voiceover
+# Run this cell after the CONFIG cell. It defines everything
+# and then generates the script + voiceover for the run.
+# ============================================================
 import os, json, re, time, math, random, requests, asyncio, subprocess
 import xml.sax.saxutils as sx
 
@@ -142,7 +127,9 @@ PROFILES = {
     "category": "Education",
     "kind": "shorts",
     "width": 1080, "height": 1920, "fps": 30,
-    "pace_s": 2.2,                 # cut every 2-2.5s, fast-paced
+    "pace_s": 2.0,                 # FAST + snappy (2026-12-08 user
+                                   # direction): quick reveals, tight
+                                   # cuts, never linger on one layer
     "voice": "en-US-ChristopherNeural",
     "rate_pct": 8,                 # deadpan documentary (Chip-style)
     "hook_pitch": "+6%",
@@ -154,11 +141,36 @@ PROFILES = {
     "caption_align": 8,
     "caption_margin_v": 220,
     "watermark_default": "",
-    "image_style": ("3D GTA video-game style illustration, cinematic, "
-                    "detailed environment, dramatic lighting, vibrant "
-                    "saturated colours"),
-    "image_negative": ("photorealistic, photo, blurry, low quality, deformed, "
-                       "watermark, text, words, letters, signage, logo"),
+    # ISOMETRIC DIAGRAM style (2026-12-08, user direction — 2 viral
+    # references: "THE HIDDEN SUBTERRANEAN EMPIRE" (Smith & Sons
+    # $3,000 garage on the surface, 10 hidden levels below, $28
+    # BILLION secret empire) and "EXPOSED: HOW A 15¢ BURGER BUILT
+    # A $40 BILLION EMPIRE" (McDonald's exploded into 3 hidden
+    # systems). The visual EXPLAINS the business from LOW (small)
+    # to BIG (huge): isometric cross-section / exploded layers, a
+    # money scale, labelled callouts. Supersedes the 3D GTA style
+    # for bot images — GTA is GONE from this profile.
+    # BAKED-IN TEXT (2026-12-08 user refinement): the diagram
+    # carries ALL the text it needs — every label, money amount,
+    # callout, title and explanation is baked INTO the image. The
+    # viewer reads the whole business story from the image alone.
+    # (FLUX renders short labels well; keep labels SHORT and BIG
+    # so they stay legible. The bot does NOT add a second text
+    # layer on top of the diagram — the image IS the explanation.)
+    "diagram_style": True,
+    "image_style": ("isometric 3D cross-section exploded diagram, "
+                    "photorealistic 3D render, the business shown in "
+                    "stacked layers — the tiny surface business on top "
+                    "and the hidden systems below, a vertical money "
+                    "scale showing growth from small to huge, all "
+                    "labels, money amounts, labelled callouts and "
+                    "titles baked "
+                    "into the diagram as large clear legible text, "
+                    "dark background with gold and cyan highlights, "
+                    "cinematic lighting, detailed, the whole business "
+                    "explained at a glance, self-explanatory"),
+    "image_negative": ("cartoon, flat illustration, blurry, low quality, "
+                       "deformed, watermark"),
     "thumb_text_color": "C9A227",
     "publish_et": "08:00",
     "longform_n_scenes": 20,        # 10-min long-form: ~1 scene / 30s
@@ -166,23 +178,29 @@ PROFILES = {
     "longform_structure": (
         "LONG-FORM STRUCTURE (10-minute documentary, chapters): "
         "1) HOOK first (see HOOK FORMULA — direct shocking statement, "
-        "no intro). 2) CHAPTERS: the story is told in clear chapters "
-        "(the rise, the decision, the fallout, the aftermath) — each "
-        "chapter opens with its own mini-hook. 3) RE-HOOK every ~2 "
-        "minutes: every chapter ends with an open loop, a question or "
-        "a twist that makes the viewer NEED the next chapter. 4) One "
-        "BIG mid-video reveal that reframes the whole story. 5) Put "
-        "2-3 on-screen text overlays (dates, dollar amounts, sources) "
-        "in the 'overlay' field of the matching scenes. 6) End with a "
-        "debate question + a 'Tomorrow, ...' tease naming the next "
-        "video. NEVER say 'subscribe'. 7) NEVER fabricate numbers, "
-        "quotes or facts — only figures you are confident are true "
-        "from SEC filings / reputable press; if unsure, phrase it "
-        "qualitatively. 8) This is a FRESH, DISTINCT story — it must "
-        "NOT be the same topic or script as any Short on this channel, "
-        "and it must NOT be a stretched-out Short: the long-form goes "
-        "deeper (background, the decision, the numbers, the fallout) "
-        "than any Short could."
+        "no intro). 2) CHAPTERS ARE LAYERS (LOW to BIG): the story is "
+        "told as an isometric diagram being peeled back — chapter 1 is "
+        "the tiny thing everyone sees (the 15¢ burger, the $3,000 "
+        "garage), each next chapter reveals a BIGGER hidden system "
+        "underneath (the kitchen system, the real-estate machine, the "
+        "supply chain, the data empire), and the last chapter lands on "
+        "the huge empire number. Each chapter opens with its own "
+        "mini-hook. 3) RE-HOOK every ~2 minutes: every chapter ends "
+        "with an open loop, a question or a twist that makes the viewer "
+        "NEED the next chapter. 4) One BIG mid-video reveal that "
+        "reframes the whole story. 5) Put 2-3 on-screen text overlays "
+        "(dates, dollar amounts, sources) in the 'overlay' field of "
+        "the matching scenes — these are the diagram's labelled "
+        "callouts (money scale, system names). 6) End with a debate "
+        "question + a 'Tomorrow, ...' tease naming the next video. "
+        "NEVER say 'subscribe'. 7) NEVER fabricate numbers, quotes or "
+        "facts — only figures you are confident are true from SEC "
+        "filings / reputable press; if unsure, phrase it qualitatively. "
+        "8) This is a FRESH, DISTINCT story — it must NOT be the same "
+        "topic or script as any Short on this channel, and it must NOT "
+        "be a stretched-out Short: the long-form goes deeper "
+        "(background, the decision, the numbers, the fallout) than any "
+        "Short could."
     ),
     "system_prompt": (
         "You write YouTube Shorts scripts for the faceless channel 'Loss "
@@ -213,8 +231,34 @@ PROFILES = {
         "least one: who makes the money? why does this business exist? "
         "how does an ordinary thing become a massive industry? 12) End "
         "with a debate question + next-video tease. Never say "
-        "'subscribe'. 13) Image prompts: 3D GTA style, vibrant colours, "
-        "never photorealistic, no text/words/signage in images."
+        "'subscribe'. 13) Image prompts: isometric 3D cross-section / "
+        "exploded diagram style, photorealistic 3D render — the business "
+        "shown in stacked layers, dark background with gold and cyan "
+        "highlights. BAKED-IN TEXT: the diagram carries ALL the text it "
+        "needs — every label, money amount, callout and title is baked "
+        "INTO the image as large clear legible text (short labels only, "
+        "so they stay readable); the viewer reads the whole business "
+        "story from the image alone. 14) LAYERS — LOW to BIG: the "
+        "narration walks the viewer through the diagram from the tiny "
+        "thing everyone sees to the huge empire: start with the small "
+        "surface business, then peel back each hidden layer/system one "
+        "by one, each bigger than the last, and end on the huge empire "
+        "number. PROGRESSIVE BUILD: every scene's image shows the "
+        "diagram with the layers revealed UP TO that point (scene 1 = "
+        "surface only, scene 2 = surface + first hidden level, and so "
+        "on) — the diagram BUILDS on screen, layer by layer, and each "
+        "new layer's label + money amount appears with it. Put the "
+        "scene's money amount in 'emphasis' so it pops on screen. The "
+        "hook is the small-to-huge contrast itself: a 15 cent burger "
+        "built a $40 BILLION empire; a $3,000 garage hid a $28 BILLION "
+        "secret empire. 15) The visual must EXPLAIN the business — "
+        "after watching, the viewer understands the whole money "
+        "machine, not just one fact. 16) VISUAL MATCH — every scene's "
+        "image must EXACTLY depict what its narration says, line by "
+        "line: if the narration names a person or character (a founder, "
+        "a CEO, a worker, a customer), that character MUST appear on "
+        "screen in that scene. Never a generic visual that does not "
+        "match the narration."
     ),
 },
 "the-forgotten-version": {
@@ -376,10 +420,16 @@ PROFILES = {
     "display": "Group Chat TV",
     "handle": "@GroupChatTV",   # user picked 2026-12-08 ("Group Chat TV");
                                 # try @TheGroupChat if @GroupChatTV is taken
+    "tagline": "They talk. You watch.",  # locked brand tagline (user
+                                # 2026-12-08 — the old "The group chat
+                                # your gadgets have without you." was
+                                # rejected as not brandable)
     "category": "Entertainment",
     "kind": "shorts",
     "chat": True,               # chat render path (phone chat default,
-                                # grid video call second, bubbles fallback)
+                                # grid video call second; bubbles is
+                                # SCRAPPED for Shorts — the dispatcher
+                                # fails loud instead of falling back)
     "chat_format": "phone",     # DEFAULT Chat Stories format (user
                                 # 2026-12-08): the PHONE CHAT format —
                                 # phone mockup + character images +
@@ -871,6 +921,12 @@ TOPIC_BANK = {
         "How a vending machine business makes money",
         "Costco hot dog $1.50",
         "Why your phone battery dies faster after updates",
+        # SMALL-TO-HUGE diagram angles (2026-12-08, user references —
+        # the 15-cent burger / $40B empire and the $3,000 garage /
+        # $28B secret empire: peel the layers from low to big).
+        "How a 15-cent burger built a $40 billion empire",
+        "The tiny $3,000 garage that hid a $28 billion secret empire",
+        "How a $1 item hides a billion-dollar business",
     ],
     "the-forgotten-version": [
         # DISCOVERY angles (2026-12-08, user references — archaeologists
@@ -952,8 +1008,11 @@ TOPIC_RESEARCH = {
         "Channel 'Loss Leader' — business, money & technology documentaries "
         "told like crime stories, US audience 25-54. Angles: dead "
         "retailers / fallen brands, how boring companies make money, "
-        "one-decision corporate blunders, B2B / software economics. "
-        "Factual topics only. Topics must be FAMILIAR — brands, products "
+        "one-decision corporate blunders, B2B / software economics, AND "
+        "the small-to-huge reveal — a tiny everyday thing (a 15-cent "
+        "burger, a $3,000 garage, a $1 item) that hides a billion-dollar "
+        "empire of hidden systems; the video peels back the layers from "
+        "low to big. Factual topics only. Topics must be FAMILIAR — brands, products "
         "or businesses the viewer already knows or sees every day. "
         "NEVER Apple, Tesla, Netflix, Quibi or Bre-X "
         "(already covered)."
@@ -1092,6 +1151,26 @@ def _record_used_topic(used, channel, topic):
     used[channel] = lst
     _save_used_topics(used)
 
+def _slot_pick(items):
+    """Pick one item, slot-aware for parallel matrix runs.
+
+    When the bot runs as one of 3 parallel slots for the same channel
+    (SLOT env = 1/2/3, set by the GitHub matrix workflow), each slot
+    picks a DIFFERENT index so the three parallel jobs never pick the
+    same topic from the same Groq candidate list. Without SLOT (local
+    / Colab / single manual run) it is a plain random choice.
+    """
+    if not items:
+        return None
+    try:
+        slot = int(os.environ.get("SLOT", "0"))
+    except ValueError:
+        slot = 0
+    if slot >= 1:
+        return items[(slot - 1) % len(items)]
+    return random.choice(items)
+
+
 def pick_topic_auto(channel, topic_key=None):
     """Research-first topic pick. Never raises.
     1) Groq researches 10 fresh candidates, filtered against used.
@@ -1109,7 +1188,7 @@ def pick_topic_auto(channel, topic_key=None):
                                long_form=key.endswith(":long"))
         fresh = [c for c in cands if not _topic_is_duplicate(c, done)]
         if fresh:
-            pick = random.choice(fresh)
+            pick = _slot_pick(fresh)
             log(f"TOPIC (researched fresh): {pick}")
             _record_used_topic(used, key, pick)
             return pick
@@ -1121,7 +1200,7 @@ def pick_topic_auto(channel, topic_key=None):
     bank = TOPIC_BANK.get(channel) or TOPIC_BANK["what-if-only"]
     fresh_bank = [t for t in bank if not _topic_is_duplicate(t, done)]
     if fresh_bank:
-        pick = random.choice(fresh_bank)
+        pick = _slot_pick(fresh_bank)
         log(f"TOPIC (bank fallback): {pick}")
         _record_used_topic(used, key, pick)
         return pick
@@ -1129,7 +1208,7 @@ def pick_topic_auto(channel, topic_key=None):
         pick = done[0]
         log(f"TOPIC (bank exhausted — reusing oldest used topic): {pick}")
         return pick
-    pick = random.choice(bank)
+    pick = _slot_pick(bank)
     log(f"TOPIC (bank): {pick}")
     _record_used_topic(used, key, pick)
     return pick
@@ -1143,7 +1222,7 @@ SCRIPT_JSON_SPEC = """Return ONLY valid JSON, no markdown, no commentary:
  "hook_line": "first spoken line (the most absurd/shocking moment)",
  "scenes": [
    {"narration": "spoken line(s) for this scene",
-    "image_prompt": "detailed visual prompt for this scene, no text in image",
+    "image_prompt": "detailed visual prompt for this scene that EXACTLY depicts what this scene's narration says — if the narration names a person/character, that character appears in the image; no generic visual that does not match the narration, no text in image. Put EVERYTHING in it: exact subject, action, setting, lighting, mood, colours, composition, camera angle — long, specific and detailed, never short or generic",
     "emphasis": ["key", "words"],
     "transition": "fade|slide|whip|impact|push|pull",
     "sfx": "whoosh|pop|hit|tick|none",
@@ -1156,6 +1235,33 @@ SCRIPT_JSON_SPEC = """Return ONLY valid JSON, no markdown, no commentary:
  "hashtags": ["#tag1", "#tag2"],
  "thumbnail_text": "2-4 WORDS IN CAPS",
  "category": "Entertainment or Education"
+}"""
+
+# Loss Leader — ISOMETRIC DIAGRAM spec. Same base fields as
+# SCRIPT_JSON_SPEC, but the image is a self-explanatory diagram:
+# every label / money amount / callout is baked INTO the image as
+# large legible text, the diagram BUILDS layer by layer (each scene
+# reveals the next hidden layer), and the image must EXACTLY match
+# its scene's narration (any named person/character appears).
+LL_JSON_SPEC = """Return ONLY valid JSON, no markdown, no commentary:
+{
+ "title": "punchy curiosity title, under 100 chars",
+ "hook_line": "first spoken line — the small-to-huge contrast (a 15 cent burger built a $40 BILLION empire)",
+ "scenes": [
+   {"narration": "spoken line(s) for this scene",
+    "image_prompt": "isometric cross-section exploded diagram of this business at this build stage: only the layers revealed UP TO this scene are visible (scene 1 = tiny surface business only, each later scene adds one hidden layer), every label, money amount and callout for the visible layers baked into the diagram as large clear legible text, dark background with gold and cyan highlights. The image must EXACTLY depict what this scene's narration says — if the narration names a person/character (founder, CEO, worker, customer), that character appears in the diagram scene. Put EVERYTHING in it: exact subject, action, setting, lighting, mood, colours, composition, camera angle — long, specific and detailed, never short or generic",
+    "emphasis": ["the money amount / key words of this layer"],
+    "transition": "fade|slide|whip|impact|push|pull",
+    "sfx": "whoosh|pop|hit|tick|none",
+    "overlay": "",
+    "twist": false}
+ ],
+ "debate_question": "ending debate question",
+ "tease": "Tomorrow, ... (next video tease)",
+ "description": "2-3 sentence video description",
+ "hashtags": ["#tag1", "#tag2"],
+ "thumbnail_text": "2-4 WORDS IN CAPS",
+ "category": "Education"
 }"""
 
 # Relationship Stories (It Happened To Me) — POV RAW-FOOTAGE spec.
@@ -1182,7 +1288,7 @@ REL_JSON_SPEC = """Return ONLY valid JSON, no markdown, no commentary:
  ],
  "scenes": [
    {"narration": "spoken line(s) for this scene",
-    "image_prompt": "photorealistic POV description — what the narrator SEES from their own eyes: location, culprit, action, lighting. No phone in the image, no text in image",
+    "image_prompt": "photorealistic POV description — what the narrator SEES from their own eyes: location, culprit, action, lighting. No phone in the image, no text in image. Put EVERYTHING in it: exact subject, action, setting, lighting, mood, colours, composition, camera angle — long, specific and detailed, never short or generic",
     "emphasis": ["key", "words"],
     "transition": "fade|slide|whip|impact|push|pull",
     "sfx": "whoosh|pop|hit|tick|none",
@@ -1219,7 +1325,7 @@ FV_JSON_SPEC = """Return ONLY valid JSON, no markdown, no commentary:
  "pill": "the Part 1 pill label, e.g. 'Sealed Folklore' / 'The Lost Text' / 'Uncensored Evidence' / 'Irish History'",
  "scenes": [
    {"narration": "spoken line(s) for this scene",
-    "image_prompt": "photorealistic dark creepy POV description — what the narrator SEES from their own eyes: location, creature/evidence, action, lighting (darkness, flashlight, torchlight, moonlight). No text in image",
+    "image_prompt": "photorealistic dark creepy POV description — what the narrator SEES from their own eyes: location, creature/evidence, action, lighting (darkness, flashlight, torchlight, moonlight). No text in image. Put EVERYTHING in it: exact subject, action, setting, lighting, mood, colours, composition, camera angle — long, specific and detailed, never short or generic",
     "emphasis": ["key", "words"],
     "transition": "fade|slide|whip|impact|push|pull",
     "sfx": "whoosh|pop|hit|tick|none",
@@ -1411,6 +1517,7 @@ def generate_script(topic, prof, duration_s):
     # + Part 1 pill + bottom caption, no narrator/phone/chat).
     pov = bool(prof.get("pov_style"))
     fv_pov = bool(prof.get("pov_hook"))
+    diagram = bool(prof.get("diagram_style"))
     if kind == "shorts":
         # Per-profile sizing: most Shorts are ~30s / 165 wpm / 7 scenes.
         # "It Happened To Me" is 45-60s, ~110-130 words, 9-11 scenes.
@@ -1425,7 +1532,8 @@ def generate_script(topic, prof, duration_s):
         # The Forgotten Version uses the FV spec (two-part hook,
         # caption, Part 1 marker, no narrator/phone/chat).
         spec = (FV_JSON_SPEC if fv_pov else
-                REL_JSON_SPEC if pov else SCRIPT_JSON_SPEC)
+                REL_JSON_SPEC if pov else
+                LL_JSON_SPEC if diagram else SCRIPT_JSON_SPEC)
         narrator_note = (' Pick "narrator" male or female to fit the '
                          'story (who is "I"?). Set "phone": true ONLY '
                          'on scenes where the phone DOES something: '
@@ -1461,7 +1569,8 @@ def generate_script(topic, prof, duration_s):
         # narrator gender, evidence chat + per-scene phone flag.
         # The Forgotten Version uses the FV spec in long-form too.
         spec = (FV_JSON_SPEC if fv_pov else
-                REL_JSON_SPEC if pov else SCRIPT_JSON_SPEC)
+                REL_JSON_SPEC if pov else
+                LL_JSON_SPEC if diagram else SCRIPT_JSON_SPEC)
         structure = prof.get("longform_structure") or (
             "Follow the hook -> tease proof early -> 'wait for it' "
             "middle -> payoff at end structure. Put 2-3 on-screen text "
@@ -2170,13 +2279,46 @@ PROC_DUR = process_voice(OUT + "/audio/voice_raw.mp3",
                          OUT + "/audio/voice_proc.wav", HOOK_END)
 print(f"PART 1 DONE — script + voice ready ({PROC_DUR:.1f}s).")
 
-# PART 2 — images + SFX + background music bed
+# ============================================================
+# MUSE-QUALITY BOT  |  PART 2
+# Images: AI-GENERATED 3D ONLY (no stock, no Pollinations,
+# no real photos). Loss Leader uses isometric photorealistic 3D
+# cross-section / exploded diagrams (low-to-big layers); the other
+# channels use 3D illustrations / POV raw-footage style. Chain
+# (2026-12-08): the public FLUX.1-schnell
+# Gradio Space FIRST (plain HTTP, no token, no Colab, works on
+# GitHub CPU runners — proven live), then Hugging Face Inference
+# API (DEAD for free image models since ~Dec 2026 — kept as a
+# fallback in case HF re-enables them), then Perchance 3D, then a
+# styled placeholder card (LOGGED LOUDLY, and the QC gate FAILS
+# the run) — never a wrong image.
+# + procedural SFX + background music bed
 # ============================================================
 import os, json, re, time, math, random, requests, asyncio, base64
 import numpy as np
 from PIL import Image, ImageEnhance
 
 IMG_DIR = OUT + "/img"
+
+# Max prompt chars sent to ANY image model (2026-12-08, user: BEST
+# PROMPTS — "add EVERYTHING to the prompts"). Groq writes long,
+# detailed prompts and the old 500-char caps CUT them (Gradio/HF
+# truncated prompt+suffix to 500, Cloudflare to 1000) — the model
+# never saw the full detail. FLUX's T5 text encoder handles ~512
+# tokens (~2000 chars), so 2000 passes everything Groq writes
+# while staying inside the model. ONE cap for ALL sources, so the
+# backup renders the SAME prompt as the primary (same visuals
+# from any source). The style suffix is always kept intact — the
+# prompt is cut first, the suffix appended after.
+IMAGE_PROMPT_MAX_CHARS = 2000
+_PROMPT_SUFFIX_3D = (", 3D animated movie style, stylized 3D render, "
+                     "vibrant, cinematic lighting")
+
+def _cap_prompt(prompt, suffix=""):
+    """Cap the full prompt (Groq text + style suffix) at
+    IMAGE_PROMPT_MAX_CHARS, keeping the suffix intact."""
+    room = IMAGE_PROMPT_MAX_CHARS - len(suffix)
+    return prompt[:room] + suffix
 
 # ---------- image dedup across scenes ----------
 # The first bot video repeated ONE image in 3 scenes. Track every
@@ -2221,7 +2363,17 @@ def clean_image_prompt(prompt, prof, vertical):
               "composition")
     else:
         p += ", 16:9 widescreen composition"
-    p += ", no text, no words, no letters, no signage"
+    if prof.get("diagram_style"):
+        # Loss Leader isometric diagrams carry ALL their text baked
+        # in (user direction, 2026-12-08): every label, money amount
+        # and callout is part of the image — the diagram is
+        # self-explanatory. Short BIG labels only, so FLUX keeps them
+        # legible. (Every other channel keeps the no-text rule: AI
+        # text garbles, and their callouts come from the bot.)
+        p += (", all labels, money amounts and callouts as large "
+              "clear legible text baked into the diagram")
+    else:
+        p += ", no text, no words, no letters, no signage"
     return p
 
 def cover_crop(in_path, out_path, w, h):
@@ -2492,11 +2644,13 @@ HF_MODELS = ("black-forest-labs/FLUX.1-schnell",
 # at all — the HF Inference API is DEAD for free image generation,
 # token or no token. hf_image() is KEPT as a fallback (it costs
 # nothing when disabled, and HF may re-enable models later), but
-# the working path is now gradio_space_image() (proven live
-# 2026-12-08: real 512x896 red-coffee-maker image in ~2.2s, no
-# token, no Colab, no key). Local Stable Diffusion in Colab was
-# considered and DROPPED the same day — the user will not open
-# Colab any more, so the bot must work from GitHub alone.
+# the working path is now cloudflare_image() (PRIMARY, same FLUX
+# model, proven live 2026-12-08) with gradio_space_image() as
+# the BACKUP (proven live 2026-12-08: real 512x896
+# red-coffee-maker image in ~2.2s, no token, no Colab, no key).
+# Local Stable Diffusion in Colab was considered and DROPPED the
+# same day — the user will not open Colab any more, so the bot
+# must work from GitHub alone.
 HF_TOKEN_FIX = (
     "HF_TOKEN lacks the 'Inference Providers' permission: create a "
     "NEW token at huggingface.co -> Settings -> Access Tokens -> "
@@ -2511,8 +2665,7 @@ def hf_image(prompt, out_path, vertical=True):
     (never raises)."""
     if not (HF_ENABLED and HF_TOKEN):
         return False
-    p3d = (prompt + ", 3D animated movie style, stylized 3D render, "
-           "vibrant, cinematic lighting")[:500]
+    p3d = _cap_prompt(prompt, _PROMPT_SUFFIX_3D)
     headers = {"Authorization": f"Bearer {HF_TOKEN}",
                "Content-Type": "application/json"}
     # Ask for the right aspect up front (the server may ignore it;
@@ -2555,7 +2708,101 @@ def hf_image(prompt, out_path, vertical=True):
                 f"{str(e)[:120]}")
     return False
 
-# ---------- Gradio Space (FLUX.1-schnell) — PRIMARY ----------
+# ---------- Cloudflare Workers AI (FLUX.1-schnell) — PRIMARY ----------
+# Added 2026-12-08 (user: "Tokens khtm hone par backup bhi hona
+# chahiye kisi bhi tarah same tarike visuals aur sab kuch").
+# PROVEN LIVE by the parent the same day: POST to
+# https://api.cloudflare.com/client/v4/accounts/{account_id}/
+# ai/run/@cf/black-forest-labs/flux-1-schnell with {"prompt": ...}
+# returns HTTP 200 + {"result": {"image": "<base64 JPEG>"}} — a
+# real isometric garage + hidden-factory image, GOOD quality,
+# matching the Loss Leader diagram style. Free tier: 10,000
+# neurons/day, roughly 100-200 FLUX images/day. The bot needs
+# ~100-120 images/day for 15 Shorts, so Cloudflare alone is
+# TIGHT — Gradio (same model, same prompt) is the backup, and
+# the two together cover the day. Secrets: CF_API_TOKEN +
+# CF_ACCOUNT_ID are GitHub repo Secrets (set 2026-12-08) and
+# arrive as env vars from the workflow — the token value is
+# NEVER written to any file. No token = Cloudflare OFF, Gradio
+# is the source (exactly as before).
+# QUOTA: a 429 (rate limit / neurons exhausted) disables
+# Cloudflare for the REST OF THE RUN (module flag) — the next
+# scene goes straight to Gradio, no retry loop, no wasted
+# time. A fresh process (next run) tries Cloudflare again.
+CF_API_TOKEN = os.environ.get("CF_API_TOKEN", "")
+CF_ACCOUNT_ID = os.environ.get("CF_ACCOUNT_ID", "")
+CF_ENABLED = bool(CF_API_TOKEN and CF_ACCOUNT_ID)
+CF_MODEL = "@cf/black-forest-labs/flux-1-schnell"
+_CF_QUOTA_DEAD = False
+_CF_NO_ENV_LOGGED = False
+
+def cloudflare_image(prompt, out_path, vertical=True, seed=None):
+    """PRIMARY AI image source when enabled. OFF unless
+    CF_API_TOKEN + CF_ACCOUNT_ID are both set. Same FLUX.1-
+    schnell model as Gradio, same prompt, same quality bar —
+    a fallback scene looks the same as a Cloudflare scene.
+    Returns True on a real image, False otherwise (never
+    raises). On HTTP 429 the quota flag is set and the caller
+    falls through to Gradio immediately (no retry loop)."""
+    global _CF_QUOTA_DEAD, _CF_NO_ENV_LOGGED
+    if _CF_QUOTA_DEAD:
+        return False
+    if not CF_ENABLED:
+        if not _CF_NO_ENV_LOGGED:
+            _CF_NO_ENV_LOGGED = True
+            log("  Cloudflare: OFF (CF_API_TOKEN / CF_ACCOUNT_ID "
+                "not set) — Gradio is the image source.")
+        return False
+    w, h = (768, 1024) if vertical else (1024, 768)
+    body = {"prompt": _cap_prompt(prompt), "width": w, "height": h}
+    if seed is not None:
+        try:
+            body["seed"] = int(seed)
+        except Exception:
+            pass
+    url = ("https://api.cloudflare.com/client/v4/accounts/"
+           f"{CF_ACCOUNT_ID}/ai/run/{CF_MODEL}")
+    try:
+        r = requests.post(
+            url,
+            headers={"Authorization": f"Bearer {CF_API_TOKEN}",
+                     "Content-Type": "application/json"},
+            json=body, timeout=180)
+    except Exception as e:
+        log(f"  Cloudflare Workers AI failed: {str(e)[:120]} — "
+            "falling back to Gradio.")
+        return False
+    if r.status_code == 429:
+        _CF_QUOTA_DEAD = True
+        log("  !!! Cloudflare Workers AI: HTTP 429 (rate limit / "
+            "neurons exhausted for today) — Cloudflare is OFF for "
+            "the rest of this run; Gradio is the image source "
+            "now. !!!")
+        return False
+    if r.status_code != 200:
+        log(f"  Cloudflare Workers AI: HTTP {r.status_code} "
+            f"({(r.text or '')[:200]}) — falling back to Gradio.")
+        return False
+    try:
+        data = base64.b64decode(r.json()["result"]["image"])
+    except Exception as e:
+        log("  Cloudflare Workers AI: bad response (no base64 "
+            f"image: {str(e)[:100]}) — falling back to Gradio.")
+        return False
+    if not _perchance_validate(data):
+        log("  Cloudflare Workers AI: response is not a valid "
+            "image — falling back to Gradio.")
+        return False
+    open(out_path, "wb").write(data)
+    if _already_used(path=out_path):
+        log("  Cloudflare Workers AI: duplicate image, discarding.")
+        return False
+    _mark_used(path=out_path)
+    log(f"  Cloudflare Workers AI: 3D image OK (FLUX.1-schnell, "
+        f"{w}x{h}).")
+    return True
+
+# ---------- Gradio Space (FLUX.1-schnell) — BACKUP ----------
 # Added 2026-12-08 ~15:00 IST. PROVEN LIVE from this VM (a
 # GitHub-runner-like network): the official black-forest-labs
 # FLUX.1-schnell Space returned a REAL 512x896 image of a red
@@ -2692,8 +2939,7 @@ def _gradio_generate_once(prompt, out_path, vertical, seed, headers):
     ok=True on a real image; content_filter_blocked=True only when
     the Space refused the prompt on content grounds (so the caller
     can retry with a sanitized prompt). Never raises."""
-    p3d = (prompt + ", 3D animated movie style, stylized 3D render, "
-           "vibrant, cinematic lighting")[:500]
+    p3d = _cap_prompt(prompt, _PROMPT_SUFFIX_3D)
     w, h = (512, 896) if vertical else (896, 512)
     sh = (f"mqbot-{int(time.time())}-"
           f"{random.randint(0, 999999)}")
@@ -2900,31 +3146,47 @@ def placeholder_summary():
             "(no placeholders).")
 
 # ---------- per-scene image fetch: 3D illustrations ONLY ----------
-# Chain: Gradio FLUX.1-schnell Space (plain HTTP, PRIMARY — no
-# token, no Colab) -> Hugging Face Inference API (kept as a
-# fallback; free image models are deprecated there as of Dec 2026)
-# -> Perchance (3D, last fallback) -> styled placeholder (LOGGED
-# LOUDLY, and the QC gate FAILS the run). NO stock, NO Pollinations,
-# NO real photos, ever. If every AI source fails, the scene gets a
-# text card — never a wrong image.
+# Chain (2026-12-08): Cloudflare Workers AI (FLUX.1-schnell,
+# PRIMARY — free tier, token from GitHub Secrets) -> Gradio
+# FLUX.1-schnell Space (BACKUP — same model, same prompt, same
+# quality, so a fallback scene looks the same) -> Hugging Face
+# Inference API (kept as a fallback; free image models are
+# deprecated there as of Dec 2026) -> Perchance (3D, last
+# fallback) -> styled placeholder (LOGGED LOUDLY, and the QC
+# gate FAILS the run). NO stock, NO Pollinations, NO real
+# photos, ever. If every AI source fails, the scene gets a text
+# card — never a wrong image.
 def fetch_scene_image(idx, scene, prof, vertical, target_w, target_h,
                       regen=False):
+    global _CF_QUOTA_DEAD, _CF_NO_ENV_LOGGED
     if idx == 0 and not regen:
         # fresh run — clear the dedup sets (a re-run in the same kernel
         # must not treat the new video's images as duplicates)
         _USED_IMAGE_URLS.clear()
         _USED_IMAGE_HASHES.clear()
         _PLACEHOLDER_SCENES.clear()
+        # fresh run — Cloudflare gets a clean slate too (yesterday's
+        # quota death must not carry over; a new process/run retries
+        # Cloudflare first). The flag only lives for one run.
+        _CF_QUOTA_DEAD = False
+        _CF_NO_ENV_LOGGED = False
     raw = f"{IMG_DIR}/raw_{idx:02d}.jpg"
     final = f"{IMG_DIR}/scene_{idx:02d}.jpg"
     prompt = clean_image_prompt(scene.get("image_prompt", ""), prof, vertical)
     shape = "portrait" if vertical else "landscape"
     got, how = False, "none"
-    # Gradio FLUX Space first (plain HTTP — no token, no Colab,
-    # works on GitHub CPU runners). gradio_space_image() retries
-    # internally on content-filter blocks (sanitized prompt, then
-    # generic safe prompt) before returning False.
-    if gradio_space_image(prompt, raw, vertical=vertical,
+    # Cloudflare Workers AI FIRST (PRIMARY — free tier, FLUX.1-
+    # schnell, token from GitHub Secrets). On 429 it disables
+    # itself for the rest of the run, so the next source takes
+    # over seamlessly — same prompt, same model, same quality.
+    if cloudflare_image(prompt, raw, vertical=vertical,
+                        seed=1000 + idx * 13):
+        got, how = True, "cloudflare-flux"
+    # Gradio FLUX Space (BACKUP — same FLUX.1-schnell model, plain
+    # HTTP, no token). gradio_space_image() retries internally on
+    # content-filter blocks (sanitized prompt, then generic safe
+    # prompt) before returning False.
+    if not got and gradio_space_image(prompt, raw, vertical=vertical,
                           seed=1000 + idx * 13):
         got, how = True, "gradio-flux"
     # HF Inference API (official API — no Cloudflare/user-key
@@ -3146,9 +3408,1075 @@ def make_music_bed(path, seconds=72):
     return path
 
 # ============================================================
-# PART 3 — captions / assembly / thumbnail / upload pack / QC
+# MUSE-QUALITY BOT  |  SELF-CHECK + SELF-FIX
+# src/bot_selfcheck.py — the bot checks its own
+# output, fixes fixable errors itself, and only
+# ships best professional Shorts (locked styles).
 # ============================================================
-import os, json, re, time, math, random, subprocess
+import hashlib
+import math
+import os
+import re
+import subprocess
+import tempfile
+
+import numpy as np
+from PIL import Image
+
+SELFCHECK_VERSION = "1.0 (2026-12-08, pro-editor + max-animation)"
+
+
+class SelfCheckError(Exception):
+    """Raised when the self-check fails after retries. Carries the
+    failed check results so the log (and the user) sees exactly
+    what was wrong and what was tried."""
+
+    def __init__(self, message, results=None):
+        super().__init__(message)
+        self.results = results or []
+        self.failed = [r["name"] for r in self.results if not r["passed"]]
+
+
+# check name -> (fix action, max retries). A check NOT listed here
+# is fatal: no automatic fix exists, fail loud.
+RETRY_RULES = {
+    "voice-expressive": ("retry_voice", 1),
+    "voice-presence": ("retry_voice", 1),
+    "voice-clipping": ("retry_voice", 1),
+    "voice-lead-in": ("recut_voice", 1),
+    "duration": ("retry_concat", 1),
+    "voice-tail-or-endcard": ("retry_concat", 1),
+    "dead-air": ("retry_concat", 1),
+    "audio-present-sane": ("remix_audio", 1),
+    "music-low-under-voice": ("remix_audio", 1),
+    "sfx-at-key-moments": ("remix_audio_boosted", 1),
+    "ending-not-silent": ("remix_audio", 1),
+    "format-is-intended": ("retry_render", 1),
+    "header-no-overlap": ("retry_render", 1),
+    "movement": ("retry_render", 1),
+    "speaking-movement": ("retry_render", 1),
+    "first-frame-hooky": ("retry_images", 1),
+    "no-placeholders": ("retry_images", 1),
+    "fresh-visuals": ("retry_images", 1),
+    "pace-plan": ("retry_pace", 1),
+    "topic-breakout": ("retry_topic", 1),
+}
+
+# ---- host-namespace helpers (the bot's own run/log/ffprobe are
+# used when this module is spliced into muse_bot.py; the self-test
+# provides its own) ----
+def _g(name):
+    return globals().get(name)
+
+
+def _run(cmd, check=False):
+    fn = _g("run")
+    if fn is not None:
+        return fn(cmd, check=check)
+    return subprocess.run(cmd, shell=True, capture_output=True, text=True)
+
+
+def _log(msg):
+    fn = _g("log")
+    if fn is not None:
+        fn(msg)
+    else:
+        print(msg, flush=True)
+
+
+def _ffprobe_duration(path):
+    fn = _g("ffprobe_duration")
+    if fn is not None:
+        return fn(path)
+    r = subprocess.run(
+        f'ffprobe -v error -show_entries format=duration '
+        f'-of default=noprint_wrappers=1:nokey=1 "{path}"',
+        shell=True, capture_output=True, text=True)
+    try:
+        return float(r.stdout.strip())
+    except Exception:
+        return 0.0
+
+
+# ---- cheap media probes (one ffmpeg call each, small data) ----
+_PCM_CACHE = {}
+
+
+def _audio_pcm(path, sr=8000):
+    """Decode audio to mono float PCM (-1..1) at low sample rate.
+    Cached per path: the video + voice checks share one decode."""
+    key = (path, sr)
+    if key in _PCM_CACHE:
+        return _PCM_CACHE[key]
+    r = subprocess.run(
+        f'ffmpeg -v error -i "{path}" -ac 1 -ar {sr} '
+        f'-f s16le -acodec pcm_s16le -',
+        shell=True, capture_output=True)
+    pcm = np.frombuffer(r.stdout, dtype=np.int16).astype(np.float64)
+    pcm = pcm / 32768.0 if len(pcm) else pcm
+    _PCM_CACHE[key] = pcm
+    return pcm
+
+
+def _frame_gray(mp4, t, w=160, h=90):
+    """One grayscale frame at time t (small: 160x90). None on failure."""
+    tmp = tempfile.mkdtemp()
+    p = os.path.join(tmp, "f.jpg")
+    try:
+        r = _run(f'ffmpeg -y -v error -ss {t:.2f} -i "{mp4}" '
+                 f'-frames:v 1 -vf "scale={w}:{h}" "{p}"', check=False)
+        if r.returncode != 0 or not os.path.exists(p):
+            return None
+        return np.asarray(Image.open(p).convert("L"), dtype=float)
+    except Exception:
+        return None
+    finally:
+        try:
+            os.remove(p)
+            os.rmdir(tmp)
+        except Exception:
+            pass
+
+
+def _frame_rgb(mp4, t, w=160, h=90):
+    """One small RGB frame at time t. None on failure."""
+    tmp = tempfile.mkdtemp()
+    p = os.path.join(tmp, "f.jpg")
+    try:
+        r = _run(f'ffmpeg -y -v error -ss {t:.2f} -i "{mp4}" '
+                 f'-frames:v 1 -vf "scale={w}:{h}" "{p}"', check=False)
+        if r.returncode != 0 or not os.path.exists(p):
+            return None
+        return np.asarray(Image.open(p).convert("RGB"), dtype=float)
+    except Exception:
+        return None
+    finally:
+        try:
+            os.remove(p)
+            os.rmdir(tmp)
+        except Exception:
+            pass
+
+
+def _window_rms_db(pcm, sr, win_s=0.25):
+    """RMS dBFS per window. Returns np array (may be empty)."""
+    n = int(win_s * sr)
+    if len(pcm) < n or n <= 0:
+        return np.array([])
+    nwin = len(pcm) // n
+    w = pcm[:nwin * n].reshape(nwin, n)
+    rms = np.sqrt(np.mean(w * w, axis=1) + 1e-12)
+    return 20.0 * np.log10(rms + 1e-12)
+
+
+def _pitch_f0_stats(pcm, sr):
+    """Pitch (F0) stats for voiced windows: (n_voiced, f0_std,
+    f0_mean). Autocorrelation per 100ms window, F0 60-400 Hz.
+    A flat/monotone voice has tiny F0 std; an expressive voice
+    has wide pitch swings. Returns (0, 0.0, 0.0) if unmeasurable."""
+    win = int(0.10 * sr)
+    hop = int(0.05 * sr)
+    if len(pcm) < win:
+        return 0, 0.0, 0.0
+    nfft = 1 << int(math.ceil(math.log2(2 * win)))
+    lo = max(1, int(sr / 400))
+    hi = min(win - 1, int(sr / 60))
+    f0s = []
+    for start in range(0, len(pcm) - win + 1, hop):
+        seg = pcm[start:start + win]
+        seg = seg - seg.mean()
+        rms = float(np.sqrt(np.mean(seg * seg)))
+        if rms < 0.02:  # too quiet to be voiced speech
+            continue
+        spec = np.fft.rfft(seg, nfft)
+        ac = np.fft.irfft(spec * np.conj(spec))[:win]
+        if ac[0] <= 0:
+            continue
+        ac = ac / ac[0]
+        band = ac[lo:hi]
+        if len(band) == 0:
+            continue
+        peak = int(np.argmax(band))
+        if band[peak] < 0.30:  # not periodic enough = unvoiced
+            continue
+        f0s.append(float(sr) / (lo + peak))
+    if len(f0s) < 5:
+        return len(f0s), 0.0, 0.0
+    arr = np.array(f0s)
+    return len(f0s), float(np.std(arr)), float(np.mean(arr))
+
+
+def _highband_rms(pcm, sr):
+    """High-frequency band energy (first difference = crude high
+    pass). SFX pops/dings/hits live here; voice + music bed are
+    mostly lower. Returns RMS per 0.05s window."""
+    if len(pcm) < 2:
+        return np.array([])
+    hp = np.diff(pcm)
+    n = max(1, int(0.05 * sr))
+    nwin = len(hp) // n
+    if nwin == 0:
+        return np.array([])
+    w = hp[:nwin * n].reshape(nwin, n)
+    return np.sqrt(np.mean(w * w, axis=1) + 1e-12)
+
+
+# ============================================================
+# TOPIC CHECK — BREAKOUT (user 2026-12-08: only post Shorts
+# that GET VIEWS — #1 on all channels together). A topic scores
+# on the proven viral ingredients: familiar (shares words with
+# the channel's bank = things people already know), shocking
+# contrast (a number/money amount, a secret/hidden/betrayal
+# word), a hook that leads with the shock, punchy length.
+# Score >= 40 = breakout-ready (at least two strong signals).
+# Below that, the bot switches to
+# the strongest unused bank topic instead of making a weak Short.
+# HONEST LIMIT: no score can GUARANTEE views/virality. It can
+# only maximize the ingredients (familiar topic, shocking
+# contrast, hook, retention, debate, tease). Views also depend on
+# timing, thumbnail, and the audience — the bot controls the
+# ingredients, not the outcome.
+# ============================================================
+_SHOCK_WORDS = {
+    "secret", "secrets", "hid", "hiding", "hidden", "stole", "stolen",
+    "banned", "exposed", "never", "crumbled", "collapsed", "scam",
+    "scammed", "betrayed", "betrayal", "sold", "fired", "ruined",
+    "destroyed", "lied", "lies", "cheated", "cheating", "arrested",
+    "fled", "empire", "billion", "million", "shocking", "insane",
+    "crazy", "impossible", "forbidden", "cursed", "haunted", "prison",
+    "court", "police", "revenge", "divorce", "affair", "caught",
+    "killed", "died", "dead", "broke", "broke.", "fled", "faked",
+    "fake", "fraud", "lost", "losing", "worst", "dark", "truth",
+    "untold", "nobody", "no one", "steals", "stealing", "stole",
+}
+_MONEY_RE = re.compile(
+    r"\$\s?[\d,]+|\d+\s?(billion|million|crore|lakh)|\d+\s?%"
+    r"|\d+\s?cents?|\d+[¢c]\b|\d{2,}\s?(views|subscribers|followers)")
+_VAGUE_WORDS = {"things", "stuff", "some", "maybe", "possibly",
+                "various", "interesting", "nice", "good", "great"}
+_TOPIC_STOPWORDS = {
+    "how", "what", "when", "where", "why", "with", "from", "that",
+    "this", "these", "those", "about", "into", "over", "under",
+    "after", "before", "built", "build", "makes", "make", "made",
+    "hides", "hide", "behind", "every", "your", "yours", "their",
+    "them", "then", "than", "there", "here", "will", "would",
+    "could", "should", "really", "very", "just", "like", "more",
+    "most", "much", "many", "much", "also", "only", "even", "still",
+    "life", "story", "stories", "video", "videos", "short",
+}
+BREAKOUT_PASS_SCORE = 40  # >= 40 = at least two strong signals
+# (e.g. money + shock, or familiar + punchy + hook-number)
+
+
+def _content_words(text):
+    words = re.findall(r"[a-z0-9]+", (text or "").lower())
+    return {w for w in words
+            if len(w) >= 4 and w not in _TOPIC_STOPWORDS}
+
+
+def _is_dupe(a, b):
+    na = re.sub(r"[^a-z0-9 ]", "", (a or "").lower()).strip()
+    nb = re.sub(r"[^a-z0-9 ]", "", (b or "").lower()).strip()
+    return bool(na) and (na == nb or na in nb or nb in na)
+
+
+def score_topic(topic, script=None, bank_topics=None):
+    """Score a topic 0-100 for breakout potential. Returns
+    (score, reasons). script (optional) lets the hook be scored
+    too; bank_topics (optional) is the familiarity reference."""
+    topic = topic or ""
+    low = topic.lower()
+    words = re.findall(r"[a-z0-9]+", low)
+    score = 0
+    reasons = []
+    if _MONEY_RE.search(topic):
+        score += 30
+        reasons.append("has money amount")
+    elif re.search(r"\d", topic):
+        score += 15
+        reasons.append("has a number")
+    if any(w in _SHOCK_WORDS for w in words):
+        score += 25
+        reasons.append("shocking contrast word")
+    if bank_topics:
+        mine = _content_words(topic)
+        bank_words = set()
+        for bt in bank_topics:
+            bank_words |= _content_words(bt)
+        shared = mine & bank_words
+        if shared:
+            score += 20
+            reasons.append("familiar (" + ", ".join(sorted(shared)[:3])
+                           + ")")
+    # hook: the first spoken line must lead with the shock
+    hook = ""
+    if script:
+        scenes = script.get("scenes") or []
+        if scenes:
+            hook = (scenes[0].get("narration") or "")
+        elif script.get("messages"):
+            hook = (script["messages"][0].get("text") or "")
+    if hook and (_MONEY_RE.search(hook)
+                or any(w in _SHOCK_WORDS
+                       for w in re.findall(r"[a-z0-9]+",
+                                           hook.lower()))):
+        score += 15
+        reasons.append("hook leads with shock/number")
+    n_words = len(topic.split())
+    if 4 <= n_words <= 14:
+        score += 10
+        reasons.append("punchy length")
+    if any(w in _VAGUE_WORDS for w in words):
+        score -= 15
+        reasons.append("vague wording")
+    if "you" in words or "your" in words:
+        score += 5
+        reasons.append("second-person (relatable)")
+    score = max(0, min(100, score))
+    if not reasons:
+        reasons.append("no breakout signals")
+    return score, reasons
+
+
+def pick_breakout_topic(bank_topics, used_list=None):
+    """Best unused bank topic by breakout score. Returns
+    (topic, score) or (None, 0). The candidate is scored WITHOUT
+    itself in the bank (else familiarity would be trivially true)."""
+    used_list = used_list or []
+    best = None
+    best_score = -1
+    for cand in (bank_topics or []):
+        if any(_is_dupe(cand, u) for u in used_list):
+            continue
+        others = [b for b in bank_topics if b != cand]
+        s, _ = score_topic(cand, script=None, bank_topics=others)
+        if s > best_score:
+            best, best_score = cand, s
+    if best is None:
+        return None, 0
+    return best, best_score
+
+
+# ============================================================
+# SCENE PROMPTS + PACE — PERFECT PROMPTS, FAST PACE (user
+# 2026-12-08: everything must be PERFECT, good prompts for EVERY
+# scene, fast-paced; the user trusts the bot to handle this).
+# A pro-level image prompt is specific + detailed AND matches its
+# narration exactly (VISUAL MATCH): it shares content words with
+# the narration, names every person/character the narration
+# names, and ADDS visual detail beyond the narration (how it
+# looks, not just what happens). A generic prompt ("a beautiful
+# cinematic scene") fails on length, overlap, and detail.
+# Pace: Shorts cut every ~2-3s (never linger); long-form never
+# holds one visual > ~12s. The shot PLAN is checked before
+# rendering; the RENDERED video is checked with ffmpeg scene
+# detection (one call) — cuts must keep coming, max gap 8s.
+# ============================================================
+_GENERIC_PROMPT_MARKERS = {
+    "a beautiful scene", "a nice scene", "an image of", "a picture of",
+    "a random scene", "any image", "generic scene", "a cinematic shot",
+}
+
+
+def check_scene_prompts(script, prof=None):
+    """Every scene's image_prompt must be specific, detailed, and
+    match its narration exactly. Returns (ok, results) with one
+    result per scene. Chat scripts (messages, no scenes) pass
+    trivially — their visuals are the chat UI, not prompts."""
+    scenes = (script or {}).get("scenes") or []
+    results = []
+    if not scenes:
+        return True, results
+    for i, sc in enumerate(scenes):
+        nar = sc.get("narration", "") or ""
+        prompt = sc.get("image_prompt", "") or ""
+        pw = prompt.split()
+        nar_words = _content_words(nar)
+        pr_words = _content_words(prompt)
+        shared = nar_words & pr_words
+        extra = pr_words - nar_words
+        # named entities: capitalised words in the narration (not
+        # sentence-start, not "I") must appear in the prompt.
+        named = set()
+        for sent in re.split(r"[.!?]\s+", nar):
+            toks = re.findall(r"[A-Z][a-zA-Z']+", sent)
+            for t in toks[1:] if toks else []:
+                if t != "I" and len(t) >= 3:
+                    named.add(t.lower())
+        named_missing = [n for n in named
+                         if n not in prompt.lower()]
+        generic = any(m in prompt.lower()
+                      for m in _GENERIC_PROMPT_MARKERS)
+        problems = []
+        if len(pw) < 12:
+            problems.append(f"too short ({len(pw)} words)")
+        if len(shared) < 2:
+            problems.append("does not match narration "
+                            f"({len(shared)} shared words)")
+        if named_missing:
+            problems.append("missing named character(s): "
+                            + ", ".join(sorted(named_missing)))
+        if len(extra) < 5:
+            problems.append("no visual detail beyond narration "
+                            f"({len(extra)} extra words)")
+        if generic:
+            problems.append("generic template prompt")
+        results.append(_res(
+            f"prompt-scene-{i}",
+            not problems,
+            ("OK" if not problems else "; ".join(problems))
+            + f" ({len(pw)} words, {len(shared)} shared, "
+              f"{len(extra)} visual)",
+            fix="retry_script"))
+    ok = all(r["passed"] for r in results)
+    return ok, results
+
+
+def check_shot_pace(shots, prof=None):
+    """The shot PLAN must be fast: Shorts median <= 3.0s, max <=
+    5.0s (twist freeze +0.7s included); long-form median <= 12s,
+    max <= 14s. Returns (ok, results)."""
+    results = []
+    if not shots:
+        results.append(_res("pace-plan", False, "(no shots planned)"))
+        return False, results
+    durs = [float(s.get("dur", 0.0)) for s in shots]
+    med = float(np.median(durs)) if durs else 0.0
+    mx = max(durs) if durs else 0.0
+    is_long = bool((prof or {}).get("kind") == "longform")
+    med_lim, max_lim = (12.0, 14.0) if is_long else (3.0, 5.0)
+    results.append(_res(
+        "pace-plan (fast cuts, no lingering)",
+        med <= med_lim and mx <= max_lim,
+        f"({len(durs)} shots, median {med:.1f}s, max {mx:.1f}s, "
+        f"limits {med_lim:.0f}s/{max_lim:.0f}s)",
+        fix="retry_pace"))
+    return all(r["passed"] for r in results), results
+
+
+def _scene_cuts(mp4, threshold=0.4):
+    """Scene-cut times (seconds) via ffmpeg scene detection — ONE
+    call. Returns a sorted list (first frame excluded)."""
+    r = _run(f'ffmpeg -v info -i "{mp4}" -vf '
+             f'"select=\'gt(scene,{threshold})\',showinfo" -f null -',
+             check=False)
+    times = sorted(set(
+        float(m.group(1))
+        for m in re.finditer(r"pts_time:([0-9.]+)", r.stderr or "")))
+    return [t for t in times if t > 0.1]
+
+
+# ============================================================
+# BRAND CONSISTENCY — ALL CHANNELS ARE PRIORITY (user
+# 2026-12-08: quality in EVERY channel's Short, none secondary;
+# everything must look the SAME and BRANDABLE — each channel a
+# recognizable, consistent brand look: same style, same colours,
+# same format every time). The check verifies: the locked style
+# marker for the channel, the caption colours in the ASS, the
+# channel display name + tagline in the upload pack, and (for The
+# Forgotten Version) that the frames are actually DARK. The same
+# bar applies to every channel — the self-check is part of making
+# every Short good enough to grow BIG, all channels together.
+# ============================================================
+def _hex_to_ass(hexcol):
+    r, g, b = hexcol[0:2], hexcol[2:4], hexcol[4:6]
+    return f"&H00{b}{g}{r}"
+
+
+def check_brand(prof, script, mp4, ass_path, pack_path):
+    """Brand consistency for one video. Returns (ok, results)."""
+    results = []
+    prof = prof or {}
+    # 1. locked style marker for this channel
+    if prof.get("chat"):
+        ok_style = prof.get("chat_format") == "phone"
+        detail = f"(chat_format={prof.get('chat_format')!r})"
+    elif prof.get("pov_style"):
+        ok_style = bool(prof.get("pov_style"))
+        detail = "(photorealistic POV raw footage)"
+    elif prof.get("pov_hook"):
+        ok_style = bool(prof.get("pov_hook"))
+        detail = "(photorealistic dark-creepy POV)"
+    elif prof.get("diagram_style"):
+        ok_style = bool(prof.get("diagram_style"))
+        detail = "(isometric diagram, low to big)"
+    else:
+        ok_style = "comic" in (prof.get("image_style") or "").lower()
+        detail = "(3D comic style)"
+    results.append(_res("brand-style (correct locked style for "
+                        "this channel)", ok_style, detail))
+    # 2. caption colours in the ASS must be the channel's colours
+    if ass_path and os.path.exists(ass_path):
+        try:
+            txt = open(ass_path, encoding="utf-8",
+                       errors="replace").read()
+            prim = prof.get("caption_primary")
+            sec = prof.get("caption_secondary")
+            ok_col = True
+            missing = []
+            if prim and _hex_to_ass(prim) not in txt:
+                ok_col = False
+                missing.append(f"primary {prim}")
+            if sec and _hex_to_ass(sec) not in txt:
+                ok_col = False
+                missing.append(f"secondary {sec}")
+            results.append(_res(
+                "brand-caption-colours (ASS uses the channel's "
+                "caption colours)", ok_col,
+                ("missing: " + ", ".join(missing)) if missing else ""))
+        except Exception as e:
+            results.append(_res("brand-caption-colours (read failed)",
+                                False, str(e)[:80]))
+    # 3. pack carries the channel display name (+ tagline)
+    if pack_path and os.path.exists(pack_path):
+        try:
+            pack = open(pack_path, encoding="utf-8",
+                        errors="replace").read()
+            disp = prof.get("display", "")
+            ok_pack = bool(disp) and disp in pack
+            tag = prof.get("tagline", "")
+            ok_tag = (not tag) or (tag in pack)
+            results.append(_res(
+                "brand-pack (channel name + tagline in upload pack)",
+                ok_pack and ok_tag,
+                f"(display {'yes' if ok_pack else 'MISSING'}, "
+                f"tagline {'yes' if ok_tag else 'MISSING'})"))
+        except Exception as e:
+            results.append(_res("brand-pack (read failed)", False,
+                                str(e)[:80]))
+    # 4. Forgotten Version must actually be DARK (mean frame
+    #    luminance < 110) — a bright FV video is off-brand.
+    if prof.get("pov_hook") and mp4 and os.path.exists(mp4):
+        try:
+            lums = []
+            dur = _ffprobe_duration(mp4)
+            for frac in (0.2, 0.5, 0.8):
+                fr = _frame_gray(mp4, dur * frac)
+                if fr is not None:
+                    lums.append(float(np.mean(fr)))
+            if lums:
+                mean_lum = float(np.mean(lums))
+                results.append(_res(
+                    "brand-palette-dark (Forgotten Version frames "
+                    "are dark/creepy)", mean_lum < 110.0,
+                    f"(mean luminance {mean_lum:.0f})"))
+        except Exception as e:
+            results.append(_res("brand-palette-dark (check failed)",
+                                False, str(e)[:80]))
+    ok = all(r["passed"] for r in results)
+    return ok, results
+
+
+# ---- result helpers ----
+def _res(name, passed, detail="", fix=None):
+    # Check names are long and descriptive ("movement (every part
+    # of the video moves — ...)") but RETRY_RULES is keyed by the
+    # short head ("movement"). Match on the short head, so a
+    # fixable failure actually gets its fix: before this, long-
+    # named checks never matched a rule and failed loud instead
+    # of retrying (a frozen video never got its re-render, a flat
+    # voice never got re-synthesized). A name matches its rule
+    # when it IS the key or starts with "key " / "key (".
+    fixable = fix is not None
+    if fix is None:
+        for _key, (_fix, _n) in RETRY_RULES.items():
+            if (name == _key or name.startswith(_key + " ")
+                    or name.startswith(_key + " (")):
+                fix = _fix
+                fixable = True
+                break
+    return {"name": name, "passed": bool(passed), "detail": detail,
+            "fix": fix, "fixable": fixable}
+
+
+def format_report(results):
+    lines = ["--- SELF-CHECK ---"]
+    for r in results:
+        mark = "PASS" if r["passed"] else "FAIL"
+        fx = f" [fix: {r['fix']}]" if (not r["passed"] and r.get("fix")) else ""
+        lines.append(f"  [{mark}] {r['name']} {r.get('detail', '')}{fx}")
+    failed = [r["name"] for r in results if not r["passed"]]
+    lines.append("SELF-CHECK RESULT: "
+                 + ("PASS" if not failed else "FAIL — " + "; ".join(failed)))
+    return "\n".join(lines)
+
+
+# ============================================================
+# VOICE CHECK (runs BEFORE rendering — a flat/robotic voice is
+# caught here, not after a video is built on it)
+# ============================================================
+def check_voice_wav(voice_wav):
+    """Check the processed voice wav: expressive (pitch variance +
+    dynamics), present through the video, not clipped, quiet 0.25s
+    lead-in. Returns (ok, results)."""
+    results = []
+
+    def check(name, cond, detail=""):
+        results.append(_res(name, cond, detail))
+
+    if not voice_wav or not os.path.exists(voice_wav):
+        check("voice-file-exists", False, "(no voice wav)")
+        return False, results
+    check("voice-file-exists", True)
+    dur = _ffprobe_duration(voice_wav)
+    check("voice-duration-sane", dur > 2.0, f"({dur:.1f}s)")
+    pcm = _audio_pcm(voice_wav)
+    if len(pcm) == 0:
+        check("voice-audio-decodes", False, "(empty audio)")
+        return False, results
+    check("voice-audio-decodes", True)
+    # --- expressive, not flat: pitch variance is the honest
+    #     measure. Monotone TTS has F0 std < ~8 Hz; expressive
+    #     speech is 20-50 Hz. Threshold 8 Hz is lenient — only a
+    #     truly flat voice fails.
+    n_voiced, f0_std, f0_mean = _pitch_f0_stats(pcm, 8000)
+    check("voice-expressive (pitch varies, not monotone)",
+          n_voiced >= 15 and f0_std >= 8.0,
+          f"(voiced windows {n_voiced}, F0 std {f0_std:.1f} Hz, "
+          f"mean {f0_mean:.0f} Hz)")
+    # --- dynamics: RMS must swing across windows (a flat line at
+    #     one level = robotic / dead delivery).
+    win_db = _window_rms_db(pcm, 8000, 0.25)
+    if len(win_db):
+        check("voice-expressive (dynamics swing)",
+              float(np.std(win_db)) >= 2.0,
+              f"(window-RMS std {float(np.std(win_db)):.1f} dB)")
+        present = float(np.mean(win_db > -40.0))
+        check("voice-presence (voice covers the video)",
+              present >= 0.6, f"({present:.0%} of windows audible)")
+    else:
+        check("voice-expressive (dynamics swing)", False, "(no windows)")
+        check("voice-presence (voice covers the video)", False, "")
+    # --- clipping + lead-in ---
+    peak = float(np.max(np.abs(pcm))) if len(pcm) else 0.0
+    check("voice-clipping (no digital clipping)",
+          peak < 0.99, f"(peak {peak:.2f})")
+    lead = pcm[:int(0.20 * 8000)]
+    lead_max = float(np.max(np.abs(lead))) if len(lead) else 0.0
+    lead_db = 20.0 * math.log10(lead_max + 1e-12)
+    check("voice-lead-in (first 0.2s quiet, < -30 dB)",
+          lead_db < -30.0, f"(max {lead_db:.1f} dB)")
+    ok = all(r["passed"] for r in results)
+    return ok, results
+
+
+# ============================================================
+# VIDEO CHECK (runs AFTER rendering, BEFORE the QC gate)
+# ============================================================
+def check_video(mp4, prof, expected_dur, requested_dur=None,
+                ass_path=None, voice_wav=None, placeholder_scenes=None,
+                render_format=None, intended_format=None,
+                scene_images=None, script=None, timings=None,
+                sfx_events=None, pack_path=None, topic=None,
+                bank_topics=None):
+    """The locked-reference checklist for one rendered video.
+    sfx_events: list of (time_s, label) for KEY moments (hook,
+    punchline/twist, reveal) where a pro editor puts SFX.
+    timings: list of (start, end) word/scene timings (voice time).
+    Returns (ok, results)."""
+    results = []
+    script = script or {}
+    prof = prof or {}
+
+    def check(name, cond, detail=""):
+        results.append(_res(name, cond, detail))
+
+    print("\n--- SELF-CHECK (locked reference styles) ---")
+    # --- file / decode / geometry ---
+    if not mp4 or not os.path.exists(mp4):
+        check("file-exists", False, "(no video file)")
+        print(format_report(results))
+        return False, results
+    check("file-exists", True,
+          f"({os.path.getsize(mp4) // 1024 // 1024} MB)")
+    r = _run(f'ffmpeg -v error -i "{mp4}" -f null -', check=False)
+    check("decodes-cleanly", r.returncode == 0,
+          (r.stderr or "")[:100].strip())
+    dur = _ffprobe_duration(mp4)
+    check("duration", abs(dur - expected_dur) < 2.0,
+          f"({dur:.1f}s vs expected {expected_dur:.1f}s)")
+    if requested_dur:
+        check("duration >=80% of requested",
+              dur >= 0.8 * requested_dur,
+              f"({dur:.1f}s vs requested {requested_dur:.0f}s)")
+    W, H = prof.get("width", 1080), prof.get("height", 1920)
+    fps_want = prof.get("fps", 30)
+    try:
+        r = _run(f'ffprobe -v error -select_streams v:0 '
+                 f'-show_entries stream=width,height,r_frame_rate '
+                 f'-of json "{mp4}"', check=False)
+        st = __import__("json").loads(r.stdout)["streams"][0]
+        vw, vh = int(st["width"]), int(st["height"])
+        num, den = st["r_frame_rate"].split("/")
+        fps = float(num) / float(den)
+        check("dimensions", (vw, vh) == (W, H), f"({vw}x{vh})")
+        check("fps", abs(fps - fps_want) < 0.5, f"({fps:.1f})")
+    except Exception as e:
+        check("dimensions/fps (probe failed)", False, str(e)[:80])
+    # --- format: the RENDERED format must be the INTENDED one.
+    #     Chat bubbles for Shorts is SCRAPPED — a bubbles video
+    #     here means both reference formats crashed, and shipping
+    #     it would hand the user the style he rejected.
+    if render_format and intended_format:
+        check("format-is-intended",
+              render_format == intended_format,
+              f"(rendered {render_format}, intended {intended_format})"
+              + (" — BUBBLES IS SCRAPPED FOR SHORTS"
+                 if render_format == "bubbles" else ""))
+    # --- placeholders / fresh visuals ---
+    if placeholder_scenes:
+        check("no-placeholders", False,
+              f"(scenes {list(placeholder_scenes)} used placeholders)")
+    else:
+        check("no-placeholders", True)
+    if scene_images and len(scene_images) >= 2:
+        hashes = []
+        for p in scene_images:
+            try:
+                with open(p, "rb") as f:
+                    hashes.append(hashlib.md5(f.read()).hexdigest())
+            except Exception:
+                hashes.append(None)
+        check("fresh-visuals (every scene a different image)",
+              len(set(hashes)) == len(hashes),
+              f"({len(set(hashes))}/{len(hashes)} distinct)")
+    # --- audio: one decode, many checks ---
+    pcm = _audio_pcm(mp4)
+    if len(pcm) == 0:
+        check("audio-present-sane", False, "(no audio track)")
+        print(format_report(results))
+        return False, results
+    win_db = _window_rms_db(pcm, 8000, 0.25)
+    mean_db = float(np.mean(win_db)) if len(win_db) else -99.0
+    peak = float(np.max(np.abs(pcm)))
+    peak_db = 20.0 * math.log10(peak + 1e-12)
+    check("audio-present-sane",
+          -45.0 < mean_db < -3.0 and peak_db > -30.0,
+          f"(mean {mean_db:.1f} dB, peak {peak_db:.1f} dB)")
+    # --- voice lead-in (voice track) + tail / end card (mix) ---
+    if voice_wav and os.path.exists(voice_wav):
+        vpcm = _audio_pcm(voice_wav)
+        lead = vpcm[:int(0.20 * 8000)]
+        lead_max = float(np.max(np.abs(lead))) if len(lead) else 0.0
+        lead_db = 20.0 * math.log10(lead_max + 1e-12)
+        check("voice-lead-in (first 0.2s quiet, < -30 dB)",
+              lead_db < -30.0, f"(max {lead_db:.1f} dB)")
+    is_chat = bool(prof.get("chat"))
+    tail = pcm[int(max(0.0, dur - 1.0) * 8000):]
+    tail_max = float(np.max(np.abs(tail))) if len(tail) else 0.0
+    tail_db = 20.0 * math.log10(tail_max + 1e-12)
+    if is_chat:
+        # chat end card holds ~1.8s after the voice: it must have
+        # MUSIC (not dead silence — the old "last 4s silent" defect)
+        check("ending-not-silent (end card has music, > -45 dB)",
+              tail_db > -45.0, f"(last 1s max {tail_db:.1f} dB)")
+        check("voice-tail-or-endcard", True, "(chat: end card)")
+    else:
+        check("voice-tail-or-endcard",
+              tail_db > -30.0,
+              f"(last 1s max {tail_db:.1f} dB)")
+        end = pcm[int(max(0.0, dur - 0.25) * 8000):]
+        end_max = float(np.max(np.abs(end))) if len(end) else 0.0
+        end_db = 20.0 * math.log10(end_max + 1e-12)
+        check("ending-fades-out (last 0.25s < -15 dB)",
+              end_db < -15.0, f"(max {end_db:.1f} dB)")
+    # --- dead air: no silent stretch > 1.5s mid-video (first 0.35s
+    #     lead-in and last 0.5s excluded). A pro edit never leaves
+    #     the viewer in silence.
+    win01 = _window_rms_db(pcm, 8000, 0.10)
+    dead = False
+    dead_at = None
+    if len(win01):
+        silent = win01 < -45.0
+        run_len = 0
+        start_idx = int(0.35 / 0.10)
+        end_idx = max(start_idx, len(silent) - 5)
+        for i in range(start_idx, end_idx):
+            run_len = run_len + 1 if silent[i] else 0
+            if run_len > 15:
+                dead = True
+                dead_at = i * 0.10
+                break
+    check("dead-air (no silent stretch > 1.5s mid-video)",
+          not dead,
+          f"(silent gap at {dead_at:.1f}s)" if dead else "")
+    # --- music low under the voice (needs word timings): the bed
+    #     must be AUDIBLE in gaps but clearly BELOW the voice.
+    if timings:
+        try:
+            v_db, g_db = [], []
+            for i, db in enumerate(win_db):
+                t = (i + 0.5) * 0.25
+                in_voice = any(s - 0.1 <= t <= e + 0.1
+                               for s, e in timings)
+                (v_db if in_voice else g_db).append(db)
+            if v_db and g_db:
+                v_med = float(np.median(v_db))
+                g_med = float(np.median(g_db))
+                check("music-low-under-voice (bed audible but "
+                      "below voice)",
+                      6.0 <= (v_med - g_med) <= 40.0,
+                      f"(voice {v_med:.1f} dB, gaps {g_med:.1f} dB)")
+            else:
+                check("music-low-under-voice", True,
+                      "(no gaps to measure — continuous voice)")
+        except Exception as e:
+            check("music-low-under-voice (check failed)", False,
+                  str(e)[:80])
+    # --- SFX at key moments: a pro editor puts a sting on the
+    #     hook, punchline, twist, reveal. High-band energy must
+    #     spike at >= half the key moments (min 1). Fails only if
+    #     NO key moment has an audible sting.
+    if sfx_events:
+        try:
+            hb = _highband_rms(pcm, 8000)
+            spikes = 0
+            for t, _label in sfx_events:
+                ci = int(t / 0.05)
+                base = hb[max(0, ci - 30):max(1, ci - 10)]
+                evt = hb[ci:ci + 5]
+                if len(base) and len(evt):
+                    b = float(np.median(base)) + 1e-9
+                    e = float(np.max(evt))
+                    if e > 1.4 * b:
+                        spikes += 1
+            need = max(1, len(sfx_events) // 2)
+            check("sfx-at-key-moments (sting on hook/punchline/"
+                  "twist/reveal)",
+                  spikes >= need,
+                  f"({spikes}/{len(sfx_events)} key moments spiked)")
+        except Exception as e:
+            check("sfx-at-key-moments (check failed)", False,
+                  str(e)[:80])
+    # --- MAX ANIMATION: no static frames, no stills, no dead
+    #     stretch anywhere. Frame pairs 0.4s apart are sampled
+    #     across the WHOLE video; the median pair must move and at
+    #     most one pair may be near-static. (Ken Burns / bounce /
+    #     waveform / scroll / layer reveals all move continuously.)
+    try:
+        diffs = []
+        for frac in (0.08, 0.20, 0.32, 0.44, 0.56, 0.68, 0.80, 0.92):
+            t0 = dur * frac
+            a = _frame_gray(mp4, t0)
+            b = _frame_gray(mp4, min(dur - 0.05, t0 + 0.4))
+            if a is not None and b is not None:
+                diffs.append(float(np.mean(np.abs(a - b))))
+        if diffs:
+            med = float(np.median(diffs))
+            n_static = sum(1 for d in diffs if d < 0.3)
+            check("movement (every part of the video moves — "
+                  "max animation, no stills)",
+                  med > 0.8 and n_static <= 1,
+                  f"(median pair diff {med:.2f}, "
+                  f"static pairs {n_static}/{len(diffs)})")
+        else:
+            check("movement (frames unreadable)", False, "")
+    except Exception as e:
+        check("movement (check failed)", False, str(e)[:80])
+    # --- pace (fast cuts, no lingering): ffmpeg scene detection
+    #     in ONE call — cuts must keep coming through the video.
+    #     Lenient thresholds (a cut every ~5s, max gap 8s) so
+    #     crossfades and handheld wobble never false-fail it; a
+    #     video that truly lingers on one visual fails.
+    try:
+        cuts = _scene_cuts(mp4)
+        if dur > 5.0:
+            gaps = [cuts[0]] + [b - a for a, b in zip(cuts, cuts[1:])] \
+                + [dur - cuts[-1]] if cuts else [dur]
+            max_gap = max(gaps) if gaps else dur
+            need = max(3, int(dur / 5))
+            check("pace-fast (quick cuts, no lingering)",
+                  len(cuts) >= need and max_gap <= 8.0,
+                  f"({len(cuts)} cuts, max gap {max_gap:.1f}s)")
+        else:
+            check("pace-fast (quick cuts, no lingering)", True,
+                  "(video too short to measure cuts)")
+    except Exception as e:
+        check("pace-fast (check failed)", False, str(e)[:80])
+    # --- first frame hooky: the opening frame must GRAB attention
+    #     (colour + contrast + a bright focal area). Lenient
+    #     thresholds — only a flat grey/dull opening fails. Dark
+    #     creepy (Forgotten Version) passes via its bright focal
+    #     area (flashlight) + contrast.
+    try:
+        rgb = _frame_rgb(mp4, 0.3)
+        if rgb is not None:
+            mx = rgb.max(axis=2)
+            mn = rgb.min(axis=2)
+            sat = np.mean((mx - mn) / np.maximum(mx, 1.0))
+            lum = rgb.mean(axis=2)
+            lum_std = float(np.std(lum))
+            bright = float(np.mean(lum > 180))
+            check("first-frame-hooky (colour + contrast + bright "
+                  "focal area)",
+                  lum_std >= 15.0 and (sat >= 0.05 or bright >= 0.02),
+                  f"(sat {sat:.2f}, contrast {lum_std:.1f}, "
+                  f"bright {bright:.0%})")
+        else:
+            check("first-frame-hooky (frame unreadable)", False, "")
+    except Exception as e:
+        check("first-frame-hooky (check failed)", False, str(e)[:80])
+    # --- header overlap (chat only): the fixed header strip must
+    #     NOT change late in the video — scrolling chat bleeding
+    #     into it is the defect the user rejected twice.
+    if is_chat:
+        try:
+            h1 = _frame_gray(mp4, dur * 0.05)
+            h2 = _frame_gray(mp4, dur * 0.75)
+            if h1 is not None and h2 is not None:
+                strip = int(h1.shape[0] * 0.12)
+                d = float(np.mean(np.abs(h1[:strip] - h2[:strip])))
+                check("header-no-overlap (chat never bleeds into "
+                      "the fixed header)",
+                      d < 8.0, f"(header strip diff {d:.2f})")
+            else:
+                check("header-no-overlap (frames unreadable)", False, "")
+        except Exception as e:
+            check("header-no-overlap (check failed)", False,
+                  str(e)[:80])
+    # --- captions / pill / quote-ban (POV + Forgotten Version) ---
+    ass_text = ""
+    if ass_path and os.path.exists(ass_path):
+        try:
+            ass_text = open(ass_path, encoding="utf-8",
+                            errors="replace").read()
+        except Exception:
+            ass_text = ""
+    if prof.get("pov_style") or prof.get("pov_hook"):
+        flat = ass_text.replace("\\N", " ")
+        check("caption-styles (Hook + Caption + Tease present, "
+              "never Quote)",
+              "Style: Hook" in ass_text
+              and "Style: Caption" in ass_text
+              and "Style: Tease" in ass_text
+              and "Style: Quote" not in ass_text,
+              "")
+        pill = (script.get("pill") or prof.get("pov_pill") or "")
+        check("pill-present (Part 1 + pill label on screen)",
+              "Part 1" in flat and (not pill or pill in flat),
+              f"(pill {pill!r})")
+        if ass_path:
+            fit_fn = _g("captions_fit_ass")
+            if fit_fn is not None:
+                try:
+                    fits, bad = fit_fn(ass_path, prof)
+                    check("captions-fit-frame (no overflow)",
+                          fits, f"({bad[:2]})" if bad else "")
+                except Exception as e:
+                    check("captions-fit-frame (check failed)", False,
+                          str(e)[:80])
+    elif ass_path and ass_text:
+        check("caption-styles (never Quote)",
+              "Style: Quote" not in ass_text, "")
+    # --- debate + tease: every video ends with a spoken + shown
+    #     next-video tease (universal rule, all channels).
+    debate = (script.get("debate_question") or "").strip()
+    tease = (script.get("tease") or "").strip()
+    tease_seen = False
+    if tease:
+        frag = tease[:25]
+        if frag and (frag in ass_text.replace("\\N", " ")):
+            tease_seen = True
+        if pack_path and os.path.exists(pack_path):
+            try:
+                if frag in open(pack_path, encoding="utf-8",
+                                errors="replace").read():
+                    tease_seen = True
+            except Exception:
+                pass
+    check("debate-and-tease (debate question + next-video tease "
+          "in script and on screen)",
+          bool(debate) and bool(tease) and (tease_seen or not ass_path),
+          f"(debate {'yes' if debate else 'MISSING'}, "
+          f"tease {'shown' if tease_seen else 'in script only'})")
+    # --- topic breakout: the video must be built on a topic that
+    #     can GET VIEWS (familiar + shocking + relatable). Defense
+    #     in depth — run_bot's topic switch should already have
+    #     fixed a weak topic; if it still scores low here, the
+    #     video does not ship (user: only post Shorts that get
+    #     views). No automatic post-render fix exists, so this is
+    #     fatal by design.
+    _topic = topic or script.get("title") or ""
+    _tscore, _treasons = score_topic(_topic, script,
+                                     bank_topics=bank_topics)
+    check("topic-breakout (familiar + shocking + relatable)",
+          _tscore >= BREAKOUT_PASS_SCORE,
+          f"({_tscore}/100: {'; '.join(_treasons)})")
+    # --- brand consistency: same style, same colours, same
+    #     format, same branding — every channel, every time.
+    _bok, _bres = check_brand(prof, script, mp4, ass_path, pack_path)
+    results.extend(_bres)
+    # --- black segments + thumbnail/pack ---
+    try:
+        r = _run(f'ffmpeg -v info -i "{mp4}" -vf '
+                 f'"blackdetect=d=0.5:pic_th=0.98:pix_th=0.10" -f null -',
+                 check=False)
+        blacks = len(re.findall(r"black_start", r.stderr or ""))
+        check("no-long-black", blacks == 0, f"({blacks} found)")
+    except Exception as e:
+        check("no-long-black (check failed)", False, str(e)[:80])
+    ok = all(r["passed"] for r in results)
+    print(format_report(results))
+    return ok, results
+
+
+# ============================================================
+# RETRY DRIVER — build, check, fix, re-check (max 2 attempts)
+# ============================================================
+def run_with_retries(build_fn, check_fn, label, max_attempts=2):
+    """Attempt build_fn() -> check_fn(result) up to max_attempts.
+    On a failed check with a fixable failure, log loudly and retry
+    the build once. Returns (result, check_results, attempts).
+    Raises SelfCheckError if all attempts fail the check."""
+    last_results = []
+    last_err = None
+    for attempt in range(1, max_attempts + 1):
+        try:
+            result = build_fn()
+        except Exception as e:
+            last_err = e
+            _log(f"!!! SELF-CHECK [{label}] build attempt {attempt} "
+                 f"CRASHED ({e}) !!!")
+            if attempt >= max_attempts:
+                raise
+            continue
+        try:
+            ok, results = check_fn(result)
+        except Exception as e:
+            last_err = e
+            _log(f"!!! SELF-CHECK [{label}] check attempt {attempt} "
+                 f"CRASHED ({e}) !!!")
+            if attempt >= max_attempts:
+                raise
+            continue
+        last_results = results
+        if ok:
+            if attempt > 1:
+                _log(f"SELF-CHECK [{label}]: PASS after "
+                     f"{attempt} attempts (self-fixed).")
+            return result, results, attempt
+        failed = [r for r in results if not r["passed"]]
+        fixable = [r for r in failed if r.get("fixable")]
+        _log(f"!!! SELF-CHECK [{label}] attempt {attempt} FAILED: "
+             + "; ".join(r["name"] for r in failed)
+             + (f" — fixable: "
+                + ", ".join(sorted(set(r["fix"] for r in fixable)))
+                if fixable else " — NO automatic fix, failing loud.")
+             + " !!!")
+        if not fixable or attempt >= max_attempts:
+            raise SelfCheckError(
+                f"SELF-CHECK FAILED [{label}]: "
+                + "; ".join(r["name"] for r in failed),
+                results)
+    raise SelfCheckError(f"SELF-CHECK FAILED [{label}]", last_results)
+
+# ============================================================
+# MUSE-QUALITY BOT  |  PART 3
+# Captions, shot planning, FFmpeg assembly, thumbnail,
+# upload pack, QC + AI 2D animation (AnimateDiff).
+# Run this cell to build the final video.
+# ============================================================
+import os, json, re, time, math, random, subprocess, shlex
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageEnhance, ImageFilter
 
@@ -3579,6 +4907,14 @@ def build_overlays_ass(script, timings, prof, path):
 # (never repetitive zooming) and a different transition.
 # ============================================================
 MOTIONS_SHORTS = ["zin", "zout", "panl", "panr", "hold"]
+MOTIONS_DIAGRAM = ["zin", "zout", "panl", "panr"]  # Loss Leader
+# isometric diagrams: NO "hold" — the diagram must always be
+# travelling (layer reveals, zoom pulse, whip cuts). Fast + snappy
+# (user direction, 2026-12-08): quick reveals, tight cuts, never
+# linger on one layer. The layer-by-layer BUILD comes from the
+# scene sequence itself (each scene's image shows the diagram with
+# one more layer revealed) + the money amount popping in as a
+# callout/emphasis shake at that scene.
 MOTIONS_FV = ["zin", "zout", "panl"]          # slow, calm
 # Forgotten Version POV long-form: same slow, calm base as FV, but
 # with pans in BOTH directions (more travel = less slideshow feel).
@@ -3608,6 +4944,8 @@ def plan_shots(script, words, timings, prof):
         motions = MOTIONS_FV_POV
     elif prof["kind"] == "longform":
         motions = MOTIONS_FV
+    elif prof.get("diagram_style"):
+        motions = MOTIONS_DIAGRAM
     else:
         motions = MOTIONS_SHORTS
     mi = 0
@@ -5323,10 +6661,12 @@ def _grid_timeline(lines):
 
 def _grid_fetch_panels(slots, prof):
     """Fresh FLUX panel images for the GRID format (one per slot
-    character). Uses the same Gradio -> HF -> Perchance chain as
-    fetch_scene_image. Any total failure writes a placeholder and
-    is recorded in _PLACEHOLDER_SCENES (the QC gate fails the run
-    — a bad video is never shipped). Returns (panels, placeholders)."""
+    character). Uses the same Cloudflare -> Gradio -> HF ->
+    Perchance chain as fetch_scene_image (Cloudflare first —
+    same FLUX model, same quality). Any total failure writes a
+    placeholder and is recorded in _PLACEHOLDER_SCENES (the QC
+    gate fails the run — a bad video is never shipped). Returns
+    (panels, placeholders)."""
     global _PLACEHOLDER_SCENES
     _PLACEHOLDER_SCENES = []
     panels = {}
@@ -5339,14 +6679,32 @@ def _grid_fetch_panels(slots, prof):
             "text, no words, no letters, no signage")
         raw = os.path.join(out_dir, f"panel_{name.lower()}.png")
         ok = False
-        for fn in (gradio_space_image, hf_image, perchance_image):
+        # Same chain as fetch_scene_image, each source called with
+        # its own signature (the old tuple loop passed seed= to
+        # hf_image and vertical= to perchance_image, which both
+        # raised TypeError and were silently skipped — HF and
+        # Perchance never actually ran for panels).
+        try:
+            ok = cloudflare_image(prompt, raw, vertical=True,
+                                  seed=2000 + idx * 17)
+        except Exception as e:
+            log(f"Panel {name}: cloudflare_image error: {e}")
+        if not ok:
             try:
-                if fn(prompt, raw, vertical=True,
-                      seed=2000 + idx * 17):
-                    ok = True
-                    break
+                ok = gradio_space_image(prompt, raw, vertical=True,
+                                        seed=2000 + idx * 17)
             except Exception as e:
-                log(f"Panel {name}: {fn.__name__} error: {e}")
+                log(f"Panel {name}: gradio_space_image error: {e}")
+        if not ok:
+            try:
+                ok = hf_image(prompt, raw, vertical=True)
+            except Exception as e:
+                log(f"Panel {name}: hf_image error: {e}")
+        if not ok:
+            try:
+                ok = perchance_image(prompt, "portrait", raw)
+            except Exception as e:
+                log(f"Panel {name}: perchance_image error: {e}")
         if not ok:
             log(f"!!! Panel {name}: ALL image sources failed — placeholder.")
             placeholder_image(raw, 508, 469, scene_idx=idx)
@@ -6190,6 +7548,35 @@ def _grid_run_finish(prof, final_mp4, thumb, pack_path, total_dur,
     No extra ffmpeg watermark: the GROUP CHAT TV branding is
     baked into the frames (the channel's own logo, blended)."""
     pack = write_upload_pack(SCRIPT, prof, final_mp4, thumb, pack_path)
+    fmt = "grid" if "GRID" in fmt_label else "phone"
+    # ---- SELF-CHECK (locked reference checklist) BEFORE the QC
+    # gate: format, movement, header overlap, end-card music,
+    # debate+tease. A fail raises SelfCheckError — run_chat_bot
+    # retries the format once, then fails loud. It NEVER falls
+    # through to the scrapped bubbles format for Shorts.
+    sc_ok, sc_results = check_video(
+        final_mp4, prof, total_dur, requested_dur=DURATION_S,
+        ass_path=None, voice_wav=OUT + "/audio/voice_proc.wav",
+        placeholder_scenes=placeholders,
+        render_format=fmt, intended_format=fmt,
+        script=SCRIPT,
+        timings=[(a + 0.25, b + 0.25) for a, b in (TIMINGS or [])],
+        pack_path=pack_path, topic=TOPIC,
+        bank_topics=(TOPIC_BANK.get(CHANNEL)
+                     or TOPIC_BANK["what-if-only"]))
+    if not sc_ok:
+        log(f"!!! {fmt_label} SELF-CHECK FAILED — deleting outputs "
+            f"so no bad artifact ships. !!!")
+        for f in (final_mp4, thumb, pack_path):
+            try:
+                os.remove(f)
+            except Exception:
+                pass
+        raise SelfCheckError(
+            f"SELF-CHECK FAILED [{fmt_label}]: "
+            + "; ".join(r["name"] for r in sc_results
+                        if not r["passed"]),
+            sc_results)
     qc_ok, qc_reasons = qc_video(
         final_mp4, total_dur, thumb, pack_path, prof,
         ass_path=None, voice_wav=OUT + "/audio/voice_proc.wav",
@@ -6211,7 +7598,7 @@ def _grid_run_finish(prof, final_mp4, thumb, pack_path, total_dur,
     print("QC:     PASS")
     print("=============================================")
     return {"video": final_mp4, "thumb": thumb, "pack": pack_path,
-            "qc_ok": qc_ok}
+            "qc_ok": qc_ok, "format": fmt, "selfcheck_ok": sc_ok}
 
 
 def run_grid_bot(prof):
@@ -6271,26 +7658,39 @@ def run_chat_bot(prof):
         return run_chat_bot_bubbles(prof)
     fmt = (os.environ.get("CHAT_FORMAT", "")
            or prof.get("chat_format") or "phone").strip().lower()
-    if fmt == "grid":
-        try:
-            return run_grid_bot(prof)
-        except Exception as e:
-            log(f"!!! GRID CALL render failed ({e}) — falling back to PHONE CHAT. !!!")
+    order = ["phone", "grid"] if fmt != "grid" else ["grid", "phone"]
+    runners = {"phone": run_phone_chat_bot, "grid": run_grid_bot}
+    # SELF-CHECK + SELF-FIX (user 2026-12-08): each reference
+    # format gets up to 2 attempts (render + self-check). A crash
+    # OR a self-check fail retries the SAME format once — the live
+    # run 48058304711 proved why: phone crashed (shlex NameError),
+    # grid crashed the same way, and the bot silently shipped the
+    # SCRAPPED bubbles format. That must never happen again: if
+    # BOTH reference formats fail after retries, the run FAILS
+    # LOUD instead of shipping bubbles for Shorts.
+    errors = []
+    for fmt_name in order:
+        for attempt in (1, 2):
             try:
-                return run_phone_chat_bot(prof)
-            except Exception as e2:
-                log(f"!!! PHONE CHAT failed ({e2}) — falling back to BUBBLES. !!!")
-                return run_chat_bot_bubbles(prof)
-    # phone (default)
-    try:
-        return run_phone_chat_bot(prof)
-    except Exception as e:
-        log(f"!!! PHONE CHAT render failed ({e}) — falling back to GRID CALL. !!!")
-        try:
-            return run_grid_bot(prof)
-        except Exception as e2:
-            log(f"!!! GRID CALL failed ({e2}) — falling back to BUBBLES. !!!")
-            return run_chat_bot_bubbles(prof)
+                return runners[fmt_name](prof)
+            except SelfCheckError as e:
+                log(f"!!! SELF-CHECK: {fmt_name} attempt {attempt} "
+                    f"FAILED ({'; '.join(e.failed)}) — "
+                    + ("retrying the same format once."
+                       if attempt == 1 else "giving up on this format."))
+                errors.append(f"{fmt_name}#{attempt}: "
+                              + "; ".join(e.failed))
+            except Exception as e:
+                log(f"!!! {fmt_name.upper()} render attempt {attempt} "
+                    f"failed ({str(e)[:140]}) — "
+                    + ("retrying the same format once."
+                       if attempt == 1 else "giving up on this format."))
+                errors.append(f"{fmt_name}#{attempt}: {str(e)[:120]}")
+    raise RuntimeError(
+        "SELF-CHECK FAILED: phone + grid both failed after retries "
+        f"({'; '.join(errors)}). Chat bubbles is SCRAPPED for "
+        "Shorts — failing loud instead of shipping the rejected "
+        "format. Fix the cause and re-run.")
 
 
 def run_chat_bot_bubbles(prof):
@@ -6353,6 +7753,33 @@ def run_chat_bot_bubbles(prof):
                    prof, thumb)
     pack_path = f"{final_dir}/{slug}-{stamp}-upload-pack.txt"
     pack = write_upload_pack(SCRIPT, prof, final_mp4, thumb, pack_path)
+    # ---- SELF-CHECK (locked reference checklist) BEFORE the QC
+    # gate — same as the grid/phone path. Long-form bubbles IS the
+    # intended format here, so the format check passes; movement,
+    # end-card, debate+tease still apply.
+    sc_ok, sc_results = check_video(
+        final_mp4, prof, total_dur, requested_dur=DURATION_S,
+        ass_path=None, voice_wav=OUT + "/audio/voice_proc.wav",
+        placeholder_scenes=[], render_format="bubbles",
+        intended_format="bubbles",
+        script=SCRIPT,
+        timings=[(a + 0.25, b + 0.25) for a, b in (TIMINGS or [])],
+        pack_path=pack_path, topic=TOPIC,
+        bank_topics=(TOPIC_BANK.get(CHANNEL)
+                     or TOPIC_BANK["what-if-only"]))
+    if not sc_ok:
+        log("!!! CHAT (long-form bubbles) SELF-CHECK FAILED — "
+            "deleting outputs so no bad artifact ships. !!!")
+        for f in (final_mp4, thumb, pack_path):
+            try:
+                os.remove(f)
+            except Exception:
+                pass
+        raise SelfCheckError(
+            "SELF-CHECK FAILED [chat long-form bubbles]: "
+            + "; ".join(r["name"] for r in sc_results
+                        if not r["passed"]),
+            sc_results)
     # ---- QC GATE (hard, same as the main path — no captions here,
     # the chat text IS the visual; no CLIP check — avatars are fixed;
     # the voice-tail check is skipped — the debate card intentionally
@@ -6380,23 +7807,28 @@ def run_chat_bot_bubbles(prof):
     print("QC:     PASS")
     print("=============================================")
     return {"video": final_mp4, "thumb": thumb, "pack": pack_path,
-            "qc_ok": qc_ok}
+            "qc_ok": qc_ok, "format": "bubbles", "selfcheck_ok": sc_ok}
 
 # ============================================================
 # AUDIO MIX — ducked music + SFX on exact cuts
 # ============================================================
-def mix_audio(voice_wav, music_wav, sfx_events, total_dur, out_path):
-    # sfx_events: list of (wav_path, time_s) in OUTPUT time
+def mix_audio(voice_wav, music_wav, sfx_events, total_dur, out_path,
+              sfx_boost=1.0, music_gain=0.10):
+    # sfx_events: list of (wav_path, time_s) in OUTPUT time.
+    # sfx_boost / music_gain: self-fix knobs — the self-check's
+    # remix retry raises SFX (inaudible stings) or lowers the bed
+    # (music masking the voice) and re-mixes instead of shipping.
     inputs = f'-i "{voice_wav}" -stream_loop -1 -i "{music_wav}"'
     for p, _ in sfx_events:
         inputs += f' -i "{p}"'
-    filt = ("[1:a]volume=0.10[m];"
+    filt = (f"[1:a]volume={music_gain}[m];"
             "[m][0:a]sidechaincompress=threshold=0.03:ratio=6:attack=100:"
             "release=600[duck];")
     amix_in = "[0:a][duck]"
     for i, (p, t) in enumerate(sfx_events):
         ms = int(round(t * 1000))
-        filt += f"[{2 + i}:a]adelay={ms}|{ms},volume=0.5[s{i}];"
+        filt += (f"[{2 + i}:a]adelay={ms}|{ms},"
+                 f"volume={0.5 * sfx_boost}[s{i}];")
         amix_in += f"[s{i}]"
     n = 2 + len(sfx_events)
     filt += f"{amix_in}amix=inputs={n}:normalize=0[aout]"
@@ -6462,6 +7894,12 @@ def write_upload_pack(script, prof, video_path, thumb_path, out_path):
         visuals_line = ("Visuals: photorealistic POV raw-footage style "
                         "(first-person, like a real phone recording — "
                         "the narrator's own eyes). ")
+    elif prof.get("diagram_style"):
+        visuals_line = ("Visuals: isometric 3D cross-section / exploded "
+                        "diagrams that explain the business from LOW "
+                        "(small) to BIG (huge) — stacked layers, money "
+                        "scale, labelled callouts, dark background with "
+                        "gold/cyan highlights. ")
     else:
         visuals_line = ("Visuals: AI-generated illustrations, animated "
                         "with motion. ")
@@ -6472,6 +7910,9 @@ def write_upload_pack(script, prof, video_path, thumb_path, out_path):
             + visuals_line
             + "Music: original procedural ambient bed (no attribution needed).")
     pack = (
+        f"CHANNEL: {prof['display']}"
+        + (f" — {prof['tagline']}" if prof.get("tagline") else "")
+        + f"\n\n"
         f"TITLE: {script.get('title','')}\n\n"
         f"DESCRIPTION:\n{desc}\n\n"
         f"HASHTAGS: {tags}\n\n"
@@ -6712,7 +8153,135 @@ def qc_video(mp4, expected_dur, thumb, pack, prof, ass_path=None,
     return ok, reasons
 
 def run_bot():
+    global TOPIC, SCRIPT, WORDS, TIMINGS, HOOK_END, PROC_DUR
     prof = PROFILE
+
+    def _rebuild_voice(prof_override=None):
+        """Re-synthesize the voice + re-process + recompute timings.
+        Used by the topic retry (new script) and the voice retry
+        (flat voice). Returns the new PROC_DUR."""
+        global WORDS, TIMINGS, HOOK_END, PROC_DUR
+        p = prof_override or prof
+        WORDS, _raw = synth_voice(SCRIPT, p,
+                                  OUT + "/audio/voice_raw.mp3")
+        TIMINGS = scene_timings(SCRIPT, WORDS, _raw)
+        HOOK_END = TIMINGS[0][1] if TIMINGS else 3.0
+        PROC_DUR = process_voice(OUT + "/audio/voice_raw.mp3",
+                                 OUT + "/audio/voice_proc.wav", HOOK_END)
+        return PROC_DUR
+
+    # ---- SELF-CHECK: topic must be a BREAKOUT topic (user: only
+    # post Shorts that GET VIEWS — #1 on all channels together).
+    # A weak/obscure topic never becomes a #1 Short: switch to the
+    # strongest unused bank topic and regenerate script + voice.
+    # Shorts only — long-form topics play by depth/evergreen rules,
+    # not the breakout score. The bot CANNOT guarantee views; it
+    # can only maximize the ingredients (familiar topic, shocking
+    # contrast, hook, retention, debate, tease).
+    _bank = TOPIC_BANK.get(CHANNEL) or TOPIC_BANK["what-if-only"]
+    if prof.get("kind") == "shorts":
+        _used = _load_used_topics(CHANNEL)
+        _done = list(_used.get(TOPIC_KEY, []))
+        _tscore, _treasons = score_topic(TOPIC, SCRIPT,
+                                         bank_topics=_bank)
+        if _tscore < BREAKOUT_PASS_SCORE:
+            _best, _bscore = pick_breakout_topic(_bank, _done)
+            if _best and _bscore > _tscore:
+                _old_topic, _old_script = TOPIC, SCRIPT
+                try:
+                    log(f"!!! SELF-CHECK: topic scored {_tscore}/100 "
+                        f"({'; '.join(_treasons)}) — too weak for a "
+                        f"breakout. Switching to stronger bank topic "
+                        f"(scores {_bscore}/100): {_best!r}. !!!")
+                    TOPIC = _best
+                    SCRIPT = generate_script(TOPIC, PROFILE, DURATION_S)
+                    _rebuild_voice()
+                    try:
+                        _record_used_topic(_used, TOPIC_KEY, TOPIC)
+                    except Exception:
+                        pass
+                    log("SELF-CHECK: new script + voice ready for "
+                        f"{TOPIC!r}.")
+                except Exception as e:
+                    log(f"!!! topic switch failed ({str(e)[:120]}) — "
+                        "keeping the original topic. !!!")
+                    TOPIC, SCRIPT = _old_topic, _old_script
+                    try:
+                        _rebuild_voice()
+                    except Exception:
+                        pass
+            else:
+                log(f"SELF-CHECK: topic scored {_tscore}/100 — weak, "
+                    "but no stronger bank topic available. Keeping it "
+                    "(best available).")
+        else:
+            log(f"SELF-CHECK: topic scores {_tscore}/100 "
+                "(breakout-ready).")
+    # ---- SELF-CHECK: every scene's image prompt must be PERFECT
+    # (user: pro-level, not generic) — specific, detailed, and
+    # matching its narration exactly (VISUAL MATCH). A weak prompt
+    # never becomes a good visual: regenerate the script ONCE and
+    # rebuild the voice. If it still fails, fail loud — no video
+    # on generic prompts.
+    _pok, _pres = check_scene_prompts(SCRIPT, prof)
+    if not _pok:
+        _bad = [r for r in _pres if not r["passed"]]
+        log("!!! SELF-CHECK: scene prompts failed ("
+            + "; ".join(f"{r['name']}: {r['detail']}" for r in _bad[:3])
+            + ") — regenerating the script once with better prompts. !!!")
+        _old_script2 = SCRIPT
+        try:
+            SCRIPT = generate_script(TOPIC, PROFILE, DURATION_S)
+            _rebuild_voice()
+        except Exception as e:
+            log(f"!!! script regen failed ({str(e)[:120]}) — keeping "
+                "the original script. !!!")
+            SCRIPT = _old_script2
+            try:
+                _rebuild_voice()
+            except Exception:
+                pass
+        _pok, _pres = check_scene_prompts(SCRIPT, prof)
+        if not _pok:
+            raise RuntimeError(
+                "SELF-CHECK FAILED: scene prompts still weak after "
+                "regen ("
+                + "; ".join([r["name"] for r in _pres
+                             if not r["passed"]][:3])
+                + ") — failing loud instead of building a video on "
+                  "generic prompts.")
+        log("SELF-CHECK: scene prompts PASS after regen (self-fixed).")
+    # ---- SELF-CHECK: voice BEFORE rendering (user: voice must be
+    # the BEST, never robotic/flat). A flat voice is caught here —
+    # the bot re-synthesizes ONCE with more speed/pitch/emphasis
+    # (rate +8, Kokoro speed x1.08) and re-checks. If it still
+    # fails, the run FAILS LOUD — no video is built on a dead voice.
+    voice_wav = OUT + "/audio/voice_proc.wav"
+    vok, vres = check_voice_wav(voice_wav)
+    if not vok:
+        log("!!! SELF-CHECK: voice failed ("
+            + "; ".join(r["name"] for r in vres if not r["passed"])
+            + ") — re-synthesizing once with more speed/pitch/"
+              "emphasis. !!!")
+        try:
+            prof2 = dict(prof)
+            prof2["rate_pct"] = min(30, int(prof.get("rate_pct", 10)) + 8)
+            prof2["kokoro_speed"] = round(
+                float(prof.get("kokoro_speed", 1.0)) * 1.08, 2)
+            _rebuild_voice(prof2)
+        except Exception as e:
+            log(f"!!! voice re-synthesis crashed ({str(e)[:120]}) — "
+                "keeping the original voice. !!!")
+        vok, vres = check_voice_wav(voice_wav)
+        if not vok:
+            raise RuntimeError(
+                "SELF-CHECK FAILED: voice still flat/robotic after "
+                "re-synthesis ("
+                + "; ".join(r["name"] for r in vres
+                            if not r["passed"])
+                + ") — failing loud instead of building a video on "
+                  "a dead voice.")
+        log("SELF-CHECK: voice PASS after re-synthesis (self-fixed).")
     if prof.get("chat"):
         return run_chat_bot(prof)
     vertical = prof["height"] > prof["width"]
@@ -6769,6 +8338,24 @@ def run_bot():
                     _PLACEHOLDER_SCENES.append(i)
         mark("images", "FALLBACK", "stage crashed, placeholders used")
     placeholder_summary()
+    # ---- SELF-FIX: placeholder scenes get ONE re-fetch with fresh
+    # seeds before rendering (a transient Gradio/Perchance failure
+    # should not doom the run — and a placeholder that survives
+    # this retry fails the self-check + QC gate after rendering).
+    if _PLACEHOLDER_SCENES:
+        retry_scenes = list(_PLACEHOLDER_SCENES)
+        log(f"  SELF-FIX: re-fetching placeholder scenes "
+            f"{retry_scenes} once...")
+        for i in retry_scenes:
+            try:
+                img_files[i] = fetch_scene_image(
+                    i, SCRIPT["scenes"][i], prof, vertical, W, H,
+                    regen=True)
+                log(f"  scene {i}: re-fetch OK")
+            except Exception as e:
+                log(f"  scene {i}: re-fetch failed ({str(e)[:80]}) — "
+                    "placeholder stands.")
+        placeholder_summary()
     # ---- CLIP relevance: regenerate low scorers (max 2 retries each) ----
     try:
         img_files, clip_low = clip_check_images(
@@ -6812,6 +8399,28 @@ def run_bot():
     shots = plan_shots(SCRIPT, WORDS, TIMINGS, prof)
     log(f"Planned {len(shots)} shots "
         f"(pace {prof.get('pace_s') or 'variable/story-driven'}s).")
+    # ---- SELF-CHECK: shot plan must be FAST (user: fast-paced,
+    # quick cuts, no lingering). A slow plan is fixed BEFORE
+    # rendering — re-plan once with a tighter pace; still slow =
+    # fail loud.
+    _ppok, _ppres = check_shot_pace(shots, prof)
+    if not _ppok:
+        log("!!! SELF-CHECK: shot pace too slow ("
+            + "; ".join(r["detail"] for r in _ppres)
+            + ") — re-planning once with a tighter pace. !!!")
+        _prof_pace = dict(prof)
+        _prof_pace["pace_s"] = min(prof.get("pace_s") or 2.2, 2.2)
+        _prof_pace["max_shot_s"] = min(
+            prof.get("max_shot_s") or 12.0, 10.0)
+        shots = plan_shots(SCRIPT, WORDS, TIMINGS, _prof_pace)
+        _ppok, _ppres = check_shot_pace(shots, prof)
+        if not _ppok:
+            raise RuntimeError(
+                "SELF-CHECK FAILED: shot pace still too slow after "
+                "re-plan ("
+                + "; ".join(r["detail"] for r in _ppres)
+                + ") — failing loud instead of rendering a slow video.")
+        log("SELF-CHECK: shot pace PASS after re-plan (self-fixed).")
     mark("shot-plan", "ok", f"{len(shots)} shots")
     # ---- POV phone overlay (It Happened To Me): the phone appears
     # ONLY on scenes where it DOES something (records / shows
@@ -6996,6 +8605,105 @@ def run_bot():
                 f"DESCRIPTION:\n{SCRIPT.get('description', '')}\n")
         open(pack_path, "w").write(pack)
         mark("thumb+pack", "FALLBACK", "minimal pack")
+    # ---- SELF-CHECK (locked reference checklist) BEFORE the QC
+    # gate: format, movement (max animation — no stills anywhere),
+    # first-frame hookiness, voice expressiveness, SFX at key
+    # moments, music low under the voice, caption/pill styles,
+    # debate+tease, placeholders, dead air. ONE repair pass on
+    # fixable failures (re-make bed + re-mix with boosted SFX,
+    # re-concat + re-mux for duration/tail), then re-check. Still
+    # failing = fail loud, never ship.
+    key_events = []
+    for sh in shots:
+        _si = sh.get("scene")
+        _sc = (SCRIPT.get("scenes") or [])[_si] \
+            if isinstance(_si, int) and _si < len(SCRIPT.get("scenes") or []) \
+            else {}
+        if sh.get("sfx") in ("hit", "ding") or _sc.get("twist"):
+            key_events.append((sh["start"], sh.get("sfx", "key")))
+    if shots:
+        key_events.insert(0, (shots[0]["start"], "hook"))
+    key_events = key_events[:6]
+    expected = PROC_DUR
+    sc_ok, sc_results = check_video(
+        final_mp4, prof, expected, requested_dur=DURATION_S,
+        ass_path=(ass_path if (prof["kind"] == "shorts"
+                               or prof.get("longform_captions"))
+                  else None),
+        voice_wav=OUT + "/audio/voice_proc.wav",
+        placeholder_scenes=list(_PLACEHOLDER_SCENES),
+        scene_images=img_files, script=SCRIPT,
+        timings=[(a + 0.25, b + 0.25) for a, b in (TIMINGS or [])],
+        sfx_events=key_events, pack_path=pack_path,
+        topic=TOPIC, bank_topics=_bank)
+    if not sc_ok:
+        _failed = [r for r in sc_results if not r["passed"]]
+        _fixes = sorted(set(r["fix"] for r in _failed if r.get("fixable")))
+        log("!!! SELF-CHECK FAILED ("
+            + "; ".join(r["name"] for r in _failed)
+            + ") — attempting ONE repair pass: "
+            + (", ".join(_fixes) if _fixes else "no automatic fix")
+            + ". !!!")
+        _repaired = False
+        if _fixes:
+            try:
+                if ("remix_audio" in _fixes
+                        or "remix_audio_boosted" in _fixes
+                        or "retry_concat" in _fixes):
+                    try:
+                        music_path = make_music_bed(
+                            OUT + "/audio/music.wav", seconds=72)
+                    except Exception:
+                        pass
+                    if "retry_concat" in _fixes:
+                        _retry_once(
+                            lambda: concat_xfade(shot_files, trans,
+                                                 durs, silent_v),
+                            "concat-repair")
+                        total_dur = ffprobe_duration(silent_v)
+                    _sfx_boost = 2.0 if "remix_audio_boosted" in _fixes \
+                        else 1.0
+                    _retry_once(
+                        lambda: mix_audio(
+                            OUT + "/audio/voice_proc.wav", music_path,
+                            sfx_events, total_dur, audio_mix,
+                            sfx_boost=_sfx_boost, music_gain=0.07),
+                        "audio-mix-repair")
+                    _retry_once(lambda: run(cmd), "final-mux-repair")
+                    _repaired = True
+            except Exception as e:
+                log(f"!!! repair pass crashed ({str(e)[:120]}) — "
+                    "failing loud. !!!")
+        if _repaired:
+            sc_ok, sc_results = check_video(
+                final_mp4, prof, expected, requested_dur=DURATION_S,
+                ass_path=(ass_path if (prof["kind"] == "shorts"
+                                       or prof.get("longform_captions"))
+                          else None),
+                voice_wav=OUT + "/audio/voice_proc.wav",
+                placeholder_scenes=list(_PLACEHOLDER_SCENES),
+                scene_images=img_files, script=SCRIPT,
+        timings=[(a + 0.25, b + 0.25) for a, b in (TIMINGS or [])],
+                sfx_events=key_events, pack_path=pack_path,
+                topic=TOPIC, bank_topics=_bank)
+        if not sc_ok:
+            log("!!! SELF-CHECK FAILED after repair — deleting "
+                "outputs so no bad artifact ships. !!!")
+            for f in (final_mp4, thumb, pack_path):
+                try:
+                    os.remove(f)
+                except Exception:
+                    pass
+            _summary(False, [r["name"] for r in sc_results
+                             if not r["passed"]])
+            raise SelfCheckError(
+                "SELF-CHECK FAILED: "
+                + "; ".join(r["name"] for r in sc_results
+                            if not r["passed"]),
+                sc_results)
+        mark("selfcheck", "PASS (repaired)")
+    else:
+        mark("selfcheck", "PASS")
     # ---- QC GATE (hard): fail = delete outputs + raise, never ship ----
     # expected = PROC_DUR = the PROCESSED VOICE duration (+0.25s
     # lead-in). This is deliberately NOT the video's own duration:

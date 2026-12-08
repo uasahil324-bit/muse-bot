@@ -15,8 +15,10 @@ that file. Instead it:
      DURATION_S / WATERMARK, with the same defaults as the Colab CONFIG),
   2. when TOPIC is empty, the bot researches a fresh topic itself
      via Groq (filtered against used_topics.json so topics never
-     repeat — the file is persisted between runs by the workflow's
-     actions/cache step) and falls back to its built-in bank if
+     repeat — the file is persisted between runs by the workflow:
+     parallel matrix jobs read it read-only and each writes its own
+     per-job copy into output/, and a merge job combines them back
+     into the shared cache) and falls back to its built-in bank if
      research fails. A TOPIC given in the workflow input is used
      as-is (and recorded in used_topics.json too),
   3. loads muse_bot.py, patches ONLY the two Colab paths
@@ -43,9 +45,11 @@ Usage:
     GROQ_API_KEY=... python3 run_github.py
     python3 run_github.py --self-test   # no keys/network needed
 """
+import base64
 import json
 import os
 import re
+import shutil
 import sys
 import time
 
@@ -70,20 +74,25 @@ def log(msg):
     print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)
 
 
-# Scheduled runs pick the channel from the UTC hour (9 runs/day:
-# 3 Loss Leader + 3 Chat Stories + 3 It Happened To Me), ALL made in
-# the early morning so Sahil always has the full day's videos ready
-# BEFORE the first posting time (user: "time se pehle 3 video ready
-# ho mere paas hmesha"). Loss Leader batch first (05/06/07 UTC),
-# then the Chat Stories batch (08/09/10 UTC), then the Relationship
-# Stories batch (11/12/13 UTC) — the three channels stay separate.
-# All 9 videos are ready by ~08:15 ET (the 13:00 UTC run finishes
-# ~13:08-13:25 UTC = 08:08-08:25 ET, so ~08:15 ET typically and
-# ~08:25 ET at the latest if a run is slow), before the 09:00 ET
-# first It Happened To Me post. Manual dispatch
+# PARALLEL MATRIX schedule (user 2026-12-08: "Same repo, parallel
+# runs (matrix) — best!"). ONE cron (05:00 UTC) fires a 3x3 matrix:
+# 3 channels (Loss Leader, Chat Stories, It Happened To Me) x 3 slots
+# = 9 Shorts, ALL made AT ONCE in parallel on separate runners
+# (public repo = 20 concurrent jobs free). ALL 5 channels are
+# priority, none secondary — What IF Only and Forgotten Version are
+# one line away in the workflow's MATRIX_CHANNELS list (uncomment to
+# schedule them; 15 Shorts/day then). Only 3 are scheduled today.
+# All 9 videos are ready by
+# ~05:15 UTC (00:15 ET), BEFORE the first posting time — the whole
+# day's batch together, so all channels post together (the BREAKOUT:
+# #1 Shorts on all channels together). The channel comes from the
+# matrix (CHANNEL env), NOT from the UTC hour any more; the hour map
+# below (SCHEDULE_CHANNELS) is kept ONLY as a fallback for a scheduled
+# run that arrives without a matrix channel. Manual dispatch
 # (workflow_dispatch) uses the channel the user picked in the
-# Actions tab. What IF Only stays hand-made and is never on the
-# schedule.
+# Actions tab (or "all" for the full 9-job matrix). What IF Only
+# stays hand-made and is never on the schedule. To add a channel,
+# add one line to the matrix in .github/workflows/bot.yml.
 SCHEDULE_CHANNELS = {5: "loss-leader", 6: "loss-leader",
                      7: "loss-leader", 8: "chat-stories",
                      9: "chat-stories", 10: "chat-stories",
@@ -95,8 +104,16 @@ SCHEDULE_CHANNELS = {5: "loss-leader", 6: "loss-leader",
 # 45-60s (median 57s for the niche) — longer than the 30s default
 # the other two channels use. Applies to SCHEDULED runs only; manual
 # dispatch uses the DURATION_S input (default 30).
+# ALL 5 channels are priority: what-if-only and
+# the-forgotten-version are listed here too (30s bot default) so the
+# matrix can schedule them the moment their line is uncommented in
+# the workflow — they are NOT scheduled today (What IF Only stays
+# hand-made for now; Forgotten Version is pending), but adding them
+# is one line, no code change here.
 SCHEDULE_DURATIONS = {"loss-leader": 30, "chat-stories": 30,
-                      "relationship-stories": 50}
+                      "relationship-stories": 50,
+                      "what-if-only": 30,
+                      "the-forgotten-version": 30}
 
 # LONG-FORM schedule (1 per channel per day, SAME channels, no new
 # account — user: "inme hi long form bhi start krte h"). Runs AFTER
@@ -130,6 +147,28 @@ def channel_for_schedule_hour(hour):
         return SCHEDULE_CHANNELS.get(int(hour), "loss-leader")
     except Exception:
         return "loss-leader"
+
+
+def resolve_scheduled_channel(env_channel, hour):
+    """Matrix scheduled run -> channel.
+
+    The matrix workflow passes the channel in the CHANNEL env var;
+    use it when it is one of the scheduled channels. Otherwise fall
+    back to the UTC-hour map (legacy hourly schedule / a run that
+    arrived without a matrix channel)."""
+    if isinstance(env_channel, str) and env_channel.strip() in SCHEDULE_DURATIONS:
+        return env_channel.strip()
+    return channel_for_schedule_hour(hour)
+
+
+def chat_format_for_slot(slot):
+    """Chat Stories format for a matrix slot: slot 2 = Grid Call,
+    slots 1 and 3 = Phone Chat (phone/grid/phone across the day, so
+    BOTH formats ship every day). Anything else -> phone."""
+    try:
+        return "grid" if int(slot) == 2 else "phone"
+    except (TypeError, ValueError):
+        return "phone"
 
 
 def load_topics():
@@ -168,9 +207,13 @@ def run_bot():
             log(f"Scheduled LONG-FORM run (UTC {hour:02d}:00) -> "
                 f"channel={channel}, {duration_s}s")
         else:
-            channel = channel_for_schedule_hour(hour)
+            # Parallel matrix: the channel comes from the matrix
+            # (CHANNEL env); the hour map is only a fallback.
+            channel = resolve_scheduled_channel(
+                os.environ.get("CHANNEL", ""), hour)
             duration_s = SCHEDULE_DURATIONS.get(channel, 30)
-            log(f"Scheduled run (UTC {hour:02d}:00) -> channel={channel}")
+            log(f"Scheduled run (matrix, UTC {hour:02d}:00) -> "
+                f"channel={channel}")
             log(f"Scheduled duration for {channel}: {duration_s}s")
     else:
         channel = os.environ.get("CHANNEL", "what-if-only").strip() or "what-if-only"
@@ -183,13 +226,19 @@ def run_bot():
         if not long_form and duration_s >= 180:
             long_form = True
     topic = os.environ.get("TOPIC", "").strip()
-    # Chat Stories format (user 2026-12-08): the schedule alternates
+    # Chat Stories format (user 2026-12-08): the matrix alternates
     # phone-chat / grid-call / phone-chat across the 3 daily chat
-    # runs (08/09/10 UTC) so BOTH formats ship every day. A manual
-    # run's CHAT_FORMAT env (workflow_dispatch input) wins; the
-    # default is phone (the @HouseholdChaos reference format).
+    # slots (slot 2 = grid) so BOTH formats ship every day. The
+    # workflow sets CHAT_FORMAT from the slot; the legacy hourly
+    # schedule alternated by hour (08/09/10 UTC). A manual run's
+    # CHAT_FORMAT env (workflow_dispatch input) wins; the default
+    # is phone (the @HouseholdChaos reference format).
     if channel == "chat-stories":
-        if sched_hour is not None:
+        # Matrix runs: the workflow already set CHAT_FORMAT from the
+        # slot (slot 2 = grid, slots 1/3 = phone) — trust it. Legacy
+        # hourly schedule (no SLOT): alternate by hour. Manual run:
+        # the dispatch input wins; default phone.
+        if sched_hour is not None and not os.environ.get("SLOT"):
             chat_fmt = {8: "phone", 9: "grid", 10: "phone"}.get(
                 sched_hour, "phone")
             os.environ["CHAT_FORMAT"] = chat_fmt
@@ -262,6 +311,22 @@ def run_bot():
     thumb = result.get("thumb", "")
     pack = result.get("pack", "")
     ok = bool(video and os.path.exists(video))
+    if ok:
+        # Parallel matrix: record THIS job's used-topics file under a
+        # per-job name inside output/ so the merge job can combine all
+        # 9 jobs' topics back into the shared cache (parallel jobs
+        # must never overwrite each other's history). Only on success
+        # — a failed run's topic was never published, so it stays
+        # available for a later retry.
+        try:
+            slot = os.environ.get("SLOT", "1").strip() or "1"
+            per_job = os.path.join(
+                "output", f"used_topics-{channel}-{slot}.json")
+            if os.path.exists(USED_FILE):
+                shutil.copy(USED_FILE, per_job)
+                log(f"Per-job used-topics saved: {per_job}")
+        except Exception as e:
+            log(f"WARNING: could not save per-job used-topics ({e})")
     print("\n================ GITHUB RUN SUMMARY ================")
     print(f"Channel:  {channel}")
     print(f"Topic:    {topic}")
@@ -365,14 +430,54 @@ def self_test():
               and "this story is fictional" not in src.lower())
         yml = open(os.path.join(HERE, ".github", "workflows",
                                 "bot.yml")).read()
-        check("workflow cron is the 9-run morning batch",
-              '"0 5,6,7,8,9,10,11,12,13 * * *"' in yml)
+        check("workflow is a parallel matrix (single 05:00 UTC cron)",
+              '"0 5 * * *"' in yml
+              and "strategy:" in yml
+              and "matrix:" in yml
+              and "fromJson(needs.plan.outputs.matrix)" in yml
+              and "fail-fast: false" in yml)
+        check("workflow has a merge-topics job (no topic-history loss)",
+              "merge-topics" in yml
+              and "cache/restore" in yml
+              and "cache/save" in yml)
+        check("workflow artifacts are per channel+slot, no global "
+              "concurrency serialising the matrix",
+              "bot-output-${{ github.run_number }}-${{ matrix.channel }}"
+              in yml
+              and "group: muse-bot\n" not in yml
+              and "muse-bot-${{ matrix.channel }}-${{ matrix.slot }}"
+              in yml)
+        # PERFECT + FAST (user 2026-12-08): parallel must NOT break
+        # per-scene prompt quality. Each matrix job is its own
+        # runner running its own bot process with its own channel /
+        # slot / topic, and the bot's Groq script writes a specific,
+        # detailed image_prompt for EVERY scene — nothing is shared
+        # or generic across jobs. The only shared file is the
+        # read-only used-topics list.
+        check("matrix is extensible to all 5 channels (one line each)",
+              "MATRIX_CHANNELS" in yml
+              and '("loss-leader", 30)' in yml
+              and '("chat-stories", 30)' in yml
+              and '("relationship-stories", 50)' in yml
+              and '("what-if-only", 30)' in yml
+              and '("the-forgotten-version", 30)' in yml)
+        check("matrix jobs keep per-scene prompt quality: each job "
+              "runs its own bot with its own channel/slot/topic (no "
+              "shared or generic prompts across jobs)",
+              "python3 run_github.py" in yml
+              and "CHANNEL: ${{ matrix.channel }}" in yml
+              and "SLOT: ${{ matrix.slot }}" in yml
+              and "TOPIC: ${{ needs.plan.outputs.topic }}" in yml
+              and '"image_prompt"' in src)
         check("workflow manual choices include relationship-stories",
               "relationship-stories" in yml)
-        check("schedule durations: relationship-stories = 50s",
+        check("schedule durations: all 5 channels listed "
+              "(relationship-stories = 50s, others 30s)",
               SCHEDULE_DURATIONS.get("relationship-stories") == 50
               and SCHEDULE_DURATIONS.get("loss-leader") == 30
-              and SCHEDULE_DURATIONS.get("chat-stories") == 30)
+              and SCHEDULE_DURATIONS.get("chat-stories") == 30
+              and SCHEDULE_DURATIONS.get("what-if-only") == 30
+              and SCHEDULE_DURATIONS.get("the-forgotten-version") == 30)
     except Exception as e:
         check(f"topic bank ({e})", False)
     finally:
@@ -453,6 +558,29 @@ def self_test():
               and channel_for_schedule_hour(12) == "relationship-stories"
               and channel_for_schedule_hour(13) == "relationship-stories"
               and channel_for_schedule_hour(3) == "loss-leader")
+        check("matrix schedule resolution: CHANNEL env wins, hour map "
+              "is the fallback; slot 2 = grid, slots 1/3 = phone; all "
+              "5 channels resolve",
+              resolve_scheduled_channel("chat-stories", 5)
+              == "chat-stories"
+              and resolve_scheduled_channel("", 8) == "chat-stories"
+              and resolve_scheduled_channel("no-such-channel", 8)
+              == "chat-stories"
+              and resolve_scheduled_channel("relationship-stories", 13)
+              == "relationship-stories"
+              and resolve_scheduled_channel("what-if-only", 5)
+              == "what-if-only"
+              and resolve_scheduled_channel("the-forgotten-version", 5)
+              == "the-forgotten-version"
+              and chat_format_for_slot("2") == "grid"
+              and chat_format_for_slot("1") == "phone"
+              and chat_format_for_slot("3") == "phone"
+              and chat_format_for_slot("") == "phone")
+        check("slot-aware topic pick exists in the bot",
+              "def _slot_pick(" in src
+              and "_slot_pick(fresh)" in src
+              and "_slot_pick(fresh_bank)" in src
+              and "_slot_pick(bank)" in src)
     except Exception as e:
         check(f"chain/motion/QC checks ({e})", False)
     # 6. QC gate simulation: a good video must PASS; a frozen silent
@@ -874,7 +1002,10 @@ def self_test():
         sys.modules["requests"] = _fake_req
         try:
             # --- HF OFF (no token, no flag): no HTTP calls at all ---
-            for _k in ("HF_TOKEN", "HF_IMAGE_ENABLED"):
+            # (Cloudflare is off here too — the CF vars are popped
+            # so the chain order asserted below is the CF-off order.)
+            for _k in ("HF_TOKEN", "HF_IMAGE_ENABLED",
+                       "CF_API_TOKEN", "CF_ACCOUNT_ID"):
                 os.environ.pop(_k, None)
             ns8 = {"__name__": "hf_sim_off", "OUT": tmp8,
                    "log": lambda m: None}
@@ -901,9 +1032,10 @@ def self_test():
                   and _calls8[0]["json"]["parameters"]
                   == {"width": 512, "height": 896}
                   and _calls8[0]["auth"] == "Bearer hf_test_token")
-            # --- HF on, landscape: 896x512; chain tries Gradio first,
-            # then HF (the stub has no requests.get, so Gradio fails
-            # and HF succeeds — the chain order is what matters) ---
+            # --- HF on, landscape: 896x512; chain (Cloudflare off)
+            #     tries Gradio first, then HF (the stub has no
+            #     requests.get, so Gradio fails and HF succeeds —
+            #     the chain order is what matters) ---
             ns8b["_USED_IMAGE_HASHES"].clear()
             _calls8.clear()
             _prof8 = {"image_style": "3D Pixar style, dramatic lighting"}
@@ -911,8 +1043,8 @@ def self_test():
                     "narration": "test narration here"}
             _res8 = ns8b["fetch_scene_image"](
                 0, _sc8, _prof8, False, 1920, 1080)
-            check("fetch_scene_image tries Gradio first, then HF "
-                  "(landscape 896x512)",
+            check("fetch_scene_image (Cloudflare off) tries Gradio "
+                  "first, then HF (landscape 896x512)",
                   os.path.exists(_res8) and len(_calls8) >= 2
                   and "gradio_api/queue/join" in _calls8[0]["url"]
                   and "FLUX.1-schnell" in _calls8[1]["url"]
@@ -923,7 +1055,8 @@ def self_test():
                 sys.modules["requests"] = _real_req
             else:
                 sys.modules.pop("requests", None)
-            for _k in ("HF_TOKEN", "HF_IMAGE_ENABLED"):
+            for _k in ("HF_TOKEN", "HF_IMAGE_ENABLED",
+                       "CF_API_TOKEN", "CF_ACCOUNT_ID"):
                 os.environ.pop(_k, None)
     except Exception as e:
         check(f"HF sim ({type(e).__name__}: {str(e)[:200]})", False)
@@ -1022,11 +1155,13 @@ def self_test():
         check(f"fail-loud sim ({type(e).__name__}: {str(e)[:200]})",
               False)
     # 10. Gradio Space image path (the 2026-12-08 image fix): the
-    # public FLUX.1-schnell Space is the PRIMARY image source (no
-    # token, no Colab); it sends HF_TOKEN as a Bearer token when
-    # set (authenticated users get more ZeroGPU quota). Local SD
-    # is gone (user will not open Colab). Static + stubbed
-    # functional tests — no network, no GPU.
+    # public FLUX.1-schnell Space is the BACKUP image source
+    # (Cloudflare Workers AI is PRIMARY since 2026-12-08 — same
+    # model, free tier, token from GitHub Secrets); Gradio needs
+    # no token and no Colab, and sends HF_TOKEN as a Bearer token
+    # when set (authenticated users get more ZeroGPU quota).
+    # Local SD is gone (user will not open Colab). Static +
+    # stubbed functional tests — no network, no GPU.
     try:
         import types as _ty10
         import tempfile as _tf10
@@ -1038,8 +1173,10 @@ def self_test():
               and "def local_sd_image(" not in p2c
               and "local_sd" not in p2c)
         _fetch10 = p2c[p2c.index("def fetch_scene_image"):]
-        check("fetch order is Gradio -> HF -> Perchance",
-              _fetch10.index("gradio_space_image(prompt")
+        check("fetch order is Cloudflare -> Gradio -> HF -> "
+              "Perchance",
+              _fetch10.index("cloudflare_image(prompt")
+              < _fetch10.index("gradio_space_image(prompt")
               < _fetch10.index("hf_image(prompt")
               < _fetch10.index("perchance_image(prompt"))
         check("gradio sends HF_TOKEN as Bearer when set",
@@ -1330,7 +1467,8 @@ def self_test():
                    '"caller": ""']))
         check("generate_script uses REL spec + normalizes POV fields "
               "for pov profiles",
-              "REL_JSON_SPEC if pov else SCRIPT_JSON_SPEC" in p1c12
+              "REL_JSON_SPEC if pov else" in p1c12
+              and "LL_JSON_SPEC if diagram else SCRIPT_JSON_SPEC" in p1c12
               and 'script["narrator"] = ("male" if nar == "male"' in p1c12
               and 'script["hook_top"] = ht.upper()[:120]' in p1c12
               and 'sc["phone_mode"] = ("call" if str(' in p1c12)
@@ -1476,10 +1614,11 @@ def self_test():
         yml13 = open(os.path.join(HERE, ".github", "workflows",
                                   "bot.yml")).read()
         check("workflow is Shorts-only (long-form lives in the separate muse-bot-longform repo)",
-              '"0 5,6,7,8,9,10,11,12,13 * * *"' in yml13
+              '"0 5 * * *"' in yml13
               and '"0 15,17,19 * * *"' not in yml13
+              and '"0 5,6,7,8,9,10,11,12,13 * * *"' not in yml13
               and "long_form" in yml13
-              and 'LONG_FORM: ${{ inputs.long_form' in yml13)
+              and 'LONG_FORM: ${{ needs.plan.outputs.long_form' in yml13)
         # functional: plan_shots splits a 50s long-form scene into
         # ~10s chunks (was: exactly 2 chunks at the midpoint, so a
         # 50s scene held one visual for 25s).
@@ -1539,8 +1678,12 @@ def self_test():
     #     Grid Call v3.2 format AND the @HouseholdChaos phone-chat
     #     format, with characters MOVING while talking (envelope-
     #     driven bounce, never static while a voice plays). Phone
-    #     chat is the DEFAULT, grid second, bubbles only as a
-    #     fallback / for long-form.
+    #     chat is the DEFAULT, grid second. SELF-CHECK UPDATE: the
+    #     dispatcher NO LONGER falls back to bubbles for Shorts —
+    #     each reference format is retried once, and if both fail
+    #     the run FAILS LOUD instead of shipping the scrapped
+    #     format (live run 48058304711 proved the silent fallback).
+    #     Bubbles survives ONLY for long-form chat.
     try:
         p1 = open(os.path.join(HERE, "src", "bot_part1.py")).read()
         check("chat profile: phone is the default format",
@@ -1567,12 +1710,16 @@ def self_test():
               and "def _grid_mix_audio(" in p3
               and "def make_grid_thumbnail(" in p3
               and "def make_phone_thumbnail(" in p3)
-        check("chat dispatcher: phone default, grid second, bubbles fallback",
+        # Dispatcher was rewritten by the self-check work (2026-12-08):
+        # each reference format gets 2 attempts; if BOTH phone and grid
+        # fail, the run FAILS LOUD instead of silently shipping the
+        # SCRAPPED bubbles format (live run 48058304711 proved why).
+        # Bubbles survive ONLY for long-form chat.
+        check("chat dispatcher: phone default, grid second, NEVER ships scrapped bubbles (fails loud)",
               'or prof.get("chat_format") or "phone"' in p3
-              and 'if fmt == "grid":' in p3
-              and "falling back to PHONE CHAT" in p3
-              and "falling back to GRID CALL" in p3
-              and "falling back to BUBBLES" in p3
+              and 'order = ["phone", "grid"] if fmt != "grid" else ["grid", "phone"]' in p3
+              and "SELF-CHECK FAILED: phone + grid both failed after retries" in p3
+              and "failing loud instead of shipping the rejected" in p3
               and 'if prof.get("_long_form"):' in p3)
         check("grid/phone music is the v3.2 sad-funny bed (A minor 104 BPM, ducked, beat-anchored)",
               "_GRID_MUSIC_SCALE = 0.40" in p3
@@ -1585,9 +1732,10 @@ def self_test():
                   os.path.join(HERE, "run_github.py")).read())
         yml14 = open(os.path.join(HERE, ".github", "workflows",
                                   "bot.yml")).read()
-        check("workflow has a chat_format dispatch input + CHAT_FORMAT env",
+        check("workflow has a chat_format dispatch input + CHAT_FORMAT env (matrix slot 2 = grid)",
               "chat_format:" in yml14
-              and "CHAT_FORMAT: ${{ inputs.chat_format" in yml14)
+              and "CHAT_FORMAT: ${{ matrix.chat_format" in yml14
+              and 'and slot == 2) else "phone"' in yml14)
         # functional: build a 3-message phone-chat + grid video from
         # a synthetic voice and prove the characters MOVE while
         # talking (frames during one speaking line differ).
@@ -1842,9 +1990,14 @@ def self_test():
               "in the script prompts, never text-only",
               "must speak the debate question" in p1c15
               and "never end in silence" in p1c15)
+        # NOTE (2026-12-08): profile strings are split across source
+        # lines ("..." "..." concatenation), so substring checks must
+        # run on the FLATTENED source or a line-split phrase will
+        # never match. _flat15 joins adjacent string literals.
+        _flat15 = re.sub(r'"\s*\n\s*"', '', p1c15)
         check("every profile's system prompt ends with a debate + "
               "tease (universal rule, all channels)",
-              all(k in p1c15 for k in
+              all(k in _flat15 for k in
                   ["tease naming the next absurd Short",
                    "debate question + a 'Tomorrow, ...' tease naming "
                    "the next",
@@ -1989,6 +2142,813 @@ def self_test():
     except Exception as e:
         check(f"FV POV / caption / handheld sim "
               f"({type(e).__name__}: {str(e)[:200]})", False)
+    # 16. LOSS LEADER ISOMETRIC DIAGRAM STYLE (2026-12-08, user
+    #     direction — 2 references: "THE HIDDEN SUBTERRANEAN
+    #     EMPIRE" (Smith & Sons $3,000 garage on top, 10 hidden
+    #     levels below, $28 BILLION secret empire) and "EXPOSED:
+    #     HOW A 15¢ BURGER BUILT A $40 BILLION EMPIRE"
+    #     (McDonald's exploded into 3 hidden systems). The visual
+    #     EXPLAINS the business from LOW (small) to BIG (huge):
+    #     isometric cross-section / exploded layers, money scale,
+    #     labelled callouts, dark background with gold/cyan
+    #     highlights. Supersedes the 3D GTA style for bot images.
+    #     REFINEMENT (same day): the diagram carries ALL its text
+    #     BAKED IN (labels, money amounts, callouts, titles — the
+    #     viewer reads the whole story from the image); it ANIMATES
+    #     by building layer by layer (progressive reveal + callout
+    #     pop-in + zoom pulse + whip cuts), FAST and snappy (pace
+    #     2.0s, no static "hold" shots). And the VISUAL MATCH rule:
+    #     every scene's image EXACTLY depicts its narration — any
+    #     named person/character appears on screen.
+    #     NOTE: profile strings are split across source lines
+    #     ("..." "..." concatenation), so checks run on the
+    #     FLATTENED source (adjacent literals joined).
+    try:
+        import re as _re16
+        _flat16 = lambda t: _re16.sub(r'"\s*\n\s*"', '', t)
+        p1c16 = _flat16(open(os.path.join(HERE, "src",
+                                          "bot_part1.py")).read())
+        p2c16 = _flat16(open(os.path.join(HERE, "src",
+                                          "bot_part2.py")).read())
+        p3c16 = _flat16(open(os.path.join(HERE, "src",
+                                          "bot_part3.py")).read())
+        _ll_style16 = _re16.search(
+            r'"loss-leader": \{.*?image_style": \(([^)]*)\)',
+            p1c16, _re16.S)
+        check("Loss Leader image_style is the isometric "
+              "cross-section / exploded diagram (layers, money scale, "
+              "callouts, gold/cyan, photorealistic 3D render, "
+              "self-explanatory)",
+              _ll_style16 is not None
+              and "isometric 3D cross-section exploded diagram" in
+              _ll_style16.group(1)
+              and "stacked layers" in _ll_style16.group(1)
+              and "money scale" in _ll_style16.group(1)
+              and "labelled callouts" in _ll_style16.group(1)
+              and "gold and cyan highlights" in _ll_style16.group(1)
+              and "photorealistic 3D render" in _ll_style16.group(1)
+              and "self-explanatory" in _ll_style16.group(1))
+        check("3D GTA is GONE from the Loss Leader style + prompt "
+              "(only the 'Supersedes' comment may mention it)",
+              "3D GTA video-game style illustration" not in p1c16
+              and "Image prompts: 3D GTA style" not in p1c16
+              and p1c16.count("3D GTA") == 1)
+        _ll_neg16 = _re16.search(
+            r'"loss-leader": \{.*?image_negative": \(([^)]*)\)',
+            p1c16, _re16.S)
+        check("LL image negative ALLOWS baked-in text (labels/amounts "
+              "are the diagram) and photorealistic, still bans "
+              "watermark",
+              _ll_neg16 is not None
+              and "photorealistic" not in _ll_neg16.group(1)
+              and "text" not in _ll_neg16.group(1)
+              and "signage" not in _ll_neg16.group(1)
+              and "watermark" in _ll_neg16.group(1))
+        check("LL profile carries the diagram_style flag + fast "
+              "pace 2.0s",
+              '"diagram_style": True' in p1c16
+              and '"pace_s": 2.0' in p1c16)
+        check("LL system prompt has the LOW-to-BIG layers rule + "
+              "both reference anchors (15c burger / $40B, $3,000 "
+              "garage / $28B) + BAKED-IN TEXT + PROGRESSIVE BUILD",
+              "LOW to BIG" in p1c16
+              and "peel back each hidden layer/system one by one" in
+              p1c16
+              and "15 cent burger built a $40 BILLION empire" in p1c16
+              and "$3,000 garage hid a $28 BILLION secret empire" in
+              p1c16
+              and "BAKED-IN TEXT" in p1c16
+              and "PROGRESSIVE BUILD" in p1c16
+              and "layers revealed UP TO that point" in p1c16
+              and "EXPLAIN the business" in p1c16)
+        check("VISUAL MATCH rule: LL prompt + shared JSON spec "
+              "require the image to EXACTLY depict its narration "
+              "(named person/character appears on screen)",
+              "VISUAL MATCH" in p1c16
+              and "that character MUST appear on screen" in p1c16
+              and "EXACTLY depicts what this scene's narration says"
+              in p1c16
+              and "LL_JSON_SPEC" in p1c16
+              and "LL_JSON_SPEC if diagram else" in p1c16)
+        check("LL long-form chapters ARE layers (low to big)",
+              "CHAPTERS ARE LAYERS (LOW to BIG)" in p1c16
+              and "the tiny thing everyone sees" in p1c16
+              and "the huge empire number" in p1c16)
+        check("LL topic bank + topics.json have the 3 small-to-huge "
+              "diagram topics",
+              all(k in p1c16 for k in
+                  ["How a 15-cent burger built a $40 billion empire",
+                   "The tiny $3,000 garage that hid a $28 billion "
+                   "secret empire",
+                   "How a $1 item hides a billion-dollar business"])
+              and len(bank.get("loss-leader", [])) == 25
+              and bank["loss-leader"][-1] ==
+              "How a $1 item hides a billion-dollar business")
+        check("LL research prompt has the small-to-huge reveal angle",
+              "small-to-huge reveal" in p1c16
+              and "peels back the layers from low to big" in p1c16)
+        check("upload pack describes the diagram visuals for LL",
+              'prof.get("diagram_style")' in p3c16
+              and "isometric 3D cross-section / exploded" in p3c16
+              and "from LOW (small) to BIG (huge)" in p3c16)
+        check("diagram motion: MOTIONS_DIAGRAM has no static 'hold' "
+              "and plan_shots uses it for diagram profiles",
+              'MOTIONS_DIAGRAM = ["zin", "zout", "panl", "panr"]'
+              in p3c16
+              and '"hold"' not in p3c16.split(
+                  "MOTIONS_DIAGRAM")[1].split("\n")[0]
+              and "motions = MOTIONS_DIAGRAM" in p3c16
+              and 'prof.get("diagram_style")' in p3c16)
+        # --- functional: clean_image_prompt builds an LL diagram
+        #     prompt WITH baked-in text (no no-text ban), while a
+        #     plain profile still gets the no-text rule.
+        _m16 = _re16.search(
+            r"(def clean_image_prompt\(prompt, prof, vertical\):.*?)\n"
+            r"def cover_crop",
+            _flat16(open(os.path.join(HERE, "src",
+                                      "bot_part2.py")).read()),
+            _re16.S)
+        _ns16 = {}
+        exec(compile(_m16.group(1), "clean_image_prompt", "exec"),
+             _ns16)
+        _ll16 = {"image_style": ("isometric 3D cross-section exploded "
+                                 "diagram, photorealistic 3D render, "
+                                 "stacked layers, money scale"),
+                 "diagram_style": True}
+        _p16 = _ns16["clean_image_prompt"](
+            "a small garage on the surface, hidden factory below",
+            _ll16, True)
+        _plain16 = {"image_style": "3D Pixar style, dramatic lighting"}
+        _pp16 = _ns16["clean_image_prompt"]("a red coffee maker",
+                                            _plain16, True)
+        check("clean_image_prompt: diagram profile gets BAKED-IN text "
+              "(no no-text ban); plain profile keeps no-text",
+              "isometric 3D cross-section exploded diagram" in _p16
+              and "money scale" in _p16
+              and "large clear legible text baked into the diagram"
+              in _p16
+              and "no text, no words" not in _p16
+              and "vertical 9:16 portrait orientation" in _p16
+              and "no text, no words, no letters, no signage" in _pp16)
+    except Exception as e:
+        check(f"LL isometric diagram style "
+              f"({type(e).__name__}: {str(e)[:200]})", False)
+    # 17. SELF-CHECK + SELF-FIX (2026-12-08, user: "bot me check
+    #     krne wala bhi dalde ki sab kuch khud dekhe ... error bhi
+    #     thik kre bs mujhe output de best professional shorts").
+    #     The bot checks its own output (locked reference styles),
+    #     fixes fixable errors itself (retry the failed stage), and
+    #     fails loud instead of shipping a bad video — never the
+    #     scrapped bubbles format for Shorts. Pro-editor checks:
+    #     first frame hooky, voice expressive (pitch variance, not
+    #     monotone), SFX at key moments, music low under the voice,
+    #     max animation (no stills anywhere), fast pace, perfect
+    #     scene prompts, breakout topic, brand consistency (same
+    #     style/colours/format/branding every time, all 5 channels
+    #     priority). The checks are CHEAP (one audio decode, ~10
+    #     small frame grabs, text reads — no CLIP, no re-render in
+    #     the check) so the self-check itself stays fast on the
+    #     GitHub CPU runner.
+    try:
+        import subprocess as _sp17
+        import tempfile as _tf17
+        import wave as _wv17
+        import numpy as _np17
+        tmp17 = _tf17.mkdtemp(prefix="selfcheck-sim-")
+        _sc_src = open(os.path.join(HERE, "src",
+                                    "bot_selfcheck.py")).read()
+        ns17 = {"__name__": "selfcheck_sim", "OUT": tmp17}
+        ns17["log"] = lambda m: None
+
+        def _run17(cmd, check=True):
+            r = _sp17.run(cmd, shell=True, capture_output=True,
+                          text=True)
+            if check and r.returncode != 0:
+                raise RuntimeError(
+                    f"CMD FAILED: {cmd}\n{r.stdout}\n{r.stderr}")
+            return r
+        ns17["run"] = _run17
+
+        def _ff17(path):
+            r = _run17(f'ffprobe -v error -show_entries '
+                       f'format=duration -of default=noprint_wrappers=1:'
+                       f'nokey=1 "{path}"', check=False)
+            try:
+                return float(r.stdout.strip())
+            except Exception:
+                return 0.0
+        ns17["ffprobe_duration"] = _ff17
+        # captions_fit_ass is a part3 function; the self-check only
+        # needs its (fits, bad) answer — stub it here (the real one
+        # is proven by §6/§15).
+        ns17["captions_fit_ass"] = lambda a, p: (True, [])
+        exec(compile(_sc_src, "bot_selfcheck.py", "exec"), ns17)
+        _sc = ns17["check_video"]
+        _scv = ns17["check_voice_wav"]
+        _sct = ns17["score_topic"]
+        _pick = ns17["pick_breakout_topic"]
+        _scp = ns17["check_scene_prompts"]
+        _spc = ns17["check_shot_pace"]
+        _scb = ns17["check_brand"]
+        _retry = ns17["run_with_retries"]
+        _SCErr = ns17["SelfCheckError"]
+
+        def _wav17(path, pcm, sr=8000):
+            p = _np17.clip(pcm, -0.95, 0.95)
+            with _wv17.open(path, "wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(sr)
+                w.writeframes((p * 32767).astype(_np17.int16).tobytes())
+
+        def _mk17(name):
+            return os.path.join(tmp17, name)
+        _sr17 = 8000
+        _t17 = _np17.arange(0, 3.0, 1 / _sr17)
+        # --- good mix: voice bursts (loud) + bed gaps (quiet) +
+        #     an SFX sting at the twist (1.45s, 3 kHz burst) + fade
+        #     out by 2.6s. Voice times here are OUTPUT times.
+        _mix = _np17.zeros_like(_t17)
+        _voice_mask = ((_t17 >= 0.55) & (_t17 < 1.25)) | \
+            ((_t17 >= 1.45) & (_t17 < 2.25)) | \
+            ((_t17 >= 2.35) & (_t17 < 2.6))
+        _mix[_voice_mask] = 0.5 * _np17.sin(
+            2 * _np17.pi * 440 * _t17[_voice_mask])
+        _mix[~_voice_mask] = 0.05 * _np17.sin(
+            2 * _np17.pi * 220 * _t17[~_voice_mask])
+        _sfx_m = (_t17 >= 1.45) & (_t17 < 1.55)
+        _mix[_sfx_m] += 0.8 * _np17.sin(
+            2 * _np17.pi * 3000 * _t17[_sfx_m])
+        _fade = (_t17 >= 2.3) & (_t17 < 2.6)
+        _mix[_fade] *= _np17.cos(
+            _np17.pi / 2 * (_t17[_fade] - 2.3) / 0.3) ** 2
+        _mix[_t17 >= 2.6] = 0.0
+        _mix_wav = _mk17("mix.wav")
+        _wav17(_mix_wav, _mix)
+        # --- good voice: F0 sweeps 120-280 Hz + amplitude swing
+        #     (expressive, not monotone); flat voice: constant
+        #     200 Hz, constant amplitude (monotone -> must fail).
+        _f0 = 200 + 80 * _np17.sin(2 * _np17.pi * 0.4 * _t17)
+        _phase = 2 * _np17.pi * _np17.cumsum(_f0) / _sr17
+        _gv = (0.45 + 0.15 * _np17.sin(2 * _np17.pi * 2.5 * _t17)) \
+            * _np17.sin(_phase)
+        _gv[_t17 < 0.25] = 0.0
+        _gv[_t17 >= 2.6] = 0.0
+        _gv[_fade] *= _np17.cos(
+            _np17.pi / 2 * (_t17[_fade] - 2.3) / 0.3) ** 2
+        _voice_wav = _mk17("voice.wav")
+        _wav17(_voice_wav, _gv)
+        _fv = 0.5 * _np17.sin(2 * _np17.pi * 200 * _t17)
+        _fv[_t17 < 0.25] = 0.0
+        _fv[_t17 >= 2.6] = 0.0
+        _flat_wav = _mk17("flat.wav")
+        _wav17(_flat_wav, _fv)
+        # --- good video: moving testsrc2 + the good mix ---
+        good17 = _mk17("good.mp4")
+        _sp17.run(f'ffmpeg -y -v error -f lavfi '
+                  f'-i testsrc2=size=1080x1920:rate=30:duration=3 '
+                  f'-i "{_mix_wav}" -shortest -c:v libx264 '
+                  f'-pix_fmt yuv420p -c:a aac "{good17}"',
+                  shell=True, check=True)
+        # --- POV ASS: Hook + Caption + Tease, no Quote; pill +
+        #     Part 1 in the caption; channel caption colours ---
+        _ass17 = _mk17("good.ass")
+        open(_ass17, "w").write(
+            "[Script Info]\nScriptType: v4.00+\nPlayResX: 1080\n"
+            "PlayResY: 1920\nScaledBorderAndShadow: yes\n\n"
+            "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, "
+            "PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
+            "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, "
+            "Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, "
+            "MarginL, MarginR, MarginV, Encoding\n"
+            "Style: Hook,Anton,56,&H00FFFFFF,&H001FD2FF,&H00000000,"
+            "&H00000000,1,0,0,0,100,100,0,0,1,6,0,8,20,20,50,1\n"
+            "Style: Caption,DejaVu Serif,44,&H00FFFFFF,&H00FFFFFF,"
+            "&H00000000,&HAA000000,0,1,0,0,100,100,0,0,1,3,0,2,40,40,45,1\n"
+            "Style: Tease,DejaVu Serif,44,&H0027A2C9,&H00FFFFFF,"
+            "&H00000000,&HAA000000,1,0,0,0,100,100,0,0,1,4,0,8,20,20,45,1\n"
+            "Style: Cap,Anton,88,&H00FFFFFF,&H001FD2FF,&H00000000,"
+            "&H00000000,1,0,0,0,100,100,0,0,1,7,0,8,20,20,220,1\n\n"
+            "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, "
+            "MarginR, MarginV, Effect, Text\n"
+            "Dialogue: 0,0:00:00.25,0:00:01.00,Hook,,0,0,0,,"
+            "MY MOTHER-IN-LAW SOLD MY HOUSE\n"
+            "Dialogue: 0,0:00:00.25,0:00:02.60,Caption,,0,0,0,,"
+            "Part 1 \\N Raw Footage \\N She sold it while I was away.\n"
+            "Dialogue: 0,0:00:02.60,0:00:03.00,Tease,,0,0,0,,"
+            "Tomorrow, the twist.\n"
+            "Dialogue: 0,0:00:00.25,0:00:02.60,Cap,,0,0,0,,"
+            "My mother-in-law sold my house.\n")
+        _pack17 = _mk17("pack.txt")
+        open(_pack17, "w").write(
+            "CHANNEL: It Happened To Me\n\nTITLE: test\n\n"
+            "DESCRIPTION:\nTomorrow, the twist.\n")
+        _thumb17 = _mk17("thumb.jpg")
+        _sp17.run(f'ffmpeg -y -v error -i "{good17}" -frames:v 1 '
+                  f'"{_thumb17}"', shell=True, check=True)
+        _prof17 = {"width": 1080, "height": 1920, "fps": 30,
+                   "kind": "shorts", "pov_style": True,
+                   "pov_pill": "Raw Footage",
+                   "display": "It Happened To Me",
+                   "caption_primary": "FFFFFF",
+                   "caption_secondary": "FFD21F"}
+        _script17 = {
+            "title": "My mother-in-law sold my $500,000 house "
+                     "for $50,000",
+            "pill": "Raw Footage",
+            "debate_question": "Who was wrong?",
+            "tease": "Tomorrow, the twist.",
+            "scenes": [
+                {"narration": "My mother-in-law sold my $500,000 "
+                              "house for $50,000 while I was on my "
+                              "honeymoon.",
+                 "image_prompt": "photorealistic first-person POV of "
+                                 "my mother-in-law in a burgundy dress "
+                                 "selling my house, signing papers at "
+                                 "a wooden desk in the luxury living "
+                                 "room, gold-framed photos, warm "
+                                 "evening light, vertical 9:16"},
+                {"narration": "The buyer was her boyfriend, and the "
+                              "money was already gone.",
+                 "image_prompt": "photorealistic first-person POV, a "
+                                 "shocked young woman staring at an "
+                                 "empty bank statement — the money "
+                                 "is gone — on a phone screen in a "
+                                 "dark hallway, cold blue light, "
+                                 "vertical 9:16"}]}
+        _bank17 = ["My mother-in-law wore white to my wedding",
+                   "My husband hid $50,000 from me",
+                   "My sister uninvited me from her wedding"]
+        _tim17 = [(0.55, 1.25), (1.45, 2.25), (2.35, 2.6)]
+        _sfx17 = [(1.45, "twist-hit")]
+        import time as _time17
+        _t0 = _time17.time()
+        _ok17, _res17 = _sc(
+            good17, _prof17, 3.0, requested_dur=3, ass_path=_ass17,
+            voice_wav=_voice_wav, render_format="phone",
+            intended_format="phone", script=_script17,
+            timings=_tim17, sfx_events=_sfx17, pack_path=_pack17,
+            topic=_script17["title"], bank_topics=_bank17)
+        _dt17 = _time17.time() - _t0
+        check("self-check PASSES a good professional Short "
+              "(all locked-reference checks)", _ok17,
+              f"({[r['name'] for r in _res17 if not r['passed']]})")
+        check("self-check is FAST on CPU (< 30s for a 3s Short)",
+              _dt17 < 30.0, f"({_dt17:.1f}s)")
+        # --- bubbles fallback must FAIL (scrapped for Shorts) ---
+        _okb, _resb = _sc(
+            good17, dict(_prof17, chat=True), 3.0, requested_dur=3,
+            ass_path=None, voice_wav=_voice_wav,
+            render_format="bubbles", intended_format="phone",
+            script=_script17, timings=_tim17, pack_path=_pack17,
+            topic=_script17["title"], bank_topics=_bank17)
+        check("self-check FAILS a bubbles-fallback video "
+              "(scrapped format never ships)",
+              not _okb and "format-is-intended" in
+              [r["name"] for r in _resb if not r["passed"]])
+        # --- silent ending must FAIL (voice tail / end card) ---
+        _silent_wav = _mk17("silent.wav")
+        _smix = _np17.zeros_like(_t17)
+        _smix[(_t17 >= 0.55) & (_t17 < 1.25)] = 0.5 * _np17.sin(
+            2 * _np17.pi * 440 * _t17[(_t17 >= 0.55) & (_t17 < 1.25)])
+        _wav17(_silent_wav, _smix)
+        _silent17 = _mk17("silent.mp4")
+        _sp17.run(f'ffmpeg -y -v error -f lavfi '
+                  f'-i testsrc2=size=1080x1920:rate=30:duration=3 '
+                  f'-i "{_silent_wav}" -shortest -c:v libx264 '
+                  f'-pix_fmt yuv420p -c:a aac "{_silent17}"',
+                  shell=True, check=True)
+        _oks, _ress = _sc(
+            _silent17, _prof17, 3.0, requested_dur=3, ass_path=_ass17,
+            voice_wav=_voice_wav, script=_script17, timings=_tim17,
+            pack_path=_pack17, topic=_script17["title"],
+            bank_topics=_bank17)
+        check("self-check FAILS a silent-ending video",
+              not _oks and "voice-tail-or-endcard" in
+              [r["name"] for r in _ress if not r["passed"]])
+        # --- placeholder + quote + frozen must FAIL ---
+        _okp, _resp = _sc(
+            good17, _prof17, 3.0, requested_dur=3, ass_path=_ass17,
+            voice_wav=_voice_wav, placeholder_scenes=[1],
+            script=_script17, timings=_tim17, pack_path=_pack17,
+            topic=_script17["title"], bank_topics=_bank17)
+        check("self-check FAILS a placeholder-image video",
+              not _okp and "no-placeholders" in
+              [r["name"] for r in _resp if not r["passed"]])
+        _assq = _mk17("quote.ass")
+        open(_assq, "w").write(open(_ass17).read().replace(
+            "Style: Caption,", "Style: Quote,"))
+        _okq, _resq = _sc(
+            good17, _prof17, 3.0, requested_dur=3, ass_path=_assq,
+            voice_wav=_voice_wav, script=_script17, timings=_tim17,
+            pack_path=_pack17, topic=_script17["title"],
+            bank_topics=_bank17)
+        check("self-check FAILS a Quote-style caption (must be "
+              "Caption, user corrected twice)",
+              not _okq and "caption-styles (Hook + Caption + "
+              "Tease present, never Quote)" in
+              [r["name"] for r in _resq if not r["passed"]])
+        _frozen17 = _mk17("frozen.mp4")
+        _sp17.run(f'ffmpeg -y -v error -f lavfi '
+                  f'-i color=c=0x224488:size=1080x1920:rate=30:'
+                  f'duration=3 -i "{_mix_wav}" -shortest -c:v libx264 '
+                  f'-pix_fmt yuv420p -c:a aac "{_frozen17}"',
+                  shell=True, check=True)
+        _okf, _resf = _sc(
+            _frozen17, _prof17, 3.0, requested_dur=3, ass_path=_ass17,
+            voice_wav=_voice_wav, script=_script17, timings=_tim17,
+            pack_path=_pack17, topic=_script17["title"],
+            bank_topics=_bank17)
+        check("self-check FAILS a frozen/still video (max "
+              "animation: no stills anywhere)",
+              not _okf and "movement (every part of the video "
+              "moves — max animation, no stills)" in
+              [r["name"] for r in _resf if not r["passed"]])
+        # --- voice: expressive passes, flat/monotone fails ---
+        _okv, _resv = _scv(_voice_wav)
+        check("voice check PASSES an expressive voice (pitch "
+              "varies, dynamics swing)", _okv,
+              f"({[r['name'] for r in _resv if not r['passed']]})")
+        _okfv, _resfv = _scv(_flat_wav)
+        check("voice check FAILS a flat/monotone voice",
+              not _okfv and "voice-expressive (pitch varies, not "
+              "monotone)" in
+              [r["name"] for r in _resfv if not r["passed"]])
+        # --- retry driver: fails once, self-fixes on attempt 2;
+        #     always-failing check raises SelfCheckError (fail loud)
+        _tries = {"n": 0}
+
+        def _build17():
+            _tries["n"] += 1
+            if _tries["n"] < 2:
+                raise RuntimeError("simulated render crash")
+            return "built"
+
+        def _check17(result):
+            return True, []
+        _r17, _res17b, _att17 = _retry(_build17, _check17,
+                                      "retry-sim", max_attempts=2)
+        check("retry driver self-fixes a crashed build on "
+              "attempt 2", _r17 == "built" and _att17 == 2)
+        try:
+            _retry(lambda: "built",
+                   lambda r: (False, [{"name": "movement",
+                                       "passed": False,
+                                       "detail": "",
+                                       "fix": "retry_render",
+                                       "fixable": True}]),
+                   "always-fail", max_attempts=2)
+            check("retry driver raises SelfCheckError when the "
+                  "check keeps failing (fail loud)", False)
+        except _SCErr as e:
+            check("retry driver raises SelfCheckError when the "
+                  "check keeps failing (fail loud)",
+                  "movement" in e.failed)
+        # --- topic: strong passes, weak fails, bank pick is strong
+        _strong17, _rs17 = _sct(_script17["title"], _script17,
+                                bank_topics=_bank17)
+        check("topic check PASSES a breakout topic (familiar + "
+              "shocking + number)", _strong17 >= 40,
+              f"({_strong17}/100: {'; '.join(_rs17)})")
+        _weak17, _rw17 = _sct("The history of paper clips",
+                              {"scenes": [{"narration": "Paper clips "
+                                          "were invented a long time "
+                                          "ago."}]},
+                              bank_topics=_bank17)
+        check("topic check FAILS an obscure/weak topic",
+              _weak17 < 40, f"({_weak17}/100)")
+        _best17, _bs17 = _pick(
+            ["The history of paper clips",
+             "My mother-in-law sold my $500,000 house for $50,000",
+             "How a 15-cent burger built a $40 billion empire"], [])
+        check("bank pick returns a strong unused breakout topic",
+              _best17 is not None and _bs17 >= 40,
+              f"({_best17!r} scores {_bs17})")
+        # --- prompts: pro-level passes, generic fails ---
+        _okpr, _respr = _scp(_script17, _prof17)
+        check("prompt check PASSES specific detailed prompts "
+              "matching narration", _okpr,
+              f"({[r['name'] for r in _respr if not r['passed']]})")
+        _okpr2, _respr2 = _scp(
+            {"scenes": [{"narration": "A man walks into a shop.",
+                         "image_prompt": "a beautiful cinematic scene"}]},
+            _prof17)
+        check("prompt check FAILS a generic prompt",
+              not _okpr2 and "prompt-scene-0" in
+              [r["name"] for r in _respr2 if not r["passed"]])
+        # --- pace: fast plan passes, slow plan fails ---
+        _okpace, _respace = _spc(
+            [{"dur": 2.0}, {"dur": 2.2}, {"dur": 1.8}, {"dur": 2.5}],
+            _prof17)
+        check("pace check PASSES a fast shot plan", _okpace)
+        _okpace2, _respace2 = _spc(
+            [{"dur": 2.0}, {"dur": 6.5}, {"dur": 2.0}], _prof17)
+        check("pace check FAILS a lingering shot plan",
+              not _okpace2)
+        # --- brand: correct colours + pack pass; wrong colours /
+        #     missing channel name fail ---
+        _okbr, _resbr = _scb(_prof17, _script17, good17, _ass17,
+                             _pack17)
+        check("brand check PASSES (locked style + channel colours "
+              "+ channel in pack)", _okbr,
+              f"({[r['name'] for r in _resbr if not r['passed']]})")
+        _assbad = _mk17("badcolor.ass")
+        open(_assbad, "w").write(open(_ass17).read().replace(
+            "&H001FD2FF", "&H000000FF").replace(
+            "&H00FFFFFF", "&H000000FF"))
+        _okbr2, _resbr2 = _scb(_prof17, _script17, good17, _assbad,
+                               _pack17)
+        check("brand check FAILS wrong caption colours",
+              not _okbr2 and "brand-caption-colours (ASS uses the "
+              "channel's caption colours)" in
+              [r["name"] for r in _resbr2 if not r["passed"]])
+        _packbad = _mk17("badpack.txt")
+        open(_packbad, "w").write("TITLE: test\n")
+        _okbr3, _resbr3 = _scb(_prof17, _script17, good17, _ass17,
+                               _packbad)
+        check("brand check FAILS a pack without the channel name",
+              not _okbr3 and "brand-pack (channel name + tagline "
+              "in upload pack)" in
+              [r["name"] for r in _resbr3 if not r["passed"]])
+        # --- wiring: the bot actually calls the self-check ---
+        _p3_17 = open(os.path.join(HERE, "src",
+                                   "bot_part3.py")).read()
+        check("wiring: run_bot checks topic + prompts + voice "
+              "before rendering, self-checks after mux",
+              "score_topic(TOPIC, SCRIPT" in _p3_17
+              and "check_scene_prompts(SCRIPT, prof)" in _p3_17
+              and "check_voice_wav(voice_wav)" in _p3_17
+              and "check_shot_pace(shots, prof)" in _p3_17
+              and "check_video(" in _p3_17
+              and "pick_breakout_topic(_bank, _done)" in _p3_17
+              and "SelfCheckError" in _p3_17)
+        check("wiring: mix_audio has the self-fix knobs (SFX "
+              "boost / music gain)",
+              "def mix_audio(voice_wav, music_wav, sfx_events, "
+              "total_dur, out_path,\n              sfx_boost=1.0, "
+              "music_gain=0.10):" in _p3_17)
+        _mb17 = open(os.path.join(HERE, "muse_bot.py")).read()
+        check("wiring: self-check module is spliced into "
+              "muse_bot.py (before Part 3 runs)",
+              "SELF-CHECK + SELF-FIX" in _mb17
+              and "def check_video(" in _mb17
+              and "def check_voice_wav(" in _mb17
+              and "def score_topic(" in _mb17
+              and "def check_brand(" in _mb17
+              and _mb17.index("SELF-CHECK + SELF-FIX")
+              < _mb17.index("RESULT = run_bot()"))
+        check("wiring: regen splices bot_selfcheck.py; notebook "
+              "build includes the self-check cell",
+              "bot_selfcheck.py" in open(os.path.join(
+                  HERE, "regen_muse_bot.py")).read()
+              and 'read_part("bot_selfcheck.py")' in open(os.path.join(
+                  HERE, "build_notebook.py")).read())
+    except Exception as e:
+        check(f"self-check + self-fix sim "
+              f"({type(e).__name__}: {str(e)[:200]})", False)
+    # 18. CLOUDFLARE WORKERS AI — PRIMARY image source (2026-12-08,
+    #     user: "Tokens khtm hone par backup bhi hona chahiye kisi
+    #     bhi tarah same tarike visuals aur sab kuch"). Cloudflare
+    #     (FLUX.1-schnell, free tier, token + account ID from
+    #     GitHub Secrets) FIRST, Gradio (same model, same prompt)
+    #     as the backup — a fallback scene looks the same as a
+    #     Cloudflare scene. A 429 disables Cloudflare for the
+    #     rest of the run (no retry loop); if both fail, the run
+    #     FAILS LOUD (no placeholder ships). Static + stubbed
+    #     functional tests — no network, no real token.
+    try:
+        import types as _ty18
+        import tempfile as _tf18
+        tmp18 = _tf18.mkdtemp(prefix="cf-sim-")
+        os.makedirs(os.path.join(tmp18, "img"), exist_ok=True)
+        p2e = open(os.path.join(HERE, "src", "bot_part2.py")).read()
+        _fetch18 = p2e[p2e.index("def fetch_scene_image"):]
+        check("Cloudflare is PRIMARY in fetch_scene_image "
+              "(before Gradio, HF, Perchance)",
+              _fetch18.index("cloudflare_image(prompt")
+              < _fetch18.index("gradio_space_image(prompt")
+              < _fetch18.index("hf_image(prompt")
+              < _fetch18.index("perchance_image(prompt"))
+        check("cloudflare_image posts to the Workers AI FLUX "
+              "endpoint with the account ID + Bearer token",
+              "@cf/black-forest-labs/flux-1-schnell" in p2e
+              and "ai/run/" in p2e
+              and 'headers={"Authorization": f"Bearer {CF_API_TOKEN}"'
+              in p2e)
+        check("a 429 disables Cloudflare for the rest of the run "
+              "(quota flag, no retry loop)",
+              "_CF_QUOTA_DEAD = True" in p2e
+              and "if _CF_QUOTA_DEAD:" in p2e)
+        check("Grid panels use the same Cloudflare-first chain",
+              "cloudflare_image(prompt, raw, vertical=True,"
+              in open(os.path.join(HERE, "src",
+                                   "bot_part3.py")).read())
+        _wf18 = open(os.path.join(HERE, ".github", "workflows",
+                                  "bot.yml")).read()
+        check("workflow passes CF_API_TOKEN + CF_ACCOUNT_ID "
+              "(empty when secrets missing)",
+              "CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}" in _wf18
+              and "CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}"
+              in _wf18)
+        # functional: stubbed requests — fake base64 JPEG + 429.
+        from PIL import Image as _Im18
+        import io as _io18
+        _fj18 = _Im18.effect_noise((512, 896), 64).convert("RGB")
+        _buf18 = _io18.BytesIO()
+        _fj18.save(_buf18, "JPEG", quality=90)
+        _fb18 = _buf18.getvalue()
+        assert len(_fb18) > 15000, f"fake JPEG too small: {len(_fb18)}"
+        _b64_18 = base64.b64encode(_fb18).decode()
+
+        class _Resp18:
+            def __init__(self, status, payload=None, text=""):
+                self.status_code = status
+                self._payload = payload
+                self.text = text
+                self.headers = {"content-type": "application/json"}
+
+            def json(self):
+                return self._payload
+        _calls18 = []
+        _mode18 = {"m": "ok"}
+
+        def _fake_post18(url, headers=None, json=None, timeout=None):
+            _calls18.append({"url": url, "json": json,
+                             "auth": (headers or {}).get("Authorization",
+                                                        "")})
+            if _mode18["m"] == "429":
+                return _Resp18(429, None, "rate limited")
+            return _Resp18(200, {"result": {"image": _b64_18}})
+        _fake_req18 = _ty18.ModuleType("requests")
+        _fake_req18.post = _fake_post18
+        _real_req18 = sys.modules.get("requests")
+        sys.modules["requests"] = _fake_req18
+        try:
+            # --- CF OFF (no token/account): no HTTP call at all ---
+            for _k in ("CF_API_TOKEN", "CF_ACCOUNT_ID"):
+                os.environ.pop(_k, None)
+            ns18 = {"__name__": "cf_sim_off", "OUT": tmp18,
+                    "log": lambda m: None}
+            exec(compile(p2e, "bot_part2.py", "exec"), ns18)
+            check("Cloudflare off: returns False, makes no HTTP call",
+                  ns18["cloudflare_image"](
+                      "test prompt",
+                      os.path.join(tmp18, "off.jpg"),
+                      vertical=True) is False
+                  and not _calls18 and ns18["CF_ENABLED"] is False)
+            # --- CF ON: real image, right endpoint + size + token ---
+            os.environ["CF_API_TOKEN"] = "cf_test_token"
+            os.environ["CF_ACCOUNT_ID"] = "cf_test_account"
+            ns18b = {"__name__": "cf_sim_on", "OUT": tmp18,
+                     "log": lambda m: None}
+            exec(compile(p2e, "bot_part2.py", "exec"), ns18b)
+            _out18 = os.path.join(tmp18, "cf.jpg")
+            _ok18 = ns18b["cloudflare_image"]("a garage with a "
+                                              "hidden factory",
+                                              _out18, vertical=True,
+                                              seed=123)
+            check("Cloudflare on: image returned, FLUX endpoint "
+                  "called with 768x1024 + seed + Bearer token",
+                  _ok18 and os.path.exists(_out18)
+                  and len(_calls18) == 1
+                  and "cf_test_account" in _calls18[0]["url"]
+                  and "flux-1-schnell" in _calls18[0]["url"]
+                  and _calls18[0]["json"]["width"] == 768
+                  and _calls18[0]["json"]["height"] == 1024
+                  and _calls18[0]["json"]["seed"] == 123
+                  and _calls18[0]["auth"] == "Bearer cf_test_token")
+            # --- CF ON, 429: fails immediately, flag set, next
+            #     scene skips Cloudflare (no HTTP call) ---
+            _mode18["m"] = "429"
+            ns18b["_USED_IMAGE_HASHES"].clear()
+            _calls18.clear()
+            _ok18b = ns18b["cloudflare_image"](
+                "another scene", os.path.join(tmp18, "cf429.jpg"),
+                vertical=True)
+            check("Cloudflare 429: returns False and sets the "
+                  "quota flag",
+                  _ok18b is False and ns18b["_CF_QUOTA_DEAD"] is True)
+            _calls18.clear()
+            _ok18c = ns18b["cloudflare_image"](
+                "next scene", os.path.join(tmp18, "cf429b.jpg"),
+                vertical=True)
+            check("Cloudflare 429: next scene skips Cloudflare "
+                  "(no HTTP call, straight to Gradio)",
+                  _ok18c is False and not _calls18)
+            # --- chain: CF dead -> Gradio takes over (stubbed
+            #     Gradio returns the fake image; the chain order
+            #     + the CF skip are what matter) ---
+            _gradio_calls18 = []
+
+            def _fake_gradio18(prompt, out_path, vertical=True,
+                               seed=42):
+                _gradio_calls18.append(prompt)
+                open(out_path, "wb").write(_fb18)
+                return True
+            ns18b["gradio_space_image"] = _fake_gradio18
+            _calls18.clear()
+            _prof18 = {"image_style":
+                       "3D Pixar style, dramatic lighting"}
+            _sc18 = {"image_prompt":
+                     "a garage with a hidden factory",
+                     "narration": "test narration here"}
+            _res18 = ns18b["fetch_scene_image"](
+                1, _sc18, _prof18, True, 1080, 1920)
+            check("fetch_scene_image with Cloudflare dead: "
+                  "Gradio takes over, no Cloudflare call",
+                  os.path.exists(_res18)
+                  and len(_gradio_calls18) == 1
+                  and not any("ai/run/" in c["url"]
+                              for c in _calls18))
+            # --- BEST PROMPTS (2026-12-08, user: "add EVERYTHING
+            #     to the prompts — Groq is best for prompts, so
+            #     visuals will be best"). The old caps CUT Groq's
+            #     detailed prompts (Gradio/HF to 500 chars,
+            #     Cloudflare to 1000) — the model never saw the
+            #     full detail. One shared cap (2000 chars, inside
+            #     FLUX's T5 window) for ALL sources, suffix kept
+            #     intact, and Groq is told to put EVERYTHING in
+            #     every image_prompt. ---
+            check("one shared prompt cap (2000 chars) for ALL "
+                  "image sources, no 500/1000 truncation left",
+                  "IMAGE_PROMPT_MAX_CHARS = 2000" in p2e
+                  and "[:500]" not in p2e
+                  and "[:1000]" not in p2e
+                  and "def _cap_prompt(" in p2e
+                  and p2e.count("_cap_prompt(") >= 4)
+            _p1e = open(os.path.join(HERE, "src",
+                                     "bot_part1.py")).read()
+            check("Groq specs demand EVERYTHING in every "
+                  "image_prompt (subject, action, setting, "
+                  "lighting, mood, colours, composition, angle)",
+                  _p1e.count("Put EVERYTHING in it: exact subject, "
+                             "action, setting, lighting, mood, "
+                             "colours, composition, camera angle") >= 4)
+            _sc_src18 = open(os.path.join(
+                HERE, "src", "bot_selfcheck.py")).read()
+            check("self-check enforces detailed prompts (>=12 "
+                  "words, >=5 detail words beyond narration)",
+                  "len(pw) < 12" in _sc_src18
+                  and "len(extra) < 5" in _sc_src18)
+            # functional: a long (900-char) detailed prompt reaches
+            # Cloudflare INTACT — nothing cut.
+            _long18 = ("photorealistic first-person POV of my "
+                       "mother-in-law in a burgundy dress selling "
+                       "my house, signing papers at a wooden desk "
+                       "in the luxury living room, gold-framed "
+                       "photos, warm evening light, vertical 9:16, "
+                       "cinematic, dramatic, shocked expression, "
+                       "cluttered desk, window light, deep shadows, "
+                       "rich colours, shallow depth of field, "
+                       "detailed textures, 35mm lens, eye-level "
+                       "camera, tense mood, foreground papers, "
+                       "background hallway, reflective floor, "
+                       "ornate frames, velvet curtains, brass lamp, "
+                       "leather chair, marble floor, warm gold "
+                       "accents, cool blue shadows, high detail, "
+                       "sharp focus, photorealistic, 8k quality, "
+                       "film grain, natural skin texture, realistic "
+                       "fabric folds, polished wood grain, glass "
+                       "reflections, soft bokeh, dramatic rim "
+                       "light, volumetric light rays, dust motes, "
+                       "vintage wallpaper, antique clock, crystal "
+                       "vase, fresh flowers, silk dress sheen, "
+                       "gold jewellery glint, determined eyes, "
+                       "slightly open mouth, leaning forward, pen "
+                       "in hand, signed documents, red wax seal, "
+                       "stack of cash, house keys, doorway, "
+                       "staircase, chandelier, evening sky, city "
+                       "lights, rain on window, cozy yet tense, "
+                       "storybook realism, vertical composition, "
+                       "rule of thirds, leading lines, depth layers, "
+                       "foreground midground background, atmospheric "
+                       "perspective, colour contrast, warm vs cool, "
+                       "emotional storytelling, cinematic still, "
+                       "movie frame, award-winning photography, "
+                       "ultra detailed, masterpiece")
+            assert len(_long18) > 900, f"long prompt too short: {len(_long18)}"
+            _mode18["m"] = "ok"
+            ns18b["_CF_QUOTA_DEAD"] = False
+            ns18b["_USED_IMAGE_HASHES"].clear()
+            _calls18.clear()
+            _ok18L = ns18b["cloudflare_image"](
+                _long18, os.path.join(tmp18, "cf-long.jpg"),
+                vertical=True)
+            check("Cloudflare sends the FULL long prompt "
+                  "(900+ chars, nothing cut)",
+                  _ok18L and len(_calls18) == 1
+                  and len(_calls18[0]["json"]["prompt"])
+                  == len(_long18))
+        finally:
+            if _real_req18 is not None:
+                sys.modules["requests"] = _real_req18
+            else:
+                sys.modules.pop("requests", None)
+            for _k in ("CF_API_TOKEN", "CF_ACCOUNT_ID"):
+                os.environ.pop(_k, None)
+    except Exception as e:
+        check(f"Cloudflare sim ({type(e).__name__}: {str(e)[:200]})",
+              False)
     print(f"SELF-TEST: {'ALL PASS' if not fails else 'FAILED: ' + ', '.join(fails)}")
     return 0 if not fails else 1
 

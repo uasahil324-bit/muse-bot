@@ -168,7 +168,7 @@ To Me). The references are the spec:
   CHECKED INTO A LUXURY HOTEL... SO I CHECKED INTO THE ROOM ACROSS
   THE HALLWAY".
 - **"Part 1 • X.XM Views • Raw Footage" pill** near the top.
-- **A quote at the bottom** in white serif/italic: "She told my dad
+- **A caption at the bottom** in white serif/italic: "She told my dad
   her flight was delayed until morning. I took the flight before
   hers."
 - First-person, betrayal → twist → justice, high stakes, "Part 1"
@@ -186,9 +186,9 @@ To Me). The references are the spec:
   captions start below it); `kokoro_voice_male: "am_adam"` +
   `voice_male: "en-US-ChristopherNeural"` (narrator voices).
   System prompt rewritten for the POV style (rules 1–12: two-part
-  hook, Part 1, quote, narrator, POV image prompts, the phone rule).
+  hook, Part 1, caption, narrator, POV image prompts, the phone rule).
   New `REL_JSON_SPEC` (used instead of SCRIPT_JSON_SPEC for pov
-  profiles): adds `narrator`, `hook_top`, `hook_bottom`, `quote`,
+  profiles): adds `narrator`, `hook_top`, `hook_bottom`, `caption`,
   `part`, `chat_messages`, per-scene `phone` / `phone_mode`
   ("chat"|"call") / `caller`. `generate_script` normalizes all of
   them (narrator defaults female, part defaults "Part 1",
@@ -204,21 +204,21 @@ To Me). The references are the spec:
   call mode with dark incoming-call screen, caller name, avatar
   initial, red Decline / green Accept) + `_pov_phone_images()` +
   paste in `render_shot_pil` (fixed in frame, gentle hold bob,
-  bottom-right, clear of captions and the quote). `run_bot`
+  bottom-right, clear of captions and the caption). `run_bot`
   attaches the overlay ONLY to scenes flagged `"phone": true`
   (chat or call mode); if the model flagged none, defaults to
-  scene 0 + the twist scene; NEVER the last scene (the quote sits
-  at the bottom there). Hook + Quote ASS overlays in `build_ass`
+  scene 0 + the twist scene; NEVER the last scene (the caption sits
+  at the bottom there). Hook + Caption ASS overlays in `build_ass`
   (pov only): Hook style (Anton 56, white setup / gold twist, top,
-  first ~3.5s, + "Part 1 • Raw Footage" pill line) and Quote style
+  first ~3.5s, + "Part 1 • Raw Footage" pill line) and Caption style
   (DejaVu Serif italic 44, bottom, last scene). `captions_fit_ass`
-  now also measures Hook/Quote lines (split on \N, serif font for
-  Quote). `write_upload_pack` says "photorealistic POV raw-footage
+  now also measures Hook/Caption lines (split on \N, serif font for
+  Caption). `write_upload_pack` says "photorealistic POV raw-footage
   style visuals" for pov profiles.
 - `run_github.py` — self-test §12 (POV raw-footage): static checks
-  for the profile/spec/voice/phone/hook-quote wiring + functional
+  for the profile/spec/voice/phone/hook-caption wiring + functional
   checks (phone chat + call overlays render 430×780 RGBA; a fake
-  POV script builds an ASS containing Hook + Quote + Part 1 pill
+  POV script builds an ASS containing Hook + Caption + Part 1 pill
   and `captions_fit_ass` passes).
 - `topics.json` — UNCHANGED (15 topics, first is still the
   approved mother-in-law house-sale topic).
@@ -257,11 +257,11 @@ scenes.
   prompt. A fully photorealistic culprit face is best-effort (AI
   faces vary); the POV framing + lighting carry the "real footage"
   feel more than any single face.
-- The hook/quote overlays are BURNED text (ASS), not part of the
+- The hook/caption overlays are BURNED text (ASS), not part of the
   generated image — they always render, even if an image is weak.
 - Narrator-voice selection is proven only in code (static +
   smoke test): a live run with a male-narrator script is still
   needed to hear am_adam narrate a full Short.
 - No live GitHub run has used the POV style yet — first live run
-  after push must be QC'd personally (hook text, quote, phone
+  after push must be QC'd personally (hook text, caption, phone
   overlay, photorealistic scenes) before calling it good.

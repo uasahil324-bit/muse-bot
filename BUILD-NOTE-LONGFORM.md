@@ -5,7 +5,7 @@ Stories / Group Chat TV, Relationship Stories / It Happened To Me).
 No new account, no new channel. One long-form per channel per day max.
 Built ON TOP of the POV raw-footage update (muse_bot.py 232,267 bytes)
 — the POV style (pov_style flag, photorealistic image_style,
-REL_JSON_SPEC, phone overlay, narrator voice selection, Hook/Quote
+REL_JSON_SPEC, phone overlay, narrator voice selection, Hook/Caption
 overlays) is preserved untouched.
 
 ## What was added
@@ -29,7 +29,7 @@ overlays) is preserved untouched.
     `longform_publish_et: "21:00"`.
   - Relationship Stories: `longform_n_scenes: 20`,
     `longform_captions: True` (long-form KEEPS burned captions +
-    POV hook block + bottom quote), `longform_publish_et: "20:00"`.
+    POV hook block + bottom caption), `longform_publish_et: "20:00"`.
 - `longform_structure` text per channel (chapters/acts, re-hook every
   ~2 min, one big mid-video twist/reveal, debate + tease, FRESH
   DISTINCT story — never the same topic/script as a Short, never a
@@ -56,7 +56,7 @@ COUNTRY WITH MY TRUST FUND...").
   climax + fallout).
 - Non-chat long-form: `nscenes = prof.get("longform_n_scenes", 12)`
   (20 for LL/Relationship, 12 for Forgotten Version). POV profiles
-  use REL_JSON_SPEC in long-form too (two-part hook, quote, Part 1,
+  use REL_JSON_SPEC in long-form too (two-part hook, caption, Part 1,
   narrator gender, evidence chat, per-scene phone flag) and the
   existing POV normalization still applies.
 - Shorts branches unchanged.
@@ -91,7 +91,7 @@ COUNTRY WITH MY TRUST FUND...").
   2-3 gold serif overlays (`build_overlays_ass`), like Forgotten
   Version.
 - Relationship long-form: KEEPS burned word-by-word karaoke captions
-  + POV hook block + bottom quote (`build_ass`, via new
+  + POV hook block + bottom caption (`build_ass`, via new
   `longform_captions` flag). QC caption checks (jammed words,
   >=80% coverage, fit frame width) now also apply to Relationship
   long-form.
@@ -159,7 +159,7 @@ COUNTRY WITH MY TRUST FUND...").
   (`loss-leader:long` vs `loss-leader`).
 - POV preserved: 20 POV markers in rebuilt muse_bot.py (was 10
   before this change — the count grew because the POV spec text is
-  referenced by the new long-form branch too); hook/quote/phone
+  referenced by the new long-form branch too); hook/caption/phone
   overlay code untouched.
 - Rebuilt: muse_bot.py 248,934 bytes (was 232,267),
   muse-bot-single.ipynb 305 KB (4 cells),

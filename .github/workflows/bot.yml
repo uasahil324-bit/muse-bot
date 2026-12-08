@@ -1,61 +1,86 @@
 # Muse-Quality Bot — GitHub Actions (free, scheduled, automatic)
 #
-# Runs the bot 9x a day for Shorts, with zero clicks from Sahil
-# (3 Loss Leader + 3 Chat Stories + 3 It Happened To Me Shorts in
-# the morning). Each run makes ONE video, then uploads the video +
-# thumbnail + upload pack as a downloadable artifact. Scheduled runs
-# pick the channel from the UTC hour (hour maps in run_github.py).
+# PARALLEL MATRIX (user 2026-12-08: "Same repo, parallel runs
+# (matrix) — best!"). ONE cron (05:00 UTC) fires a 3x3 matrix:
+# 3 channels (Loss Leader, Chat Stories, It Happened To Me) x 3 slots
+# = 9 Shorts, ALL made AT ONCE in parallel on separate runners.
+# ALL 5 channels are priority, none secondary — What IF Only and
+# Forgotten Version are one line away in the plan job's
+# MATRIX_CHANNELS list (uncomment to schedule them; 15 Shorts/day
+# then). Only 3 are scheduled today.
+# Public repo = 20 concurrent jobs free, so all 9 run together and
+# finish in ~5-10 min total (Phone Chat ~3-5 min, image channels
+# ~5-10 min) instead of 9 hours spread out. All 9 videos are ready
+# by ~05:15 UTC (00:15 ET), BEFORE the first posting time — the whole
+# day's batch together, so all channels post together (the BREAKOUT:
+# #1 Shorts on all channels together; topic selection for views
+# lives in the topic bank / self-check, not in this workflow).
+# Posting times (ET): Loss Leader 08:00 / 12:00 / 19:00, Chat Stories
+# 10:00 / 15:00 / 21:00, It Happened To Me 09:00 / 14:00 / 20:00
+# (suggested — morning/afternoon/night). In IST the batch runs at
+# 10:30 and is ready by ~10:45. GitHub cron runs on UTC, and
+# scheduled runs can start a few minutes late — that is normal.
 # Manual runs can pick any channel (What IF Only / Loss Leader /
 # Forgotten Version / Chat Stories / Relationship Stories) via the
-# Actions tab.
+# Actions tab, or "all" for the full 9-job matrix.
 # What IF Only stays HAND-MADE — it is not on the GitHub schedule.
 # LONG-FORM lives in a SEPARATE repo (muse-bot-longform) so this
 # Shorts bot stays clean and simple.
+# To add a channel to the matrix: uncomment one line in the plan
+# job's MATRIX_CHANNELS list (and a profile in the bot). All 5
+# channels are priority, none secondary — What IF Only and Forgotten
+# Version are one line away from joining the schedule.
 #
-# SCHEDULE (US audience — Eastern Time), 9 runs/day, ALL in the
-# early morning so the full day's videos are ready BEFORE the first
-# posting time (user: "time se pehle 3 video ready ho mere paas
-# hmesha"). Loss Leader batch first, then Chat Stories, then
-# Relationship Stories — the three channels stay separate:
-#   05:00 UTC -> Loss Leader           (ready ~00:15 ET)
-#   06:00 UTC -> Loss Leader           (ready ~01:15 ET)
-#   07:00 UTC -> Loss Leader           (ready ~02:15 ET)
-#   08:00 UTC -> Chat Stories          (ready ~03:15 ET)
-#   09:00 UTC -> Chat Stories          (ready ~04:15 ET)
-#   10:00 UTC -> Chat Stories          (ready ~05:15 ET)
-#   11:00 UTC -> Relationship Stories  (ready ~06:15 ET)
-#   12:00 UTC -> Relationship Stories  (ready ~07:15 ET)
-#   13:00 UTC -> Relationship Stories  (ready ~08:15 ET)
-# All 9 videos ready by ~08:15 ET (the 13:00 UTC run finishes
-# ~13:08-13:25 UTC = 08:08-08:25 ET, so ~08:15 ET typically and
-# ~08:25 ET at the latest if a run is slow). The Loss Leader videos
-# for the 08:00 ET post were already ready by ~02:15 ET, and the
-# last Relationship Stories video is ready well before its 09:00 ET
-# post.
-# Posting times (ET): Loss Leader 08:00 / 12:00 / 19:00, Chat Stories
-# 10:00 / 15:00 / 21:00, It Happened To Me 09:00 / 14:00 / 20:00
-# (suggested — morning/afternoon/night). In IST the runs are 10:30 /
-# 11:30 / 12:30 / 13:30 / 14:30 / 15:30 / 16:30 / 17:30 / 18:30.
-# GitHub cron runs on UTC, and scheduled runs can start a few minutes
-# late — that is normal.
+# HOW THE 9 JOBS STAY OUT OF EACH OTHER'S WAY
+# --------------------------------------------
+# - Concurrency is PER channel+slot (job-level), not global: the old
+#   global `muse-bot` group serialised everything (1 run at a time).
+#   Now all 9 run in parallel; only an exact duplicate (same channel
+#   + same slot, e.g. a manual re-run while the scheduled one is
+#   still going) queues behind the running one.
+# - Each job uploads its OWN artifact:
+#   bot-output-<run_number>-<channel>-slot<slot> (30-day retention),
+#   so artifacts never overwrite each other.
+# - fail-fast is OFF: one channel failing never cancels the others.
+# - TOPICS never collide: the 9 jobs share ONE used-topics history,
+#   but they must not overwrite each other. So each job RESTORES the
+#   shared list read-only (cache/restore, never save), picks its
+#   topic with a SLOT offset (slot 1/2/3 pick different candidates
+#   from the same Groq list — see _slot_pick in the bot), and writes
+#   its own per-job copy (used_topics-<channel>-<slot>.json) into
+#   output/. After all 9 finish, the merge-topics job downloads the
+#   9 per-job files, merges them into the one shared list, and saves
+#   it back to the cache. If the merge job ever fails, the next run
+#   simply restores the previous list — a topic may repeat once,
+#   nothing else breaks.
 #
-# COST: free. Public repo = unlimited Actions minutes. Private repo =
-# 2,000 min/month free (one Short run is ~15-25 min, so 9 runs/day is
-# ~4,050-6,750 min/month — public is the safe choice, and the repo
-# contains no secrets, so public is fine).
+# COST: free. Public repo = unlimited Actions minutes. 9 parallel
+# jobs x ~10 min = ~90 min/day of runner time.
 #
 # LIMIT: GitHub free runners are CPU-only (2 cores, 7 GB RAM, NO GPU).
 # AnimateDiff needs a CUDA GPU, so it is OFF here — Shorts use the PIL
 # energy renderer (impact shakes, whip-pans, jump-cuts, hook zoom
 # pulse). For AnimateDiff videos, run the Colab notebook instead.
 #
-# IMAGES: 3D AI illustrations ONLY. Hugging Face (FLUX.1-schnell)
-# FIRST when the HF_TOKEN secret exists (official API — no
-# Cloudflare/user-key failure like Perchance, which failed all 7
-# scenes in the first live run), then Perchance, then a styled
-# placeholder card. NO stock photos, NO Pollinations. If Perchance
-# fails, the scene gets a styled placeholder card and the QC gate
-# fails the run — a bad video is never shipped as an artifact.
+# IMAGES: 3D AI illustrations ONLY. Cloudflare Workers AI
+# (FLUX.1-schnell, free tier) FIRST, then Gradio FLUX.1-schnell
+# Space (same model, same prompt, same quality — the backup
+# when Cloudflare's tokens/neurons run out), then Hugging Face
+# Inference API, then Perchance, then a styled placeholder
+# card. NO stock photos, NO Pollinations. If all image sources
+# fail, the scene gets a styled placeholder card and the QC gate
+# fails the run — a bad video is never shipped.
+# HONEST LIMIT: parallel runs do NOT fix the image quota — all
+# image jobs share Cloudflare's 10,000 neurons/day (~100-200
+# FLUX images) AND Gradio's shared ZeroGPU quota. 15 Shorts
+# need ~100-120 images/day, so Cloudflare alone is tight; the
+# two together cover the day, and if BOTH are empty the image
+# channels fail loud together. Phone Chat is quota-immune
+# (fixed avatars, zero FLUX images) and the fastest format.
+# Cloudflare is LIVE (user's free account, token + account ID
+# in repo Secrets since 2026-12-08; test image was good
+# quality). If the secrets are missing, Cloudflare is OFF and
+# Gradio is the source — the workflow still works.
 #
 # KEYS: GROQ_API_KEY must be added as a repo Secret (Settings ->
 # Secrets and variables -> Actions). PIXABAY_API_KEY is no longer
@@ -63,33 +88,36 @@
 # from huggingface.co -> Settings -> Access Tokens; add it as a repo
 # Secret and HF turns on automatically — HF_IMAGE_ENABLED is set to
 # "1" in the env below, so the token itself is the gate. No token =
-# Perchance only, the workflow still works). Keys are never written
-# to any file.
+# Gradio + Perchance only, the workflow still works). CF_API_TOKEN
+# + CF_ACCOUNT_ID are the Cloudflare Workers AI secrets (free
+# account, dash.cloudflare.com) — the token is the gate for
+# Cloudflare images, exactly like HF_TOKEN is for HF. Keys are
+# never written to any file.
 #
 
 name: Muse Bot — Daily Shorts
 
 on:
   schedule:
-    # 9 Shorts runs/day: 3 Loss Leader + 3 Chat Stories + 3 Relationship
-    # Stories, all in the morning (hour map in run_github.py:
-    # 05/06/07 UTC LL, 08/09/10 UTC Chat, 11/12/13 UTC Relationship)
-    - cron: "0 5,6,7,8,9,10,11,12,13 * * *"
+    # ONE cron fires the full 3x3 matrix (9 parallel jobs). All 9
+    # Shorts are made at once and ready by ~05:15 UTC (00:15 ET).
+    - cron: "0 5 * * *"
   workflow_dispatch:
     inputs:
       channel:
-        description: "Channel"
+        description: "Channel (all = the full 9-job matrix)"
         type: choice
         required: false
         default: what-if-only
         options:
+          - all
           - what-if-only
           - loss-leader
           - the-forgotten-version
           - chat-stories
           - relationship-stories
       topic:
-        description: "Topic (leave empty = bot picks one itself)"
+        description: "Topic (leave empty = bot picks one itself; ignored when channel = all)"
         type: string
         required: false
         default: ""
@@ -115,44 +143,129 @@ on:
           - "phone"
           - "grid"
 
-# Never run two bot runs at once (a second run waits in queue).
-concurrency:
-  group: muse-bot
-  cancel-in-progress: false
-
 permissions:
   contents: read
 
 jobs:
+  # Builds the matrix: full 3x3 for the schedule (or channel = all),
+  # a single job for one manual channel. The make-short job below
+  # reads it via fromJson — one job definition, 1 or 9 runners.
+  plan:
+    name: Plan matrix
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.set-matrix.outputs.matrix }}
+      topic: ${{ steps.set-matrix.outputs.topic }}
+      long_form: ${{ steps.set-matrix.outputs.long_form }}
+    steps:
+      - id: set-matrix
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_CHANNEL: ${{ inputs.channel }}
+          INPUT_TOPIC: ${{ inputs.topic }}
+          INPUT_DURATION: ${{ inputs.duration }}
+          INPUT_LONG_FORM: ${{ inputs.long_form }}
+          INPUT_CHAT_FORMAT: ${{ inputs.chat_format }}
+        run: |
+          python3 - <<'EOF'
+          import json, os
+          event = os.environ.get("EVENT", "")
+          ch = (os.environ.get("INPUT_CHANNEL", "") or "").strip()
+          topic = (os.environ.get("INPUT_TOPIC", "") or "").strip()
+          dur = (os.environ.get("INPUT_DURATION", "") or "30").strip()
+          lf = (os.environ.get("INPUT_LONG_FORM", "") or "0").strip()
+          cf = (os.environ.get("INPUT_CHAT_FORMAT", "") or "phone").strip()
+          # Matrix channels: (channel, duration seconds) — ONE LINE
+          # PER CHANNEL. All 5 channels are priority, none secondary;
+          # only 3 are scheduled today. To schedule another channel,
+          # uncomment its line — nothing else changes (same job, same
+          # timeout, same QC, same artifact treatment for every
+          # channel, so quality is identical across channels).
+          MATRIX_CHANNELS = [("loss-leader", 30),
+                             ("chat-stories", 30),
+                             ("relationship-stories", 50),
+                             # ("what-if-only", 30),
+                             # ("the-forgotten-version", 30),
+                             ]
+          def chat_fmt(channel, slot):
+              # Chat Stories: slot 2 = Grid Call, slots 1/3 = Phone
+              # Chat, so BOTH formats ship every day.
+              return "grid" if (channel == "chat-stories"
+                                and slot == 2) else "phone"
+          include = []
+          if event == "schedule" or ch in ("", "all"):
+              for channel, dur_s in MATRIX_CHANNELS:
+                  for slot in (1, 2, 3):
+                      include.append({"channel": channel, "slot": slot,
+                                      "duration": dur_s,
+                                      "chat_format": chat_fmt(channel, slot)})
+              topic = ""  # full matrix: every job researches its own
+              lf = "0"    # full matrix is always Shorts (long-form
+                          # lives in the separate repo)
+          else:
+              try:
+                  d = int(dur)
+              except ValueError:
+                  d = 30
+              include.append({"channel": ch, "slot": 1, "duration": d,
+                              "chat_format": cf or "phone"})
+              lf = lf if lf in ("0", "1") else "0"
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write("matrix=" + json.dumps({"include": include}) + "\n")
+              f.write("topic=" + topic.replace("\n", " ") + "\n")
+              f.write("long_form=" + lf + "\n")
+          print(f"matrix jobs: {len(include)}")
+          EOF
+
   make-short:
-    name: Make one video
+    name: Make one video (${{ matrix.channel }} slot ${{ matrix.slot }})
+    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    # Per channel+slot: all 9 matrix jobs run in parallel; only an
+    # exact duplicate (same channel + same slot) queues behind the
+    # running one. fail-fast is OFF below, so one channel failing
+    # never cancels the others.
+    concurrency:
+      group: muse-bot-${{ matrix.channel }}-${{ matrix.slot }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
 
     env:
       GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
       PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
       # HF_TOKEN: optional. If the secret does not exist, GitHub
       # passes an empty string (no failure) and the bot runs
-      # Perchance-only, exactly as before. HF_IMAGE_ENABLED is
-      # statically "1" here — the TOKEN is the real gate (the bot
+      # Gradio + Perchance only, exactly as before. HF_IMAGE_ENABLED
+      # is statically "1" here — the TOKEN is the real gate (the bot
       # checks HF_ENABLED and HF_TOKEN), so adding the secret alone
       # turns HF images on.
       HF_TOKEN: ${{ secrets.HF_TOKEN }}
       HF_IMAGE_ENABLED: "1"
-      CHANNEL: ${{ inputs.channel || 'loss-leader' }}
-      TOPIC: ${{ inputs.topic || '' }}
-      DURATION_S: ${{ inputs.duration || '30' }}
-      # LONG_FORM: "1" = 10-min long-form (manual dispatch input, or
-      # set automatically by run_github.py for the 15/17/19 UTC
-      # scheduled hours). "0" = Shorts.
-      LONG_FORM: ${{ inputs.long_form || '0' }}
+      # CF_API_TOKEN + CF_ACCOUNT_ID: Cloudflare Workers AI
+      # (FLUX.1-schnell, free tier — PRIMARY image source). If a
+      # secret does not exist, GitHub passes an empty string (no
+      # failure) and the bot runs with Cloudflare OFF (Gradio is
+      # the source, exactly as before). The token itself is the
+      # gate (the bot checks CF_ENABLED = both vars set), so
+      # adding the secrets alone turns Cloudflare images on.
+      CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+      CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+      CHANNEL: ${{ matrix.channel }}
+      SLOT: ${{ matrix.slot }}
+      TOPIC: ${{ needs.plan.outputs.topic }}
+      DURATION_S: ${{ matrix.duration }}
+      # LONG_FORM: "1" = 10-min long-form (manual dispatch input).
+      # "0" = Shorts. The full matrix always forces "0".
+      LONG_FORM: ${{ needs.plan.outputs.long_form }}
       # CHAT_FORMAT: "phone" = the @HouseholdChaos phone-chat format
       # (DEFAULT — phone mockup + character images + waveforms),
-      # "grid" = the Grid Call 2x3 video-call format. Only used for
-      # chat-stories; scheduled runs alternate phone/grid/phone
-      # (08/09/10 UTC) in run_github.py, which overrides this.
-      CHAT_FORMAT: ${{ inputs.chat_format || 'phone' }}
+      # "grid" = the Grid Call 2x3 video-call format. Set by the
+      # plan job from the slot (slot 2 = grid). Only used for
+      # chat-stories.
+      CHAT_FORMAT: ${{ matrix.chat_format }}
       # WATERMARK: "" = blended own channel name (default — small,
       # low-opacity, bottom-right corner). "none" = no watermark.
       WATERMARK: ""
@@ -161,8 +274,11 @@ jobs:
       - name: Check out bot code
         uses: actions/checkout@v4
 
-      - name: Restore used-topics list (no repeated topics)
-        uses: actions/cache@v4
+      # READ-ONLY restore of the shared used-topics list. Parallel
+      # jobs must never save it (last-write-wins would lose 8 of 9
+      # topics) — the merge-topics job saves the merged list.
+      - name: Restore used-topics list (read-only)
+        uses: actions/cache/restore@v4
         with:
           path: used_topics.json
           key: used-topics-${{ github.run_number }}
@@ -210,9 +326,74 @@ jobs:
         if: always()
         run: ls -la output/ 2>/dev/null || echo "No output/ directory — the run failed before rendering."
 
+      # Per channel+slot artifact name — the 9 parallel jobs never
+      # overwrite each other. The per-job used-topics file
+      # (used_topics-<channel>-<slot>.json) rides along in output/
+      # for the merge-topics job.
       - name: Upload video + thumbnail + upload pack
         uses: actions/upload-artifact@v4
         with:
-          name: bot-output-${{ github.run_number }}
+          name: bot-output-${{ github.run_number }}-${{ matrix.channel }}-slot${{ matrix.slot }}
           path: output/
           retention-days: 30
+
+  # Combines the 9 per-job used-topics files into the one shared
+  # list and saves it to the cache for the next run. Runs even if
+  # some (or all) matrix jobs failed — then it just re-saves the
+  # base list and nothing breaks.
+  merge-topics:
+    name: Merge used-topics history
+    needs: make-short
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Restore shared used-topics list
+        uses: actions/cache/restore@v4
+        with:
+          path: used_topics.json
+          key: used-topics-${{ github.run_number }}
+          restore-keys: |
+            used-topics-
+
+      - name: Download per-job used-topics files
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: bot-output-*
+          path: artifacts
+          merge-multiple: false
+
+      - name: Merge into one used-topics list
+        run: |
+          python3 - <<'EOF'
+          import glob, json
+          base = {}
+          try:
+              base = json.load(open("used_topics.json"))
+          except Exception:
+              base = {}
+          found = 0
+          for path in sorted(glob.glob(
+                  "artifacts/**/used_topics-*.json", recursive=True)):
+              try:
+                  data = json.load(open(path))
+              except Exception as e:
+                  print(f"skip {path}: {e}")
+                  continue
+              for channel, topics in (data or {}).items():
+                  lst = list(base.get(channel, []))
+                  for t in topics or []:
+                      if t not in lst:
+                          lst.append(t)
+                  base[channel] = lst[-300:]
+              found += 1
+          json.dump(base, open("used_topics.json", "w"))
+          print(f"merged {found} per-job files; channels: " + ", ".join(
+              f"{c}={len(v)}" for c, v in sorted(base.items())))
+          EOF
+
+      - name: Save merged used-topics list
+        uses: actions/cache/save@v4
+        with:
+          path: used_topics.json
+          key: used-topics-${{ github.run_number }}

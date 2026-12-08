@@ -1,0 +1,340 @@
+--- run_github.py self-test ---
+  [PASS] patches apply 
+  [PASS] no /content/mqbot left 
+  [PASS] no /content/output left 
+  [PASS] patched bot compiles 
+  [PASS] topic bank loads (104 topics)
+  [PASS] relationship-stories bank has 15 topics incl. the approved first topic 
+  [PASS] bot's built-in bank matches topics.json 
+  [PASS] research_topic + pick_topic_auto defined in bot 
+  [PASS] chat-stories profile + render defined in bot 
+  [PASS] relationship-stories profile defined in bot 
+  [PASS] relationship-stories research prompt + bank in bot 
+  [PASS] Kokoro voice comes from the profile (not hardcoded am_adam) 
+  [PASS] burgundy-box callout renderer present in part3 
+  [PASS] no fictional/dramatized disclaimer anywhere in the bot 
+  [PASS] workflow is a parallel matrix (single 05:00 UTC cron) 
+  [PASS] workflow has a merge-topics job (no topic-history loss) 
+  [PASS] workflow artifacts are per channel+slot, no global concurrency serialising the matrix 
+  [PASS] matrix is extensible to all 5 channels (one line each) 
+  [PASS] matrix jobs keep per-scene prompt quality: each job runs its own bot with its own channel/slot/topic (no shared or generic prompts across jobs) 
+  [PASS] workflow manual choices include relationship-stories 
+  [PASS] schedule durations: all 5 channels listed (relationship-stories = 50s, others 30s) 
+  [PASS] AnimateDiff gate = False without GPU 
+  [PASS] missing GROQ_API_KEY fails fast (exit 2) (exit 2)
+  [PASS] no stock image code (pixabay/wikimedia/pollinations) (any call would ship stock/watermarked images)
+  [PASS] perchance client + HF optional + placeholder + CLIP present 
+  [PASS] motion renderer + QC gate + callouts present 
+  [PASS] chat cast is 7 objects (no Boss/Mom, Hair Dryer in) 
+  [PASS] requirements: transformers in, perchance out 
+  [PASS] schedule hour map: 3 Loss Leader + 3 Chat Stories + 3 Relationship Stories (morning batch) 
+  [PASS] matrix schedule resolution: CHANNEL env wins, hour map is the fallback; slot 2 = grid, slots 1/3 = phone; all 5 channels resolve 
+  [PASS] slot-aware topic pick exists in the bot 
+  [PASS] build_ass emits impact callout for emphasis word 
+  [PASS] relationship captions: white words + gold emphasis 
+  [PASS] relationship callout: white text on burgundy box 
+    [qc-sim] plan_shots: twist freeze 0.7s on scene 1 shot (dur 0.6000000000000005s)
+  [PASS] twist scene's last shot freezes 0.7s (others don't) 
+
+--- QC GATE ---
+  [PASS] file exists (2 MB)
+  [PASS] decodes cleanly 
+  [PASS] duration within +/-2s (3.0s vs expected 3.0s)
+  [PASS] no placeholder images 
+  [PASS] dimensions (1080x1920)
+  [PASS] fps (30.0)
+  [PASS] video stream 
+  [PASS] audio stream 
+  [PASS] audio mean volume sane (-45..-3 dB) (mean -27.6 dB)
+  [PASS] audio not silent (max > -30 dB) (max -23.6 dB)
+  [PASS] voice tail audible in final 1s (max > -30 dB) (max -23.8 dB)
+  [PASS] ending fades out (last 0.25s max < -15 dB) (max -30.2 dB)
+  [PASS] voice lead-in (first 0.2s quiet, < -30 dB) (max -91.0 dB)
+  [PASS] captions: no jammed words 
+  [PASS] captions cover >=80% of video (3.5s / 3.0s)
+  [PASS] captions fit frame width (no overflow) 
+  [PASS] not frozen (sampled frames differ) (median frame diff 1.25)
+  [PASS] no long black segments (0 found)
+  [PASS] thumbnail exists 
+  [PASS] upload pack exists 
+QC GATE RESULT: PASS
+  [PASS] QC gate PASSES a good video ([])
+
+--- QC GATE ---
+  [PASS] file exists (0 MB)
+  [PASS] decodes cleanly 
+  [PASS] duration within +/-2s (3.0s vs expected 3.0s)
+  [PASS] no placeholder images 
+  [PASS] dimensions (1080x1920)
+  [PASS] fps (30.0)
+  [PASS] video stream 
+  [FAIL] audio stream 
+  [FAIL] audio mean volume sane (-45..-3 dB) (mean -99.0 dB)
+  [FAIL] audio not silent (max > -30 dB) (max -99.0 dB)
+  [FAIL] voice tail audible in final 1s (max > -30 dB) (max -99.0 dB)
+  [PASS] ending fades out (last 0.25s max < -15 dB) (max -99.0 dB)
+  [FAIL] not frozen (sampled frames differ) (median frame diff 0.00)
+  [PASS] no long black segments (0 found)
+  [PASS] thumbnail exists 
+  [PASS] upload pack exists 
+QC GATE RESULT: FAIL — DO NOT SHIP
+  [PASS] QC gate FAILS a frozen silent video (['audio stream', 'audio mean volume sane (-45..-3 dB)', 'audio not silent (max > -30 dB)', 'voice tail audible in final 1s (max > -30 dB)', 'not frozen (sampled frames differ)'])
+
+--- QC GATE ---
+  [PASS] file exists (2 MB)
+  [PASS] decodes cleanly 
+  [PASS] duration within +/-2s (3.0s vs expected 3.0s)
+  [PASS] no placeholder images 
+  [PASS] dimensions (1080x1920)
+  [PASS] fps (30.0)
+  [PASS] video stream 
+  [PASS] audio stream 
+  [PASS] audio mean volume sane (-45..-3 dB) (mean -27.6 dB)
+  [PASS] audio not silent (max > -30 dB) (max -23.6 dB)
+  [PASS] voice tail audible in final 1s (max > -30 dB) (max -23.8 dB)
+  [PASS] ending fades out (last 0.25s max < -15 dB) (max -30.2 dB)
+  [PASS] voice lead-in (first 0.2s quiet, < -30 dB) (max -91.0 dB)
+  [FAIL] captions: no jammed words (['supercalifragilisticexpialidoc'])
+  [PASS] captions cover >=80% of video (2.7s / 3.0s)
+  [FAIL] captions fit frame width (no overflow) ([('Cap', 'supercalifragilisticexpialidociousjammedwordshere', 1771)])
+  [PASS] not frozen (sampled frames differ) (median frame diff 1.25)
+  [PASS] no long black segments (0 found)
+  [PASS] thumbnail exists 
+  [PASS] upload pack exists 
+QC GATE RESULT: FAIL — DO NOT SHIP
+  [PASS] QC gate FAILS jammed captions (['captions: no jammed words', 'captions fit frame width (no overflow)'])
+
+--- QC GATE ---
+  [PASS] file exists (2 MB)
+  [PASS] decodes cleanly 
+  [PASS] duration within +/-2s (3.0s vs expected 3.0s)
+  [PASS] duration >=80% of requested (3.0s vs requested 3s)
+  [FAIL] no placeholder images (scenes [0, 1, 2] used placeholders)
+  [PASS] dimensions (1080x1920)
+  [PASS] fps (30.0)
+  [PASS] video stream 
+  [PASS] audio stream 
+  [PASS] audio mean volume sane (-45..-3 dB) (mean -27.6 dB)
+  [PASS] audio not silent (max > -30 dB) (max -23.6 dB)
+  [PASS] voice tail audible in final 1s (max > -30 dB) (max -23.8 dB)
+  [PASS] ending fades out (last 0.25s max < -15 dB) (max -30.2 dB)
+  [PASS] voice lead-in (first 0.2s quiet, < -30 dB) (max -91.0 dB)
+  [PASS] captions: no jammed words 
+  [PASS] captions cover >=80% of video (3.5s / 3.0s)
+  [PASS] captions fit frame width (no overflow) 
+  [PASS] not frozen (sampled frames differ) (median frame diff 1.25)
+  [PASS] no long black segments (0 found)
+  [PASS] thumbnail exists 
+  [PASS] upload pack exists 
+QC GATE RESULT: FAIL — DO NOT SHIP
+  [PASS] QC gate FAILS a placeholder-only video (['no placeholder images'])
+
+--- QC GATE ---
+  [PASS] file exists (6 MB)
+  [PASS] decodes cleanly 
+  [PASS] duration within +/-2s (7.7s vs expected 7.9s)
+  [FAIL] duration >=80% of requested (7.7s vs requested 50s)
+  [PASS] no placeholder images 
+  [PASS] dimensions (1080x1920)
+  [PASS] fps (30.0)
+  [PASS] video stream 
+  [PASS] audio stream 
+  [PASS] audio mean volume sane (-45..-3 dB) (mean -27.3 dB)
+  [PASS] audio not silent (max > -30 dB) (max -23.6 dB)
+  [PASS] voice tail audible in final 1s (max > -30 dB) (max -23.9 dB)
+  [PASS] ending fades out (last 0.25s max < -15 dB) (max -30.1 dB)
+  [PASS] not frozen (sampled frames differ) (median frame diff 1.91)
+  [PASS] no long black segments (0 found)
+  [PASS] thumbnail exists 
+  [PASS] upload pack exists 
+QC GATE RESULT: FAIL — DO NOT SHIP
+  [PASS] QC gate FAILS a 7.7s video for a 50s request (['duration >=80% of requested'])
+
+--- QC GATE ---
+  [PASS] file exists (2 MB)
+  [PASS] decodes cleanly 
+  [PASS] duration within +/-2s (3.0s vs expected 3.0s)
+  [PASS] no placeholder images 
+  [PASS] dimensions (1080x1920)
+  [PASS] fps (30.0)
+  [PASS] video stream 
+  [PASS] audio stream 
+  [PASS] audio mean volume sane (-45..-3 dB) (mean -27.6 dB)
+  [PASS] audio not silent (max > -30 dB) (max -23.6 dB)
+  [PASS] voice tail audible in final 1s (max > -30 dB) (max -23.8 dB)
+  [PASS] ending fades out (last 0.25s max < -15 dB) (max -30.2 dB)
+  [PASS] voice lead-in (first 0.2s quiet, < -30 dB) (max -91.0 dB)
+  [PASS] captions: no jammed words 
+  [PASS] captions cover >=80% of video (2.7s / 3.0s)
+  [FAIL] captions fit frame width (no overflow) ([('Cap', 'Sears poured $100 million into a website that sold nothing.', 1977)])
+  [PASS] not frozen (sampled frames differ) (median frame diff 1.25)
+  [PASS] no long black segments (0 found)
+  [PASS] thumbnail exists 
+  [PASS] upload pack exists 
+QC GATE RESULT: FAIL — DO NOT SHIP
+  [PASS] QC gate FAILS caption overflow (['captions fit frame width (no overflow)'])
+
+--- QC GATE ---
+  [PASS] file exists (2 MB)
+  [PASS] decodes cleanly 
+  [PASS] duration within +/-2s (3.0s vs expected 3.0s)
+  [PASS] no placeholder images 
+  [PASS] dimensions (1080x1920)
+  [PASS] fps (30.0)
+  [PASS] video stream 
+  [PASS] audio stream 
+  [PASS] audio mean volume sane (-45..-3 dB) (mean -11.6 dB)
+  [PASS] audio not silent (max > -30 dB) (max -8.1 dB)
+  [PASS] voice tail audible in final 1s (max > -30 dB) (max -8.3 dB)
+  [FAIL] ending fades out (last 0.25s max < -15 dB) (max -8.3 dB)
+  [PASS] voice lead-in (first 0.2s quiet, < -30 dB) (max -91.0 dB)
+  [PASS] captions: no jammed words 
+  [PASS] captions cover >=80% of video (3.5s / 3.0s)
+  [PASS] captions fit frame width (no overflow) 
+  [PASS] not frozen (sampled frames differ) (median frame diff 1.25)
+  [PASS] no long black segments (0 found)
+  [PASS] thumbnail exists 
+  [PASS] upload pack exists 
+QC GATE RESULT: FAIL — DO NOT SHIP
+  [PASS] QC gate FAILS an abrupt (unfaded) voice tail (['ending fades out (last 0.25s max < -15 dB)'])
+  [PASS] caption lines fit (loss-leader #1) 
+  [PASS] caption lines fit (relationship #1) 
+  [PASS] caption lines fit (loss-leader #2) 
+  [PASS] caption lines fit (relationship #2) 
+  [PASS] voice-tail fix: video duration == visible timeline (7.0s, not 4.6s truncated) (video 7.00s)
+  [PASS] shot content aligned to voice (frame at 3.5s is shot 3) (closest shot 3, diffs [54.5, 34.3, 59.6, 4.6, 47.9, 22.4, 20.8])
+
+--- QC GATE ---
+  [PASS] file exists (0 MB)
+  [PASS] decodes cleanly 
+  [PASS] duration within +/-2s (7.0s vs expected 7.0s)
+  [PASS] no placeholder images 
+  [PASS] dimensions (1080x1920)
+  [PASS] fps (30.0)
+  [PASS] video stream 
+  [PASS] audio stream 
+  [PASS] audio mean volume sane (-45..-3 dB) (mean -27.1 dB)
+  [PASS] audio not silent (max > -30 dB) (max -22.6 dB)
+  [PASS] voice tail audible in final 1s (max > -30 dB) (max -22.6 dB)
+  [PASS] ending fades out (last 0.25s max < -15 dB) (max -22.6 dB)
+  [PASS] not frozen (sampled frames differ) (median frame diff 33.82)
+  [PASS] no long black segments (0 found)
+  [PASS] thumbnail exists 
+  [PASS] upload pack exists 
+QC GATE RESULT: PASS
+  [PASS] QC PASSES the fixed video (video == voice duration) ([])
+
+--- QC GATE ---
+  [PASS] file exists (0 MB)
+  [PASS] decodes cleanly 
+  [FAIL] duration within +/-2s (4.6s vs expected 7.0s)
+  [PASS] no placeholder images 
+  [PASS] dimensions (1080x1920)
+  [PASS] fps (30.0)
+  [PASS] video stream 
+  [FAIL] audio stream 
+  [FAIL] audio mean volume sane (-45..-3 dB) (mean -99.0 dB)
+  [FAIL] audio not silent (max > -30 dB) (max -99.0 dB)
+  [FAIL] voice tail audible in final 1s (max > -30 dB) (max -99.0 dB)
+  [PASS] ending fades out (last 0.25s max < -15 dB) (max -99.0 dB)
+  [PASS] not frozen (sampled frames differ) (median frame diff 25.00)
+  [PASS] no long black segments (0 found)
+  [PASS] thumbnail exists 
+  [PASS] upload pack exists 
+QC GATE RESULT: FAIL — DO NOT SHIP
+  [PASS] QC FAILS a truncated video (old xfade behaviour) (old video 4.60s vs 7.0s, reasons ['duration within +/-2s', 'audio stream', 'audio mean volume sane (-45..-3 dB)', 'audio not silent (max > -30 dB)', 'voice tail audible in final 1s (max > -30 dB)'])
+  [PASS] HF is tried BEFORE Perchance in fetch_scene_image 
+  [PASS] HF request asks for vertical/landscape size 
+  [PASS] workflow passes HF_TOKEN (empty when secret missing) and enables HF 
+  [PASS] build_single.py reads HF_TOKEN from Colab Secrets 
+  [PASS] build_notebook.py reads HF_TOKEN from Colab Secrets 
+  [PASS] HF off: hf_image returns False, makes no HTTP call 
+  [PASS] HF on: image returned, FLUX called with 512x896 and Bearer token 
+  [PASS] fetch_scene_image tries Gradio first, then HF (landscape 896x512) 
+  [PASS] stub fallback scripts are gone (no _fallback_script) 
+  [PASS] generate_script raises after 3 failed attempts 
+[13:08:59] Script attempt 1 failed: Groq 400: Failed to generate JSON. max completion tokens reached before generating a valid document. Retrying...
+[13:09:02] Script attempt 2 failed: Groq 400: Failed to generate JSON. max completion tokens reached before generating a valid document. Retrying...
+[13:09:05] Script attempt 3 failed: Groq 400: Failed to generate JSON. max completion tokens reached before generating a valid document. Retrying...
+  [PASS] Groq 3x failure raises (no stub video) 
+  [PASS] HF 403 permission error names the token fix 
+  [PASS] placeholder draws a short label, not narration (bright fraction in middle band: 0.0156)
+  [PASS] gradio_space_image exists, local SD is gone 
+  [PASS] fetch order is Gradio -> HF -> Perchance 
+  [PASS] gradio sends HF_TOKEN as Bearer when set 
+  [PASS] gradio_space_image returns a real image (stubbed SSE + download, Bearer token sent) 
+  [PASS] gradio quota error returns False (no crash) 
+  [PASS] fetch_scene_image uses Gradio first (stubbed) 
+  [PASS] content-filter retry helpers exist 
+  [PASS] perchance fast-fails (1 attempt, 20s key wait, 120s timeout) 
+  [PASS] sanitizer strips trigger words 
+  [PASS] sanitizer leaves a clean prompt unchanged 
+  [PASS] filter block -> sanitized retry succeeds (2 joins, 2nd prompt sanitized) 
+  [PASS] filter x3 -> generic safe prompt tried, then False 
+  [PASS] quota error does NOT trigger a retry 
+  [PASS] relationship profile is POV raw-footage (photorealistic, not 3D Pixar) 
+  [PASS] POV image negative bans illustration/cartoon, allows photorealistic 
+  [PASS] narrator voices: af_bella female default, am_adam male, Edge male ChristopherNeural 
+  [PASS] REL_JSON_SPEC has narrator / hook_top / hook_bottom / caption / part / chat_messages / phone / phone_mode / caller 
+  [PASS] generate_script uses REL spec + normalizes POV fields for pov profiles 
+  [PASS] voice follows the narrator (Edge + Kokoro) 
+  [PASS] phone overlay renderer + POV attach in run_bot 
+  [PASS] Hook + Caption ASS styles/events in build_ass, measured by captions_fit_ass 
+  [PASS] phone chat overlay renders (430x780 RGBA) 
+  [PASS] phone incoming-call overlay renders (430x780 RGBA) 
+  [PASS] Hook + Caption events in the ASS (hook text, caption, Part 1 pill) 
+  [PASS] Hook + Caption lines fit the frame (captions_fit_ass) bad=[]
+  [PASS] long-form hour map: 15 LL + 17 Chat + 19 Relationship 
+  [PASS] long-form durations all 600s, cap 600s 
+  [PASS] long-form mode detection + cap in part1 
+  [PASS] hook formula locked into part1 (direct/strong/strange, no intro) 
+  [PASS] long-form profile keys: LL 20 scenes, Rel 20 scenes + captions, Chat 160 msgs 
+  [PASS] long-form voice: Kokoro per-scene first, gTTS chunked 
+  [PASS] long-form topic buckets: pick_topic_auto(topic_key) + research long_form flag 
+  [PASS] blended own-logo watermark helper (small, 0.20, bottom-right, no centre) 
+  [PASS] long-form captions: Relationship keeps captions, Loss Leader overlays only 
+  [PASS] chat long-form holds are longer (0.90s) than Shorts (0.30s) 
+  [PASS] workflow is Shorts-only (long-form lives in the separate muse-bot-longform repo) 
+  [PASS] long-form plan_shots splits a 50s scene into ~10s chunks (>=4 shots) (5 shots, durs [10.0, 10.0, 10.0, 10.0, 10.0])
+  [PASS] blended watermark = own channel name, bottom-right, 0.20 
+  [PASS] WATERMARK=none disables the watermark 
+  [PASS] chat watermark sits above the input bar (margin 140) 
+  [PASS] chat profile: phone is the default format 
+  [PASS] chat voices use the Grid Call v3 Whisper-verified speeds 
+  [PASS] chat script spec: 5-6 characters + twist flag 
+  [PASS] chat script normalizer caps distinct senders at 6 
+  [PASS] grid/phone renderers + run paths exist in part3 
+  [PASS] chat dispatcher: phone default, grid second, NEVER ships scrapped bubbles (fails loud) 
+  [PASS] grid/phone music is the v3.2 sad-funny bed (A minor 104 BPM, ducked, beat-anchored) 
+  [PASS] schedule alternates phone/grid/phone across the 3 chat runs (08/09/10 UTC) 
+  [PASS] workflow has a chat_format dispatch input + CHAT_FORMAT env (matrix slot 2 = grid) 
+  [PASS] grid cut_lines: 3 lines, 6 slots, twist falls back to ~2/3 (slots=['Charger', 'Remote', 'Fridge', 'Router', 'Coffee', 'Hair Dryer'], twist=1)
+  [PASS] grid music bed builds (A minor 104 BPM, RMS ~0.09) (rms=0.090)
+  [PASS] grid mix: peak normalized to 0.92, no clipping (peak=0.920)
+  [PASS] grid panels fall back to placeholders (image fns stubbed off) and are recorded (placeholders=[0, 1, 2, 3, 4, 5])
+  [FAIL] grid/phone sim (OSError: [Errno 28] No space left on device) 
+  [PASS] Forgotten Version is POV dark-creepy (photorealistic, no museum art / oil painting) 
+  [PASS] FV image negative bans illustration/cartoon, allows photorealistic 
+  [PASS] FV_JSON_SPEC has hook_top / hook_bottom / caption / part / pill, NO narrator / phone / chat_messages 
+  [PASS] FV profile carries all 5 user style references (underwater coffin, sealed cavern, fairy-fort radar, Medusa scrolls, faeries book) 
+  [PASS] FV topic bank has the discovery angles (coffin, sealed cavern, fairy-fort radar, Medusa truth, faeries) 
+  [PASS] caption rename sweep: no POV 'quote' field or Quote style left in the bot source 
+  [PASS] hook is CONTRADICTORY (banger) in both POV profiles 
+  [PASS] tease is SPOKEN in the last scene's narration (voice) in the script prompts, never text-only 
+  [PASS] every profile's system prompt ends with a debate + tease (universal rule, all channels) 
+  [PASS] plan_shots marks EVERY shot handheld for POV profiles, none for plain profiles 
+  [FAIL] FV POV / caption / handheld sim (OSError: [Errno 28] No space left on device) 
+  [PASS] Loss Leader image_style is the isometric cross-section / exploded diagram (layers, money scale, callouts, gold/cyan, photorealistic 3D render, self-explanatory) 
+  [PASS] 3D GTA is GONE from the Loss Leader style + prompt (only the 'Supersedes' comment may mention it) 
+  [PASS] LL image negative ALLOWS baked-in text (labels/amounts are the diagram) and photorealistic, still bans watermark 
+  [PASS] LL profile carries the diagram_style flag + fast pace 2.0s 
+  [PASS] LL system prompt has the LOW-to-BIG layers rule + both reference anchors (15c burger / $40B, $3,000 garage / $28B) + BAKED-IN TEXT + PROGRESSIVE BUILD 
+  [PASS] VISUAL MATCH rule: LL prompt + shared JSON spec require the image to EXACTLY depict its narration (named person/character appears on screen) 
+  [PASS] LL long-form chapters ARE layers (low to big) 
+  [PASS] LL topic bank + topics.json have the 3 small-to-huge diagram topics 
+  [PASS] LL research prompt has the small-to-huge reveal angle 
+  [PASS] upload pack describes the diagram visuals for LL 
+  [PASS] diagram motion: MOTIONS_DIAGRAM has no static 'hold' and plan_shots uses it for diagram profiles 
+  [PASS] clean_image_prompt: diagram profile gets BAKED-IN text (no no-text ban); plain profile keeps no-text 
+  [FAIL] self-check + self-fix sim (OSError: [Errno 28] No space left on device) 
+SELF-TEST: FAILED: grid/phone sim (OSError: [Errno 28] No space left on device), FV POV / caption / handheld sim (OSError: [Errno 28] No space left on device), self-check + self-fix sim (OSError: [Errno 28] No space left on device)
