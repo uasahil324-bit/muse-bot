@@ -1,0 +1,136 @@
+# Muse-Quality Bot — GitHub Actions (free, scheduled, automatic)
+#
+# Runs the bot 3x a day with zero clicks from Sahil. Each run makes ONE
+# Short (Loss Leader by default — best niche for GitHub: real business
+# topics, stock photos work, documentary narration), then uploads the
+# video + thumbnail + upload pack as a downloadable artifact.
+# Manual runs can pick any channel (What IF Only / Loss Leader /
+# Forgotten Version) via the Actions tab.
+#
+# SCHEDULE: 09:00 / 14:00 / 19:00 IST = 03:30 / 08:30 / 13:30 UTC.
+# GitHub cron runs on UTC, and scheduled runs can start a few minutes
+# late — that is normal.
+#
+# COST: free. Public repo = unlimited Actions minutes. Private repo =
+# 2,000 min/month free (one Short run is ~15-25 min, so 3 runs/day is
+# ~1,350-2,250 min/month — public is the safe choice, and the repo
+# contains no secrets, so public is fine).
+#
+# LIMIT: GitHub free runners are CPU-only (2 cores, 7 GB RAM, NO GPU).
+# AnimateDiff needs a CUDA GPU, so it is OFF here — videos are stills +
+# Ken Burns motion (same as the Colab bot before animation was added).
+# For animated (AnimateDiff) videos, run the Colab notebook instead.
+#
+# KEYS: GROQ_API_KEY + PIXABAY_API_KEY must be added as repo Secrets
+# (Settings -> Secrets and variables -> Actions). They are never
+# written to any file.
+
+name: Muse Bot — Daily Shorts
+
+on:
+  schedule:
+    # 09:00, 14:00, 19:00 IST (UTC 03:30, 08:30, 13:30)
+    - cron: "30 3,8,13 * * *"
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "Channel"
+        type: choice
+        required: false
+        default: what-if-only
+        options:
+          - what-if-only
+          - loss-leader
+          - the-forgotten-version
+      topic:
+        description: "Topic (leave empty = bot picks one itself)"
+        type: string
+        required: false
+        default: ""
+      duration:
+        description: "Duration in seconds (Shorts: 30-45)"
+        type: string
+        required: false
+        default: "30"
+
+# Never run two bot runs at once (a second run waits in queue).
+concurrency:
+  group: muse-bot
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  make-short:
+    name: Make one Short
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    env:
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+      CHANNEL: ${{ inputs.channel || 'loss-leader' }}
+      TOPIC: ${{ inputs.topic || '' }}
+      DURATION_S: ${{ inputs.duration || '30' }}
+      WATERMARK: ""
+
+    steps:
+      - name: Check out bot code
+        uses: actions/checkout@v4
+
+      - name: Restore used-topics list (no repeated topics)
+        uses: actions/cache@v4
+        with:
+          path: used_topics.json
+          key: used-topics-${{ github.run_number }}
+          restore-keys: |
+            used-topics-
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-github.txt
+
+      - name: Install system packages (ffmpeg, espeak, fonts)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg espeak-ng fonts-dejavu-core
+
+      - name: Install core Python packages
+        run: pip install -q -r requirements-github.txt
+
+      # Kokoro is the good voiceover (user: "I need that good
+      # voiceover"). Installed separately so a Kokoro failure never
+      # blocks the core packages — if it fails, the bot falls back to
+      # gTTS and the run still finishes.
+      - name: Install Kokoro voice (separate, non-fatal)
+        run: timeout 600 pip install -q kokoro || echo "Kokoro install failed — bot will use gTTS fallback."
+
+      - name: Install Playwright Chromium (Perchance needs it)
+        run: |
+          python -m playwright install chromium
+          python -m playwright install-deps chromium
+
+      - name: Install Anton font (captions + thumbnails)
+        run: |
+          mkdir -p ~/.fonts
+          curl -sL -o ~/.fonts/Anton-Regular.ttf https://github.com/google/fonts/raw/main/ofl/anton/Anton-Regular.ttf
+          fc-cache -f >/dev/null 2>&1 || true
+          ffmpeg -version | head -n 1
+
+      - name: Run the bot
+        run: python3 run_github.py
+
+      - name: List output files
+        if: always()
+        run: ls -la output/ 2>/dev/null || echo "No output/ directory — the run failed before rendering."
+
+      - name: Upload video + thumbnail + upload pack
+        uses: actions/upload-artifact@v4
+        with:
+          name: bot-output-${{ github.run_number }}
+          path: output/
+          retention-days: 30
