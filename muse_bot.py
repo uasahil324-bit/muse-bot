@@ -44,7 +44,24 @@ HOOK_FORMULA = (
     "must stop and think 'what?!'. Like: 'MY STEPMOM CHECKED INTO A "
     "LUXURY HOTEL... SO I CHECKED INTO THE ROOM ACROSS THE HALLWAY' "
     "or 'MY FIANCE TRIED TO FLEE THE COUNTRY WITH MY TRUST FUND...'. "
-    "The first line IS the most absurd/shocking moment of the story."
+    "The first line IS the most absurd/shocking moment of the story. "
+    "TIGHT MIDDLE, NO WEAK POINT (applies to EVERY channel, EVERY "
+    "script): the script must keep the viewer PULLED IN through the "
+    "MIDDLE too — never loose, never slack, never a dull stretch "
+    "anywhere. Every scene must earn its place; if a scene does not "
+    "tighten the grip, cut it or rewrite it. The audience must find "
+    "NO weak point in any script on any channel. VISUAL HOOK ON MUTE "
+    "(applies to EVERY channel, EVERY script): the FIRST VISUAL must "
+    "also be the most absurd/shocking moment — the visual ALONE must "
+    "hook the viewer even on MUTE. First frame = the most impossible "
+    "thing in the story (not a setup, not a wide establishing shot). "
+    "The visual + the hook text together must tell the story in 1 "
+    "second. The first shot must have MOTION (mist, flashlight beam, "
+    "water, movement — never a frozen still). One bright element on a "
+    "dark frame (flashlight, gold text, glowing eyes) creates instant "
+    "focus. The viewer must think 'what IS that?!' in 1 second — "
+    "something they cannot identify instantly. Faces and eyes stop "
+    "the scroll."
 )
 
 def log(msg):
@@ -141,15 +158,18 @@ PROFILES = {
     "caption_align": 8,
     "caption_margin_v": 220,
     "watermark_default": "",
-    # ISOMETRIC DIAGRAM style (2026-12-08, user direction — 2 viral
-    # references: "THE HIDDEN SUBTERRANEAN EMPIRE" (Smith & Sons
-    # $3,000 garage on the surface, 10 hidden levels below, $28
+    # MIXED-VISUAL style (2026-12-08 refs + 2026-12-09 user question:
+    # "diagrams are for explanation — what about the rest?").
+    # 2 viral references: "THE HIDDEN SUBTERRANEAN EMPIRE" (Smith &
+    # Sons $3,000 garage on the surface, 10 hidden levels below, $28
     # BILLION secret empire) and "EXPOSED: HOW A 15¢ BURGER BUILT
     # A $40 BILLION EMPIRE" (McDonald's exploded into 3 hidden
-    # systems). The visual EXPLAINS the business from LOW (small)
-    # to BIG (huge): isometric cross-section / exploded layers, a
-    # money scale, labelled callouts. Supersedes the 3D GTA style
-    # for bot images — GTA is GONE from this profile.
+    # systems). EXPLANATION scenes = isometric cross-section /
+    # exploded layers, money scale, labelled callouts, business
+    # explained from LOW (small) to BIG (huge). STORY scenes (hook,
+    # founders, decisions, failures, drama) = cinematic 3D GTA-style
+    # scenes — GTA is BACK for story scenes, diagrams stay for
+    # explanation only.
     # BAKED-IN TEXT (2026-12-08 user refinement): the diagram
     # carries ALL the text it needs — every label, money amount,
     # callout, title and explanation is baked INTO the image. The
@@ -158,17 +178,15 @@ PROFILES = {
     # so they stay legible. The bot does NOT add a second text
     # layer on top of the diagram — the image IS the explanation.)
     "diagram_style": True,
-    "image_style": ("isometric 3D cross-section exploded diagram, "
-                    "photorealistic 3D render, the business shown in "
-                    "stacked layers — the tiny surface business on top "
-                    "and the hidden systems below, a vertical money "
-                    "scale showing growth from small to huge, all "
-                    "labels, money amounts, labelled callouts and "
-                    "titles baked "
-                    "into the diagram as large clear legible text, "
-                    "dark background with gold and cyan highlights, "
-                    "cinematic lighting, detailed, the whole business "
-                    "explained at a glance, self-explanatory"),
+    # MIXED-VISUAL (Dec 9, user: diagrams are ONLY for explanation):
+    # the per-scene image_prompt in LL_JSON_SPEC already says
+    # "diagram" or "cinematic GTA-style" per scene, so this suffix
+    # must stay NEUTRAL — it is appended to EVERY scene's prompt.
+    # (The old suffix forced "isometric diagram" onto story scenes
+    # too, which is why the hook/drama looked like a diagram.)
+    "image_style": ("photorealistic 3D render, dark background with "
+                    "gold and cyan highlights, cinematic lighting, "
+                    "detailed, high quality"),
     "image_negative": ("cartoon, flat illustration, blurry, low quality, "
                        "deformed, watermark"),
     "thumb_text_color": "C9A227",
@@ -231,14 +249,18 @@ PROFILES = {
         "least one: who makes the money? why does this business exist? "
         "how does an ordinary thing become a massive industry? 12) End "
         "with a debate question + next-video tease. Never say "
-        "'subscribe'. 13) Image prompts: isometric 3D cross-section / "
-        "exploded diagram style, photorealistic 3D render — the business "
-        "shown in stacked layers, dark background with gold and cyan "
-        "highlights. BAKED-IN TEXT: the diagram carries ALL the text it "
-        "needs — every label, money amount, callout and title is baked "
-        "INTO the image as large clear legible text (short labels only, "
-        "so they stay readable); the viewer reads the whole business "
-        "story from the image alone. 14) LAYERS — LOW to BIG: the "
+        "'subscribe'. 13) Image prompts: MIXED VISUALS (Dec 9) — "
+        "EXPLANATION scenes = isometric 3D cross-section / exploded "
+        "diagram style, photorealistic 3D render, the business shown "
+        "in stacked layers, dark background with gold and cyan "
+        "highlights; STORY scenes (hook, founders, decisions, "
+        "failures, drama) = cinematic 3D GTA-style scene, dramatic, "
+        "no diagram, no labels. BAKED-IN TEXT: the diagram carries "
+        "ALL the text it needs — every label, money amount, callout "
+        "and title is baked INTO the image as large clear legible "
+        "text (short labels only, so they stay readable); the viewer "
+        "reads the whole business story from the image alone. 14) "
+        "LAYERS — LOW to BIG: the "
         "narration walks the viewer through the diagram from the tiny "
         "thing everyone sees to the huge empire: start with the small "
         "surface business, then peel back each hidden layer/system one "
@@ -258,7 +280,22 @@ PROFILES = {
         "line: if the narration names a person or character (a founder, "
         "a CEO, a worker, a customer), that character MUST appear on "
         "screen in that scene. Never a generic visual that does not "
-        "match the narration."
+        "match the narration. 17) TIMELINE — wherever the story has a "
+        "SEQUENCE (events in order, dates, a rise/fall over years), "
+        "the visual shows a TIMELINE: a clear line with the dates and "
+        "events marked as large legible text along it, so the viewer "
+        "sees the whole sequence at a glance. 18) COMPLETE INFO — "
+        "this is a BUSINESS channel: the information must be COMPLETE — "
+        "every date, every name, every company, every number the story "
+        "needs must be in the narration AND in the visual labels. "
+        "Incomplete info is a failure. 19) PROMISED PAYOFF — the hook "
+        "must promise a payoff (a reveal, an answer, a number) that "
+        "only lands at the END; the viewer MUST stay till the last "
+        "second to get it. Never give the payoff away early. 20) NEVER "
+        "BORING + FRESH ANGLE — explain every topic from a VERY "
+        "different, fresh angle, never the obvious take. If a scene "
+        "feels boring, it is wrong — rewrite it hooky and interesting. "
+        "We do it Loss Leader."
     ),
 },
 "the-forgotten-version": {
@@ -284,25 +321,43 @@ PROFILES = {
     "caption_align": 8,
     "caption_margin_v": 150,
     "watermark_default": "",
-    # POV RAW-FOOTAGE style (2026-12-08, user direction — viral fairy-
+    # CINEMATIC style (2026-12-08, user direction — viral fairy-
     # tree reference, 7.4M views: "AN IRISH FARMER CUT DOWN A FAIRY
     # TREE IN 1974... WHAT WAS SEALED IN THE MOUND BENEATH IT"). The
-    # video looks like REAL recorded footage — dark, creepy,
-    # photorealistic, NOT the old classical-painting look.
+    # video looks like a DARK DOCUMENTARY FILM — dark, creepy,
+    # photorealistic, NOT the old classical-painting look. NOT POV
+    # (user corrected Dec 9: "isme POV nahi tha") — third-person
+    # cinematic: the explorers / archaeologists are VISIBLE in the
+    # scene discovering the secret.
     # Same structure as It Happened To Me: two-part hook (white setup
     # / gold twist) + "Part 1 • Uncensored Evidence" pill + a CAPTION
     # at the bottom (NOT a "quote" — user corrected this twice).
-    # Scenes are photorealistic POV: underground, stone walls, tree
-    # roots, chained iron cage, flashlight beam, dark, atmospheric.
+    # Scenes are photorealistic CINEMATIC: underground, stone walls,
+    # tree roots, chained iron cage, flashlight beam, dark,
+    # atmospheric.
     "pov_hook": True,              # draw the hook block + caption
                                    # (no phone, no narrator — mythology,
-                                   # not a relationship story)
+                                   # not a relationship story). NOTE: the
+                                   # flag name is historic — the CAMERA
+                                   # is cinematic third-person, NOT POV.
     "pov_pill": "Uncensored Evidence",
-    "image_style": ("photorealistic dark creepy first-person POV raw "
-                    "footage, cinematic, realistic lighting, shot on a "
-                    "phone camera, like a real recorded event — "
-                    "underground, stone walls, tree roots, chained iron "
-                    "cage, flashlight beam, dark, atmospheric, chilling"),
+    # NO BOTTOM CAPTION (user, Dec 9 — "Forgot the caption, just the
+    # text hook in top"): the Forgotten Version has ONLY the top hook
+    # text (big bold hook + gold sub-line + Part 1 pill), in the best
+    # font (Anton, like the viral references, studio-quality). The
+    # bottom caption is DROPPED for this channel.
+    "no_bottom_caption": True,
+    # DARK / SCARY MUSIC BED (user, Dec 9 — "halka sa background
+    # music jo feel ho pr draye bhi"): low minor chords + 55 Hz dread
+    # drone, quieter than the normal bed so it stays light/subtle but
+    # eerie.
+    "dark_music": True,
+    "image_style": ("photorealistic dark creepy cinematic documentary "
+                    "film, third-person, realistic lighting, explorers "
+                    "and archaeologists visible in the scene "
+                    "discovering ancient secrets — underground, stone "
+                    "walls, tree roots, chained iron cage, flashlight "
+                    "beam, dark, atmospheric, chilling"),
     "image_negative": ("illustration, cartoon, 3D render, Pixar, anime, "
                        "painting, drawing, CGI, modern, bright, blurry, "
                        "low quality, deformed, watermark, text, words, "
@@ -310,7 +365,7 @@ PROFILES = {
     "thumb_text_color": "C9A227",
     "publish_et": "12:30",
     "longform_structure": (
-        "LONG-FORM STRUCTURE (10-minute dark-creepy POV documentary, "
+        "LONG-FORM STRUCTURE (10-minute dark-creepy cinematic documentary, "
         "chapters): 1) HOOK first — the two-part hook (hook_top setup + "
         "hook_bottom twist, see HOOK FORMULA — direct, shocking, "
         "CONTRADICTORY, strange, no intro). Mark it 'Part 1 • "
@@ -335,14 +390,16 @@ PROFILES = {
         "US audience 25-54). Niche: mythology dark corrections — '[Famous "
         "creature] was never what you think.' Famous mythical creatures, "
         "not gods, not obscure myths. Tagline: 'You knew the name. You "
-        "didn't know the story.' VISUAL STYLE — POV RAW FOOTAGE (this is "
-        "the whole look, copy the viral fairy-tree format): every scene "
-        "is a PHOTOREALISTIC dark, creepy first-person POV shot, like a "
-        "real phone recording of the event — the camera is the narrator's "
-        "own eyes, you are THERE (underground shaft, stone walls, tree "
-        "roots, a chained iron cage, a flashlight beam in the dark). The "
-        "creature / evidence is VISIBLE in the scene. NEVER illustration, "
-        "never cartoon, never 3D, never museum oil painting. THE FORMAT "
+        "didn't know the story.' VISUAL STYLE — CINEMATIC DOCUMENTARY "
+        "(this is the whole look, copy the viral fairy-tree format): "
+        "every scene is a PHOTOREALISTIC dark, creepy CINEMATIC shot, "
+        "like a documentary film — the explorers / archaeologists are "
+        "VISIBLE in the scene discovering the secret, third-person "
+        "camera, NOT first-person POV, NOT a phone recording "
+        "(underground shaft, stone walls, tree roots, a chained iron "
+        "cage, a flashlight beam in the dark). The creature / evidence "
+        "is VISIBLE in the scene. NEVER illustration, never cartoon, "
+        "never 3D, never museum oil painting. THE FORMAT "
         "IS ARCHAEOLOGICAL DISCOVERY — explorers / archaeologists "
         "DISCOVERING ancient secrets (stone coffins, sealed caverns, "
         "fairy forts, ancient scrolls, fairy trees). STYLE REFERENCES "
@@ -530,7 +587,13 @@ PROFILES = {
         "Starbucks every morning, Costco runs, snoozing the alarm 5 "
         "times. Every joke must make SENSE from the object's REAL JOB "
         "— the humor comes from what the object actually does and "
-        "what humans do TO it, never random. NO racism, no stereotypes "
+        "what humans do TO it, never random. GENUINELY AMERICAN "
+        "EVERYTHING (user, Dec 9): every reference, every conversation "
+        "line, the owner's behaviour — all of it must be things "
+        "Americans ACTUALLY do in real life, instantly relatable "
+        "there. If an American wouldn't recognise it in 1 second, "
+        "don't use it. No Indian habits, no generic situations. NO "
+        "racism, no stereotypes "
         "about people — the humor is ONLY about the object's job and "
         "human habits. "
         "GEN Z SLANG (use it naturally, never forced — 1-2 slang words "
@@ -836,7 +899,29 @@ PROFILES = {
         "the location) get NO phone — just the POV shot. Never put a "
         "phone in an image_prompt; the video composites the phone "
         "overlay itself. List the evidence messages in "
-        "'chat_messages' (sender + short text, max 4)."
+        "'chat_messages' (sender + short text, max 4). 13) HOOK = "
+        "STRANGE + DARK + UNTHINKABLE — the hook must be EXTREMELY "
+        "strange and unusual, DARK, something the viewer NEVER thought "
+        "of. Not a normal betrayal setup — a twist they could not "
+        "imagine. 14) PROMISED PAYOFF — the hook promises a payoff (a "
+        "reveal, an answer, a consequence) that only lands at the END; "
+        "the viewer MUST stay till the last second to get it. Never "
+        "give the payoff away early. 15) NEVER BORING + BEST EDITING — "
+        "not ONE boring second anywhere. Editing is the BEST and suits "
+        "the POV raw-footage style: fast cuts, handheld shake, "
+        "tension, phone-camera feel. Visuals are FRESH and ATTRACTIVE "
+        "— new angles every scene, a bit of FEAR (thoda darr) in the "
+        "mood, matching the dark drama stories. 16) NOT STILLS — the "
+        "video must NEVER look like still photos. It must feel like "
+        "POV RECORDED footage — the camera is always recording: "
+        "evidence being recorded, phone recording, video recording, "
+        "continuous motion, never a frozen still. 17) EVERY STORY "
+        "DIFFERENT — each story is fresh, a different angle, a "
+        "different situation, never a repeat. 18) NO FLAT START — "
+        "HOOK IS EVERYTHING: no Short ever starts with a straight / "
+        "flat line. The first line is a banger — strange, dark, "
+        "unexpected — the viewer must think 'wait, WHAT?!' in 1 "
+        "second."
     ),
 },
 }
@@ -1373,19 +1458,23 @@ SCRIPT_JSON_SPEC = """Return ONLY valid JSON, no markdown, no commentary:
  "category": "Entertainment or Education"
 }"""
 
-# Loss Leader — ISOMETRIC DIAGRAM spec. Same base fields as
-# SCRIPT_JSON_SPEC, but the image is a self-explanatory diagram:
-# every label / money amount / callout is baked INTO the image as
-# large legible text, the diagram BUILDS layer by layer (each scene
-# reveals the next hidden layer), and the image must EXACTLY match
-# its scene's narration (any named person/character appears).
+# Loss Leader — MIXED-VISUAL spec (Dec 9, user: diagrams are ONLY for
+# explanation — what about the rest?). Same base fields as
+# SCRIPT_JSON_SPEC, but each scene's image is ONE of TWO kinds,
+# chosen by what the narration does: (1) EXPLANATION scenes
+# (narration explains HOW the business works / makes money / grows)
+# = isometric diagram, building layer by layer; (2) STORY scenes
+# (hook, founders, decisions, failures, drama — narration tells
+# what HAPPENED) = cinematic 3D GTA-style scene, dramatic, no
+# diagram, no labels. The image must EXACTLY match its scene's
+# narration (any named person/character appears).
 LL_JSON_SPEC = """Return ONLY valid JSON, no markdown, no commentary:
 {
  "title": "punchy curiosity title, under 100 chars",
  "hook_line": "first spoken line — the small-to-huge contrast (a 15 cent burger built a $40 BILLION empire)",
  "scenes": [
    {"narration": "spoken line(s) for this scene",
-    "image_prompt": "isometric cross-section exploded diagram of this business at this build stage: only the layers revealed UP TO this scene are visible (scene 1 = tiny surface business only, each later scene adds one hidden layer), every label, money amount and callout for the visible layers baked into the diagram as large clear legible text, dark background with gold and cyan highlights. The image must EXACTLY depict what this scene's narration says — if the narration names a person/character (founder, CEO, worker, customer), that character appears in the diagram scene. Put EVERYTHING in it: exact subject, action, setting, lighting, mood, colours, composition, camera angle — long, specific and detailed, never short or generic",
+    "image_prompt": "TWO kinds — choose per scene by what the narration does. (1) EXPLANATION scene (narration explains HOW the business works, makes money, or grows — the mechanics, money flow, scale): isometric cross-section exploded diagram of this business at this build stage: only the layers revealed UP TO this scene are visible (scene 1 = tiny surface business only, each later scene adds one hidden layer), every label, money amount and callout for the visible layers baked into the diagram as large clear legible text, dark background with gold and cyan highlights. (2) STORY scene (hook, founders, decisions, failures, drama, people — narration tells what HAPPENED, not how it works): cinematic 3D GTA-style scene, dramatic photorealistic 3D render of the exact moment in the narration (the founder, the failure, the shocking decision, the people), dark moody lighting, gold highlights, NO diagram, NO labels. The image must EXACTLY depict what this scene's narration says — if the narration names a person/character (founder, CEO, worker, customer), that character appears in the scene. Put EVERYTHING in it: exact subject, action, setting, lighting, mood, colours, composition, camera angle — long, specific and detailed, never short or generic",
     "emphasis": ["the money amount / key words of this layer"],
     "transition": "fade|slide|whip|impact|push|pull",
     "sfx": "whoosh|pop|hit|tick|none",
@@ -1461,10 +1550,10 @@ FV_JSON_SPEC = """Return ONLY valid JSON, no markdown, no commentary:
  "pill": "the Part 1 pill label, e.g. 'Sealed Folklore' / 'The Lost Text' / 'Uncensored Evidence' / 'Irish History'",
  "scenes": [
    {"narration": "spoken line(s) for this scene",
-    "image_prompt": "photorealistic dark creepy POV description — what the narrator SEES from their own eyes: location, creature/evidence, action, lighting (darkness, flashlight, torchlight, moonlight). No text in image. Put EVERYTHING in it: exact subject, action, setting, lighting, mood, colours, composition, camera angle — long, specific and detailed, never short or generic",
+    "image_prompt": "photorealistic dark creepy CINEMATIC description — a documentary-film shot: explorers/archaeologists VISIBLE in the scene discovering the secret, third-person camera, NOT first-person POV, NOT phone recording — location, creature/evidence, action, lighting (darkness, flashlight, torchlight, moonlight). No text in image. Put EVERYTHING in it: exact subject, action, setting, lighting, mood, colours, composition, camera angle — long, specific and detailed, never short or generic",
     "emphasis": ["key", "words"],
     "transition": "fade|slide|whip|impact|push|pull",
-    "sfx": "whoosh|pop|hit|tick|none",
+    "sfx": "whoosh|pop|hit|tick|drip|creak|stone|heartbeat|drone|none — ATMOSPHERIC SFX are MANDATORY in this channel: water drops (drip) in caves, door creak (creak) when something opens, stone grinding (stone) for coffins/sealed entrances, heartbeat for tension, low drone for dread. Every scene gets the SFX that fits its moment — never silent, never generic whoosh where a drip/creak belongs",
     "overlay": "",
     "twist": false}
  ],
@@ -1495,10 +1584,10 @@ CHAT_JSON_SPEC = """Return ONLY valid JSON, no markdown, no commentary:
  "thumbnail_text": "2-4 WORDS IN CAPS",
  "category": "Entertainment"
 }
-Senders MUST be only: Charger, Remote, Router, Fridge, Coffee, AirPods, Hair Dryer.
-8-12 messages, alternating senders, 80-120 words total (~3s per
+Senders MUST be only: Charger, Remote, Router, Fridge, Coffee, AirPods, Hair Dryer, iPhone, Toilet Brush.
+8-12 messages, alternating senders, 95-130 words total (~3s per
 message). Use 5-6 characters per Short (the video shows 6 characters
-— fill as many slots as the story needs, minimum 4; never all 7 at
+— fill as many slots as the story needs, minimum 4; never all 9 at
 once). Mark the ONE big mid-conversation twist message with
 "twist": true (the reveal that reframes the argument). Every
 message speaks in its sender's personality (Charger exhausted/slow,
@@ -1530,10 +1619,26 @@ def groq_chat(system, user, max_tokens=8000, temp=0.8):
             "temperature": temp, "max_tokens": max_tokens,
             "reasoning_effort": "low",
             "response_format": {"type": "json_object"}}
-    r = requests.post(GROQ_URL, headers=h, json=body, timeout=180)
-    if r.status_code != 200:
-        raise RuntimeError(f"Groq {r.status_code}: {r.text[:400]}")
-    return r.json()["choices"][0]["message"]["content"]
+    # 429 BACKOFF (Dec 9, run 48159351035): Groq free tier is 8000 TPM
+    # for gpt-oss-120b and each chat-script request uses ~3700 tokens,
+    # so a second call inside the same minute hits the limit. Groq's
+    # 429 body says "try again in Xs" — WAIT that long (default 15s,
+    # capped at 30s) instead of retrying instantly and burning all 3
+    # outer attempts in ~6 seconds.
+    last_err = None
+    for _try in range(3):
+        r = requests.post(GROQ_URL, headers=h, json=body, timeout=180)
+        if r.status_code == 200:
+            return r.json()["choices"][0]["message"]["content"]
+        last_err = RuntimeError(f"Groq {r.status_code}: {r.text[:400]}")
+        if r.status_code == 429 and _try < 2:
+            m = re.search(r"try again in ([0-9.]+)s", r.text)
+            wait = min(float(m.group(1)) + 1.0, 30.0) if m else 15.0
+            log(f"Groq 429 — waiting {wait:.0f}s before retry...")
+            time.sleep(wait)
+            continue
+        break
+    raise last_err
 
 def _repair_json(raw, system):
     """One repair pass: if a reply is not valid JSON (e.g. truncated
@@ -1583,7 +1688,7 @@ def generate_script(topic, prof, duration_s):
             max_msgs = 12
             user = (f"Topic: {topic}\nTarget: a {duration_s}s vertical Short, "
                     f"a text-message conversation, 8-12 messages, about "
-                    f"80-120 spoken words total, every message max 12 words "
+                    f"95-130 spoken words total, every message max 12 words "
                     f"(1 line). First message MUST be the hook line (states "
                     f"the problem). Last messages carry the twist, then the "
                     f"debate question + tease.\n" + CHAT_JSON_SPEC)
@@ -2404,6 +2509,17 @@ if LONG_FORM:
         PROFILE["publish_et"] = PROFILE["longform_publish_et"]
     log(f"LONG-FORM MODE: {PROFILE['display']} | {DURATION_S}s "
         f"(cap {LONG_FORM_MAX_S}s) | publish {PROFILE['publish_et']} ET")
+elif PROFILE["width"] > PROFILE["height"]:
+    # SHORTS ARE ALWAYS VERTICAL 1080x1920 (user, Dec 9 — Forgotten
+    # Version is the only landscape profile, 1920x1080, because it is
+    # a long-form-first channel; but its references are VERTICAL
+    # Shorts, so a Short run forces vertical).
+    _ow, _oh = PROFILE["width"], PROFILE["height"]
+    PROFILE = dict(PROFILE)
+    PROFILE["width"], PROFILE["height"] = 1080, 1920
+    PROFILE["kind"] = "shorts"
+    log(f"SHORTS MODE: forcing vertical 1080x1920 "
+        f"(profile was {_ow}x{_oh})")
 # Used-topic bucket: Shorts and long-form never repeat each other —
 # long-form topics live under "channel:long", Shorts under "channel".
 TOPIC_KEY = CHANNEL + (":long" if LONG_FORM else "")
@@ -3610,6 +3726,54 @@ def make_sfx(kind, path, seed=0):
         t = np.arange(n) / sr
         s = (np.sin(2 * np.pi * 1318.5 * t) * np.exp(-t * 14)
              + 0.6 * np.sin(2 * np.pi * 987.8 * t) * np.exp(-t * 18)) * 0.14
+    elif kind == "drip":
+        # water drop in a cave: high "plink" — a sine that drops
+        # fast in pitch with a quick decay, plus a faint echo
+        n = int(0.30 * sr)
+        t = np.arange(n) / sr
+        f = 1800 - 1400 * (t / 0.30)
+        s = np.sin(2 * np.pi * np.cumsum(f) / sr) * np.exp(-t * 28) * 0.20
+        s[int(0.12 * sr):] += (np.sin(2 * np.pi * 900 * t[int(0.12 * sr):])
+                               * np.exp(-t[int(0.12 * sr):] * 30) * 0.05)
+    elif kind == "creak":
+        # old door / stone door opening: low groan with a slow wobble
+        # (frequency modulation) + rough noise, ~0.9s
+        n = int(0.90 * sr)
+        t = np.arange(n) / sr
+        f0 = 140 + 60 * np.sin(2 * np.pi * 3.0 * t)
+        s = (np.sin(2 * np.pi * np.cumsum(f0) / sr)
+             + 0.5 * np.sin(2 * np.pi * np.cumsum(f0 * 2.02) / sr)) * 0.10
+        s += rng.standard_normal(n) * 0.03
+        env = np.minimum(1.0, t / 0.15) * np.exp(-t * 1.2)
+        s = s * env
+    elif kind == "stone":
+        # stone grinding / coffin lid sliding: low rough noise, ~0.7s
+        n = int(0.70 * sr)
+        t = np.arange(n) / sr
+        noise = rng.standard_normal(n)
+        noise = np.convolve(noise, np.ones(128) / 128, mode="same")
+        env = np.sin(np.pi * (t / 0.70)) ** 1.2
+        s = noise * env * 0.16
+        s += np.sin(2 * np.pi * 70 * t) * env * 0.08
+    elif kind == "heartbeat":
+        # lub-dub: two low thumps ~0.35s apart, ~0.8s total
+        n = int(0.80 * sr)
+        t = np.arange(n) / sr
+        s = np.zeros(n)
+        for _t0, _a in ((0.0, 1.0), (0.35, 0.7)):
+            _i = int(_t0 * sr)
+            _tt = np.arange(n - _i) / sr
+            s[_i:] += (_a * np.sin(2 * np.pi * 55 * _tt)
+                       * np.exp(-_tt * 22) * 0.22)
+    elif kind == "drone":
+        # low atmospheric dread drone: 55 Hz + fifth, slow swell,
+        # 2.0s (loops under the scene)
+        n = int(2.0 * sr)
+        t = np.arange(n) / sr
+        swell = 0.6 + 0.4 * np.sin(2 * np.pi * 0.5 * t)
+        s = (np.sin(2 * np.pi * 55 * t)
+             + 0.5 * np.sin(2 * np.pi * 82.4 * t)
+             + 0.3 * np.sin(2 * np.pi * 110 * t)) * swell * 0.05
     else:  # tick
         n = int(0.05 * sr)
         t = np.arange(n) / sr
@@ -3621,12 +3785,25 @@ def make_sfx(kind, path, seed=0):
 # MUSIC BED — procedural soft pad (Am - F - C - G), looped, low.
 # Ducked under the voice at mix time (sidechain compression).
 # ============================================================
-def make_music_bed(path, seconds=72):
+def make_music_bed(path, seconds=72, dark=False):
     sr = 48000
-    chords = [(110.0, 130.81, 164.81, 220.0),   # Am
-              (87.31, 130.81, 174.61, 220.0),   # F
-              (130.81, 164.81, 196.0, 261.63),  # C
-              (98.0, 146.83, 196.0, 246.94)]    # G
+    if dark:
+        # DARK / SCARY bed (Forgotten Version, user Dec 9 — "halka sa
+        # background music jo feel ho pr draye bhi"): low minor chords
+        # (Dm - Bbm - Gm - A) with a very low 55 Hz dread drone
+        # underneath, QUIETER than the normal bed (0.22) so it stays
+        # light/subtle but eerie.
+        chords = [(73.42, 87.31, 110.0, 146.83),    # Dm
+                  (58.27, 69.30, 87.31, 116.54),    # Bbm
+                  (49.0, 58.27, 73.42, 98.0),       # Gm (very low)
+                  (55.0, 65.41, 82.41, 110.0)]      # A (tense)
+        level = 0.22
+    else:
+        chords = [(110.0, 130.81, 164.81, 220.0),   # Am
+                  (87.31, 130.81, 174.61, 220.0),   # F
+                  (130.81, 164.81, 196.0, 261.63),  # C
+                  (98.0, 146.83, 196.0, 246.94)]    # G
+        level = 0.30
     total = int(seconds * sr)
     out = np.zeros(total)
     chord_len = total // 4
@@ -3641,10 +3818,14 @@ def make_music_bed(path, seconds=72):
         release = np.minimum(1.0, (chord_len / sr - t) / 1.5)
         seg *= attack * release
         out[ci * chord_len:(ci + 1) * chord_len] += seg
+    if dark:
+        # very low 55 Hz dread drone underneath the whole bed
+        t_all = np.arange(total) / sr
+        out += np.sin(2 * np.pi * 55 * t_all) * 0.25
     # gentle lowpass (moving average) so it never sounds harsh
     k = np.ones(220) / 220
     out = np.convolve(out, k, mode="same")
-    out = out / (np.max(np.abs(out)) + 1e-9) * 0.30
+    out = out / (np.max(np.abs(out)) + 1e-9) * level
     stereo = np.stack([out, np.roll(out, 240)], axis=1)
     import wave
     pcm = (np.clip(stereo, -0.95, 0.95) * 32767).astype(np.int16)
@@ -5185,9 +5366,12 @@ def build_ass(words, timings, script, prof, path):
                          f"{_ass_time(hook_end)},Hook,,0,0,0,,{hook_txt}")
         # "caption" is the field name (user corrected this twice).
         # Accept an old "quote" key if the script still carries one.
+        # Forgotten Version: NO bottom caption (user, Dec 9 — "Forgot
+        # the caption, just the text hook in top") — skip it when the
+        # profile sets no_bottom_caption.
         caption = (script.get("caption") or
                    script.get("quote") or "").strip()
-        if caption and timings:
+        if caption and timings and not prof.get("no_bottom_caption"):
             qf = _serif_font(44)
             qtxt = caption if caption.startswith('"') else f'"{caption}"'
             qlines = _break_text_by_width(qtxt, qf, max_w)
@@ -5269,7 +5453,9 @@ def build_overlays_ass(script, timings, prof, path):
                          f"{'\\N'.join(segs)}")
         caption = (script.get("caption") or
                    script.get("quote") or "").strip()
-        if caption:
+        # Forgotten Version: NO bottom caption (user, Dec 9) — skip
+        # when the profile sets no_bottom_caption.
+        if caption and not prof.get("no_bottom_caption"):
             cf = _serif_font(cp_size)
             ctxt = (caption if caption.startswith('"')
                     else f'"{caption}"')
@@ -5462,7 +5648,8 @@ def _mk_shot(si, sc, start, end, motions, mi, last_motion, last_trans,
         # jump-cut beat: hard cut (near-zero transition) + scale jump
         tr = "impact"
     sfx = (sc.get("sfx") or "").lower()
-    if sfx not in ("whoosh", "pop", "hit", "tick"):
+    if sfx not in ("whoosh", "pop", "hit", "tick",
+                   "drip", "creak", "stone", "heartbeat", "drone", "ding"):
         sfx = SFX_CYCLE[mi % len(SFX_CYCLE)]
     return {"scene": si, "start": start, "end": end,
             "dur": max(0.5, end - start), "motion": motion,
@@ -7651,6 +7838,37 @@ def render_phone_chat_video(script, prof, lines, slots, twist_idx):
     frames_dir = os.path.join(OUT, "phone_frames")
     os.makedirs(frames_dir, exist_ok=True)
 
+    # --- DYNAMIC participants strip (user, Dec 9): NOT all characters
+    # on the phone screen together from frame 0. Only the characters
+    # who actually SPEAK in this Short appear in the strip (no fill
+    # to 6), and each one appears when they JOIN (their first
+    # voice_start) — late entry is fine, "koi agya last moment pe,
+    # sabhi ek saath start karna zaroori nahi". Fixed cell positions
+    # (based on the final speaker count) so nobody shifts; a cell
+    # stays empty until its character joins. Avatars pre-loaded once
+    # here, reused per frame. ---
+    phone_slots = []
+    first_speak = {}
+    for _s in segs:
+        _spk = _s["speaker"]
+        if _spk not in first_speak:
+            first_speak[_spk] = _s["voice_start"]
+        if _spk not in phone_slots:
+            phone_slots.append(_spk)
+    strip_avatars = {}
+    for _nm in phone_slots:
+        _col = _grid_hex2rgb(CHAT_CHARACTERS[_nm]["color"])
+        try:
+            _p = _chat_avatar_path(_nm, os.path.join(OUT, "avatars"))
+            _circ = _chat_avatar_rounded(_p, 64, radius=32)
+        except Exception:
+            _circ = None
+        if _circ is None:
+            _circ = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+            _cd = ImageDraw.Draw(_circ)
+            _cd.ellipse([2, 2, 62, 62], fill=_col + (255,))
+        strip_avatars[_nm] = _circ
+
     # --- static base (title, pill, phone shell, caption, branding) ---
     base = Image.new("RGB", (W, H), BG)
     d = ImageDraw.Draw(base)
@@ -7674,7 +7892,7 @@ def render_phone_chat_video(script, prof, lines, slots, twist_idx):
         hy += int(_fs * 1.15)
     # pill: GROUP CHAT • 3:14 AM • N PARTICIPANTS (3 AM is the joke)
     f_pill = _grid_font(DEJAVU_TTF, 26)
-    pill = (f"\u25cf GROUP CHAT \u2022 3:14 AM \u2022 {len(slots)} PARTICIPANTS")
+    pill = (f"\u25cf GROUP CHAT \u2022 3:14 AM \u2022 {len(phone_slots)} PARTICIPANTS")
     tw = d.textlength(pill, font=f_pill)
     d.rounded_rectangle([(W - tw) / 2 - 18, 190, (W + tw) / 2 + 18,
                          232], radius=21, fill=(26, 26, 40),
@@ -7751,34 +7969,10 @@ def render_phone_chat_video(script, prof, lines, slots, twist_idx):
         dim.putalpha(alpha)
         chars_dim[name] = dim
 
-    # --- participants strip (all contacts online — fills the phone
-    # from frame 0 so the screen is NEVER empty; modern group-chat
-    # look: circular avatars + green online dot + name) ---
+    # --- participants strip DIVIDER only (the avatars are drawn
+    # per-frame, DYNAMIC — see the frame loop: a character appears
+    # when they JOIN, not from frame 0) ---
     strip_d = ImageDraw.Draw(base, "RGBA")
-    n_slots = max(1, len(slots))
-    cell_w = MSG_W / n_slots
-    f_pname = _grid_font(DEJAVU_TTF, 20)
-    for ci, name in enumerate(slots):
-        cx = MSG_X + int(cell_w * ci + cell_w / 2)
-        color = _grid_hex2rgb(CHAT_CHARACTERS[name]["color"])
-        try:
-            p = _chat_avatar_path(name, os.path.join(OUT, "avatars"))
-            circ = _chat_avatar_rounded(p, 64, radius=32)
-        except Exception:
-            circ = None
-        if circ is None:
-            circ = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
-            cd = ImageDraw.Draw(circ)
-            cd.ellipse([2, 2, 62, 62], fill=color + (255,))
-        base.paste(circ, (cx - 32, 374), circ)
-        # green online dot (bottom-right of the circle)
-        strip_d.ellipse([cx + 14, 420, cx + 30, 436],
-                        fill=(60, 200, 90, 255),
-                        outline=(18, 18, 32, 255), width=2)
-        nm = name.upper()
-        nw = strip_d.textlength(nm, font=f_pname)
-        strip_d.text((cx - nw / 2, 444), nm, font=f_pname,
-                     fill=color + (255,))
     strip_d.line([64, 478, 1016, 478], fill=(50, 50, 70, 255), width=2)
 
     # --- message rows: BIG character + chat bubble (quoted text) ---
@@ -7891,6 +8085,31 @@ def render_phone_chat_video(script, prof, lines, slots, twist_idx):
     for fi in range(n_frames):
         t = fi / FPS
         frame = base.copy()
+        # --- DYNAMIC participants strip: a character appears when they
+        # JOIN (their first voice_start) — late entry is fine, not
+        # everyone starts together. Fixed cell positions (based on the
+        # final speaker count) so nobody shifts; a cell stays empty
+        # until its character joins. (User, Dec 9 — "sabhi characters
+        # ek saath rakhne ki zaroorat nahi, koi agya last moment pe,
+        # sabhi ek saath start karna zaroori nahi".) ---
+        _sd = ImageDraw.Draw(frame, "RGBA")
+        _nps = max(1, len(phone_slots))
+        _cw = MSG_W / _nps
+        _fp = _grid_font(DEJAVU_TTF, 20)
+        for _ci, _nm in enumerate(phone_slots):
+            if first_speak.get(_nm, 1e9) > t:
+                continue
+            _cx = MSG_X + int(_cw * _ci + _cw / 2)
+            _col = _grid_hex2rgb(CHAT_CHARACTERS[_nm]["color"])
+            frame.paste(strip_avatars[_nm], (_cx - 32, 374),
+                        strip_avatars[_nm])
+            _sd.ellipse([_cx + 14, 420, _cx + 30, 436],
+                        fill=(60, 200, 90, 255),
+                        outline=(18, 18, 32, 255), width=2)
+            _up = _nm.upper()
+            _nw = _sd.textlength(_up, font=_fp)
+            _sd.text((_cx - _nw / 2, 444), _up, font=_fp,
+                     fill=_col + (255,))
         # speaking line
         speaking = None
         for s in segs:
@@ -9003,7 +9222,8 @@ def run_bot():
     sfx_dir = OUT + "/audio/sfx"
     os.makedirs(sfx_dir, exist_ok=True)
     sfx_paths = {}
-    for k in ("whoosh", "pop", "hit", "tick"):
+    for k in ("whoosh", "pop", "hit", "tick",
+              "drip", "creak", "stone", "heartbeat", "drone"):
         try:
             sfx_paths[k] = make_sfx(k, f"{sfx_dir}/{k}.wav",
                                     seed=hash(k) % 1000)

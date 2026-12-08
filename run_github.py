@@ -1922,24 +1922,30 @@ def self_test():
     except Exception as e:
         check(f"grid/phone sim ({type(e).__name__}: {str(e)[:200]})",
               False)
-    # 15. FORGOTTEN VERSION POV + CAPTION RENAME + HANDHELD MOTION
-    #     + SPOKEN TEASE (2026-12-08, user direction): FV switches
-    #     from dark classical museum art to the photorealistic dark-
-    #     creepy POV fairy-tree format (hook + "Part 1 • Uncensored
-    #     Evidence" pill + bottom CAPTION). The bottom text is a
-    #     CAPTION everywhere now — the user corrected "quote" twice.
-    #     POV channels get continuous handheld wobble so the video
-    #     reads as REAL FOOTAGE, never stills. The tease is SPOKEN
-    #     in the last scene's narration AND shown — never text-only.
+    # 15. FORGOTTEN VERSION CINEMATIC + CAPTION RENAME + HANDHELD
+    #     MOTION + SPOKEN TEASE (2026-12-08, user direction; CORRECTED
+    #     2026-12-09: NOT POV — cinematic third-person documentary
+    #     film, explorers/archaeologists VISIBLE discovering secrets).
+    #     FV switches from dark classical museum art to the
+    #     photorealistic dark-creepy cinematic fairy-tree format (hook
+    #     + "Part 1 • Uncensored Evidence" pill + bottom CAPTION). The
+    #     bottom text is a CAPTION everywhere now — the user corrected
+    #     "quote" twice. The 'pov_hook' flag name is historic (it
+    #     controls the hook block + pill + caption format, NOT the
+    #     camera). The tease is SPOKEN in the last scene's narration
+    #     AND shown — never text-only.
     try:
         import tempfile as _tf15
         p1c15 = open(os.path.join(HERE, "src", "bot_part1.py")).read()
         p3c15 = open(os.path.join(HERE, "src", "bot_part3.py")).read()
-        check("Forgotten Version is POV dark-creepy (photorealistic, "
-              "no museum art / oil painting)",
+        check("Forgotten Version is CINEMATIC dark-creepy (photorealistic, "
+              "third-person, NOT first-person POV, no museum art / oil "
+              "painting)",
               '"pov_hook": True' in p1c15
               and '"pov_pill": "Uncensored Evidence"' in p1c15
-              and "photorealistic dark creepy first-person POV raw" in p1c15
+              and "photorealistic dark creepy cinematic documentary" in p1c15
+              and "third-person" in p1c15
+              and "NOT first-person POV" in p1c15
               and "dark classical oil painting" not in p1c15
               and "museum art" not in p1c15)
         _fv_neg15 = re.search(
@@ -2099,10 +2105,13 @@ def self_test():
         check("zoompan handheld render works (long-form FV path)",
               os.path.exists(_zp_out15)
               and abs(_dur15(_zp_out15) - 2.0) < 0.2)
-        # --- functional: FV overlays ASS (hook + caption + tease) ---
+        # --- functional: FV overlays ASS (hook + tease, NO bottom
+        # caption — user, Dec 9: "Forgot the caption, just the text
+        # hook in top") ---
         _prof_fv15 = {"width": 1920, "height": 1080,
                       "pov_hook": True,
-                      "pov_pill": "Uncensored Evidence"}
+                      "pov_pill": "Uncensored Evidence",
+                      "no_bottom_caption": True}
         _scfv15 = {"hook_top": "AN IRISH FARMER CUT DOWN A FAIRY "
                                "TREE IN 1974",
                    "hook_bottom": "WHAT WAS SEALED IN THE MOUND "
@@ -2126,19 +2135,20 @@ def self_test():
         ns15["build_overlays_ass"](_scfv15, _tim15, _prof_fv15, _assfv15)
         _txtfv15 = open(_assfv15).read()
         _flatfv15 = _txtfv15.replace("\\N", " ")
-        check("FV overlays ASS has Hook + Caption + Tease (fairy-tree "
-              "format, per-script pill label)",
+        check("FV overlays ASS has Hook + Tease but NO bottom Caption "
+              "(fairy-tree format, per-script pill label; caption "
+              "dropped Dec 9)",
               "Style: Hook" in _txtfv15
-              and "Style: Caption" in _txtfv15
+              and ",Caption,,0,0,0," not in _txtfv15
               and "Style: Tease" in _txtfv15
               and "AN IRISH FARMER CUT DOWN A FAIRY TREE IN 1974" in _flatfv15
               and "WHAT WAS SEALED IN THE MOUND BENEATH IT" in _flatfv15
               and "Sealed Folklore" in _txtfv15
               and "Uncensored Evidence" not in _txtfv15
-              and "The family fled their farm forty-eight hours" in _flatfv15
+              and "The family fled their farm forty-eight hours" not in _flatfv15
               and "Tomorrow, the Baba Yaga." in _flatfv15)
         _fits15, _bad15 = ns15["captions_fit_ass"](_assfv15, _prof_fv15)
-        check("FV hook + caption + tease lines fit the frame "
+        check("FV hook + tease lines fit the frame "
               "(captions_fit_ass)",
               _fits15, f"bad={_bad15}")
     except Exception as e:
@@ -2177,24 +2187,23 @@ def self_test():
         _ll_style16 = _re16.search(
             r'"loss-leader": \{.*?image_style": \(([^)]*)\)',
             p1c16, _re16.S)
-        check("Loss Leader image_style is the isometric "
-              "cross-section / exploded diagram (layers, money scale, "
-              "callouts, gold/cyan, photorealistic 3D render, "
-              "self-explanatory)",
+        check("Loss Leader image_style is NEUTRAL (mixed-visual, Dec 9: "
+              "diagrams are ONLY for explanation — the per-scene prompt "
+              "in LL_JSON_SPEC picks diagram vs cinematic GTA-style, so "
+              "the suffix must not force 'isometric diagram' onto story "
+              "scenes)",
               _ll_style16 is not None
-              and "isometric 3D cross-section exploded diagram" in
+              and "isometric 3D cross-section exploded diagram" not in
               _ll_style16.group(1)
-              and "stacked layers" in _ll_style16.group(1)
-              and "money scale" in _ll_style16.group(1)
-              and "labelled callouts" in _ll_style16.group(1)
-              and "gold and cyan highlights" in _ll_style16.group(1)
               and "photorealistic 3D render" in _ll_style16.group(1)
-              and "self-explanatory" in _ll_style16.group(1))
-        check("3D GTA is GONE from the Loss Leader style + prompt "
-              "(only the 'Supersedes' comment may mention it)",
-              "3D GTA video-game style illustration" not in p1c16
-              and "Image prompts: 3D GTA style" not in p1c16
-              and p1c16.count("3D GTA") == 1)
+              and "gold and cyan highlights" in _ll_style16.group(1)
+              and "cinematic lighting" in _ll_style16.group(1))
+        check("Loss Leader allows BOTH diagram (explanation) AND "
+              "cinematic GTA-style (story) scenes in LL_JSON_SPEC",
+              "cinematic 3D GTA-style scene" in p1c16
+              and "isometric cross-section exploded diagram" in p1c16
+              and "EXPLANATION scene" in p1c16
+              and "STORY scene" in p1c16)
         _ll_neg16 = _re16.search(
             r'"loss-leader": \{.*?image_negative": \(([^)]*)\)',
             p1c16, _re16.S)

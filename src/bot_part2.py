@@ -1177,6 +1177,54 @@ def make_sfx(kind, path, seed=0):
         t = np.arange(n) / sr
         s = (np.sin(2 * np.pi * 1318.5 * t) * np.exp(-t * 14)
              + 0.6 * np.sin(2 * np.pi * 987.8 * t) * np.exp(-t * 18)) * 0.14
+    elif kind == "drip":
+        # water drop in a cave: high "plink" — a sine that drops
+        # fast in pitch with a quick decay, plus a faint echo
+        n = int(0.30 * sr)
+        t = np.arange(n) / sr
+        f = 1800 - 1400 * (t / 0.30)
+        s = np.sin(2 * np.pi * np.cumsum(f) / sr) * np.exp(-t * 28) * 0.20
+        s[int(0.12 * sr):] += (np.sin(2 * np.pi * 900 * t[int(0.12 * sr):])
+                               * np.exp(-t[int(0.12 * sr):] * 30) * 0.05)
+    elif kind == "creak":
+        # old door / stone door opening: low groan with a slow wobble
+        # (frequency modulation) + rough noise, ~0.9s
+        n = int(0.90 * sr)
+        t = np.arange(n) / sr
+        f0 = 140 + 60 * np.sin(2 * np.pi * 3.0 * t)
+        s = (np.sin(2 * np.pi * np.cumsum(f0) / sr)
+             + 0.5 * np.sin(2 * np.pi * np.cumsum(f0 * 2.02) / sr)) * 0.10
+        s += rng.standard_normal(n) * 0.03
+        env = np.minimum(1.0, t / 0.15) * np.exp(-t * 1.2)
+        s = s * env
+    elif kind == "stone":
+        # stone grinding / coffin lid sliding: low rough noise, ~0.7s
+        n = int(0.70 * sr)
+        t = np.arange(n) / sr
+        noise = rng.standard_normal(n)
+        noise = np.convolve(noise, np.ones(128) / 128, mode="same")
+        env = np.sin(np.pi * (t / 0.70)) ** 1.2
+        s = noise * env * 0.16
+        s += np.sin(2 * np.pi * 70 * t) * env * 0.08
+    elif kind == "heartbeat":
+        # lub-dub: two low thumps ~0.35s apart, ~0.8s total
+        n = int(0.80 * sr)
+        t = np.arange(n) / sr
+        s = np.zeros(n)
+        for _t0, _a in ((0.0, 1.0), (0.35, 0.7)):
+            _i = int(_t0 * sr)
+            _tt = np.arange(n - _i) / sr
+            s[_i:] += (_a * np.sin(2 * np.pi * 55 * _tt)
+                       * np.exp(-_tt * 22) * 0.22)
+    elif kind == "drone":
+        # low atmospheric dread drone: 55 Hz + fifth, slow swell,
+        # 2.0s (loops under the scene)
+        n = int(2.0 * sr)
+        t = np.arange(n) / sr
+        swell = 0.6 + 0.4 * np.sin(2 * np.pi * 0.5 * t)
+        s = (np.sin(2 * np.pi * 55 * t)
+             + 0.5 * np.sin(2 * np.pi * 82.4 * t)
+             + 0.3 * np.sin(2 * np.pi * 110 * t)) * swell * 0.05
     else:  # tick
         n = int(0.05 * sr)
         t = np.arange(n) / sr
@@ -1188,12 +1236,25 @@ def make_sfx(kind, path, seed=0):
 # MUSIC BED — procedural soft pad (Am - F - C - G), looped, low.
 # Ducked under the voice at mix time (sidechain compression).
 # ============================================================
-def make_music_bed(path, seconds=72):
+def make_music_bed(path, seconds=72, dark=False):
     sr = 48000
-    chords = [(110.0, 130.81, 164.81, 220.0),   # Am
-              (87.31, 130.81, 174.61, 220.0),   # F
-              (130.81, 164.81, 196.0, 261.63),  # C
-              (98.0, 146.83, 196.0, 246.94)]    # G
+    if dark:
+        # DARK / SCARY bed (Forgotten Version, user Dec 9 — "halka sa
+        # background music jo feel ho pr draye bhi"): low minor chords
+        # (Dm - Bbm - Gm - A) with a very low 55 Hz dread drone
+        # underneath, QUIETER than the normal bed (0.22) so it stays
+        # light/subtle but eerie.
+        chords = [(73.42, 87.31, 110.0, 146.83),    # Dm
+                  (58.27, 69.30, 87.31, 116.54),    # Bbm
+                  (49.0, 58.27, 73.42, 98.0),       # Gm (very low)
+                  (55.0, 65.41, 82.41, 110.0)]      # A (tense)
+        level = 0.22
+    else:
+        chords = [(110.0, 130.81, 164.81, 220.0),   # Am
+                  (87.31, 130.81, 174.61, 220.0),   # F
+                  (130.81, 164.81, 196.0, 261.63),  # C
+                  (98.0, 146.83, 196.0, 246.94)]    # G
+        level = 0.30
     total = int(seconds * sr)
     out = np.zeros(total)
     chord_len = total // 4
@@ -1208,10 +1269,14 @@ def make_music_bed(path, seconds=72):
         release = np.minimum(1.0, (chord_len / sr - t) / 1.5)
         seg *= attack * release
         out[ci * chord_len:(ci + 1) * chord_len] += seg
+    if dark:
+        # very low 55 Hz dread drone underneath the whole bed
+        t_all = np.arange(total) / sr
+        out += np.sin(2 * np.pi * 55 * t_all) * 0.25
     # gentle lowpass (moving average) so it never sounds harsh
     k = np.ones(220) / 220
     out = np.convolve(out, k, mode="same")
-    out = out / (np.max(np.abs(out)) + 1e-9) * 0.30
+    out = out / (np.max(np.abs(out)) + 1e-9) * level
     stereo = np.stack([out, np.roll(out, 240)], axis=1)
     import wave
     pcm = (np.clip(stereo, -0.95, 0.95) * 32767).astype(np.int16)

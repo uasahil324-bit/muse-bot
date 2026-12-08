@@ -312,9 +312,12 @@ def build_ass(words, timings, script, prof, path):
                          f"{_ass_time(hook_end)},Hook,,0,0,0,,{hook_txt}")
         # "caption" is the field name (user corrected this twice).
         # Accept an old "quote" key if the script still carries one.
+        # Forgotten Version: NO bottom caption (user, Dec 9 — "Forgot
+        # the caption, just the text hook in top") — skip it when the
+        # profile sets no_bottom_caption.
         caption = (script.get("caption") or
                    script.get("quote") or "").strip()
-        if caption and timings:
+        if caption and timings and not prof.get("no_bottom_caption"):
             qf = _serif_font(44)
             qtxt = caption if caption.startswith('"') else f'"{caption}"'
             qlines = _break_text_by_width(qtxt, qf, max_w)
@@ -396,7 +399,9 @@ def build_overlays_ass(script, timings, prof, path):
                          f"{'\\N'.join(segs)}")
         caption = (script.get("caption") or
                    script.get("quote") or "").strip()
-        if caption:
+        # Forgotten Version: NO bottom caption (user, Dec 9) — skip
+        # when the profile sets no_bottom_caption.
+        if caption and not prof.get("no_bottom_caption"):
             cf = _serif_font(cp_size)
             ctxt = (caption if caption.startswith('"')
                     else f'"{caption}"')
@@ -589,7 +594,8 @@ def _mk_shot(si, sc, start, end, motions, mi, last_motion, last_trans,
         # jump-cut beat: hard cut (near-zero transition) + scale jump
         tr = "impact"
     sfx = (sc.get("sfx") or "").lower()
-    if sfx not in ("whoosh", "pop", "hit", "tick"):
+    if sfx not in ("whoosh", "pop", "hit", "tick",
+                   "drip", "creak", "stone", "heartbeat", "drone", "ding"):
         sfx = SFX_CYCLE[mi % len(SFX_CYCLE)]
     return {"scene": si, "start": start, "end": end,
             "dur": max(0.5, end - start), "motion": motion,
@@ -2778,6 +2784,37 @@ def render_phone_chat_video(script, prof, lines, slots, twist_idx):
     frames_dir = os.path.join(OUT, "phone_frames")
     os.makedirs(frames_dir, exist_ok=True)
 
+    # --- DYNAMIC participants strip (user, Dec 9): NOT all characters
+    # on the phone screen together from frame 0. Only the characters
+    # who actually SPEAK in this Short appear in the strip (no fill
+    # to 6), and each one appears when they JOIN (their first
+    # voice_start) — late entry is fine, "koi agya last moment pe,
+    # sabhi ek saath start karna zaroori nahi". Fixed cell positions
+    # (based on the final speaker count) so nobody shifts; a cell
+    # stays empty until its character joins. Avatars pre-loaded once
+    # here, reused per frame. ---
+    phone_slots = []
+    first_speak = {}
+    for _s in segs:
+        _spk = _s["speaker"]
+        if _spk not in first_speak:
+            first_speak[_spk] = _s["voice_start"]
+        if _spk not in phone_slots:
+            phone_slots.append(_spk)
+    strip_avatars = {}
+    for _nm in phone_slots:
+        _col = _grid_hex2rgb(CHAT_CHARACTERS[_nm]["color"])
+        try:
+            _p = _chat_avatar_path(_nm, os.path.join(OUT, "avatars"))
+            _circ = _chat_avatar_rounded(_p, 64, radius=32)
+        except Exception:
+            _circ = None
+        if _circ is None:
+            _circ = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+            _cd = ImageDraw.Draw(_circ)
+            _cd.ellipse([2, 2, 62, 62], fill=_col + (255,))
+        strip_avatars[_nm] = _circ
+
     # --- static base (title, pill, phone shell, caption, branding) ---
     base = Image.new("RGB", (W, H), BG)
     d = ImageDraw.Draw(base)
@@ -2801,7 +2838,7 @@ def render_phone_chat_video(script, prof, lines, slots, twist_idx):
         hy += int(_fs * 1.15)
     # pill: GROUP CHAT • 3:14 AM • N PARTICIPANTS (3 AM is the joke)
     f_pill = _grid_font(DEJAVU_TTF, 26)
-    pill = (f"\u25cf GROUP CHAT \u2022 3:14 AM \u2022 {len(slots)} PARTICIPANTS")
+    pill = (f"\u25cf GROUP CHAT \u2022 3:14 AM \u2022 {len(phone_slots)} PARTICIPANTS")
     tw = d.textlength(pill, font=f_pill)
     d.rounded_rectangle([(W - tw) / 2 - 18, 190, (W + tw) / 2 + 18,
                          232], radius=21, fill=(26, 26, 40),
@@ -2878,34 +2915,10 @@ def render_phone_chat_video(script, prof, lines, slots, twist_idx):
         dim.putalpha(alpha)
         chars_dim[name] = dim
 
-    # --- participants strip (all contacts online — fills the phone
-    # from frame 0 so the screen is NEVER empty; modern group-chat
-    # look: circular avatars + green online dot + name) ---
+    # --- participants strip DIVIDER only (the avatars are drawn
+    # per-frame, DYNAMIC — see the frame loop: a character appears
+    # when they JOIN, not from frame 0) ---
     strip_d = ImageDraw.Draw(base, "RGBA")
-    n_slots = max(1, len(slots))
-    cell_w = MSG_W / n_slots
-    f_pname = _grid_font(DEJAVU_TTF, 20)
-    for ci, name in enumerate(slots):
-        cx = MSG_X + int(cell_w * ci + cell_w / 2)
-        color = _grid_hex2rgb(CHAT_CHARACTERS[name]["color"])
-        try:
-            p = _chat_avatar_path(name, os.path.join(OUT, "avatars"))
-            circ = _chat_avatar_rounded(p, 64, radius=32)
-        except Exception:
-            circ = None
-        if circ is None:
-            circ = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
-            cd = ImageDraw.Draw(circ)
-            cd.ellipse([2, 2, 62, 62], fill=color + (255,))
-        base.paste(circ, (cx - 32, 374), circ)
-        # green online dot (bottom-right of the circle)
-        strip_d.ellipse([cx + 14, 420, cx + 30, 436],
-                        fill=(60, 200, 90, 255),
-                        outline=(18, 18, 32, 255), width=2)
-        nm = name.upper()
-        nw = strip_d.textlength(nm, font=f_pname)
-        strip_d.text((cx - nw / 2, 444), nm, font=f_pname,
-                     fill=color + (255,))
     strip_d.line([64, 478, 1016, 478], fill=(50, 50, 70, 255), width=2)
 
     # --- message rows: BIG character + chat bubble (quoted text) ---
@@ -3018,6 +3031,31 @@ def render_phone_chat_video(script, prof, lines, slots, twist_idx):
     for fi in range(n_frames):
         t = fi / FPS
         frame = base.copy()
+        # --- DYNAMIC participants strip: a character appears when they
+        # JOIN (their first voice_start) — late entry is fine, not
+        # everyone starts together. Fixed cell positions (based on the
+        # final speaker count) so nobody shifts; a cell stays empty
+        # until its character joins. (User, Dec 9 — "sabhi characters
+        # ek saath rakhne ki zaroorat nahi, koi agya last moment pe,
+        # sabhi ek saath start karna zaroori nahi".) ---
+        _sd = ImageDraw.Draw(frame, "RGBA")
+        _nps = max(1, len(phone_slots))
+        _cw = MSG_W / _nps
+        _fp = _grid_font(DEJAVU_TTF, 20)
+        for _ci, _nm in enumerate(phone_slots):
+            if first_speak.get(_nm, 1e9) > t:
+                continue
+            _cx = MSG_X + int(_cw * _ci + _cw / 2)
+            _col = _grid_hex2rgb(CHAT_CHARACTERS[_nm]["color"])
+            frame.paste(strip_avatars[_nm], (_cx - 32, 374),
+                        strip_avatars[_nm])
+            _sd.ellipse([_cx + 14, 420, _cx + 30, 436],
+                        fill=(60, 200, 90, 255),
+                        outline=(18, 18, 32, 255), width=2)
+            _up = _nm.upper()
+            _nw = _sd.textlength(_up, font=_fp)
+            _sd.text((_cx - _nw / 2, 444), _up, font=_fp,
+                     fill=_col + (255,))
         # speaking line
         speaking = None
         for s in segs:
@@ -4130,7 +4168,8 @@ def run_bot():
     sfx_dir = OUT + "/audio/sfx"
     os.makedirs(sfx_dir, exist_ok=True)
     sfx_paths = {}
-    for k in ("whoosh", "pop", "hit", "tick"):
+    for k in ("whoosh", "pop", "hit", "tick",
+              "drip", "creak", "stone", "heartbeat", "drone"):
         try:
             sfx_paths[k] = make_sfx(k, f"{sfx_dir}/{k}.wav",
                                     seed=hash(k) % 1000)
