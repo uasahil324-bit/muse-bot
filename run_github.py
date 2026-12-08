@@ -1722,7 +1722,7 @@ def self_test():
               and "failing loud instead of shipping the rejected" in p3
               and 'if prof.get("_long_form"):' in p3)
         check("grid/phone music is the v3.2 sad-funny bed (A minor 104 BPM, ducked, beat-anchored)",
-              "_GRID_MUSIC_SCALE = 0.40" in p3
+              "_GRID_MUSIC_SCALE = 0.15" in p3
               and "_GRID_DUCK_DEPTH = 0.70" in p3
               and "104.0" in p3
               and "def _grid_add_wah_glide(" in p3
@@ -2808,14 +2808,16 @@ def self_test():
                                               _out18, vertical=True,
                                               seed=123)
             check("Cloudflare on: image returned, FLUX endpoint "
-                  "called with 768x1024 + seed + Bearer token",
+                  "called prompt-only + Bearer token (no width / "
+                  "height / seed — FLUX rejects them with HTTP 400, "
+                  "run 48106564741)",
                   _ok18 and os.path.exists(_out18)
                   and len(_calls18) == 1
                   and "cf_test_account" in _calls18[0]["url"]
                   and "flux-1-schnell" in _calls18[0]["url"]
-                  and _calls18[0]["json"]["width"] == 768
-                  and _calls18[0]["json"]["height"] == 1024
-                  and _calls18[0]["json"]["seed"] == 123
+                  and set(_calls18[0]["json"].keys()) == {"prompt"}
+                  and _calls18[0]["json"]["prompt"]
+                  == "a garage with a hidden factory"
                   and _calls18[0]["auth"] == "Bearer cf_test_token")
             # --- CF ON, 429: fails immediately, flag set, next
             #     scene skips Cloudflare (no HTTP call) ---
@@ -3104,6 +3106,46 @@ def self_test():
                   < _nbsrc20.find("RESULT = run_bot()"))
     except Exception as e:
         check(f"built-file order + sync "
+              f"({type(e).__name__}: {str(e)[:200]})", False)
+    # 21. Dec 8 live-run fixes (run 48106564741): Cloudflare FLUX
+    #     rejected width/height/seed (HTTP 400 AiError 5006) so
+    #     every image call fell back to exhausted Gradio and Grid
+    #     panels became placeholders; the chat music bed at 0.40
+    #     measured -23.1 dB in gaps = as loud as the voice (-23.0
+    #     dB); the pace check demanded scene cuts in a single-screen
+    #     chat format (0 cuts by design); the movement bar (0.8)
+    #     failed a correctly-rendered Phone Chat (median 0.63).
+    try:
+        _p2 = open(os.path.join(HERE, "src", "bot_part2.py")).read()
+        _cf_body = _p2[_p2.find("def cloudflare_image("):]
+        _cf_body = _cf_body[:_cf_body.find("def ", 10)]
+        check("Cloudflare: request body is prompt-only (no width / "
+              "height / seed — FLUX rejects them with HTTP 400)",
+              '"width"' not in _cf_body and '"height"' not in _cf_body
+              and '"seed"' not in _cf_body
+              and 'body = {"prompt": _cap_prompt(prompt)}' in _cf_body)
+        _p3 = open(os.path.join(HERE, "src", "bot_part3.py")).read()
+        check("chat music bed scale is 0.15 (0.40 measured as loud "
+              "as the voice in gaps, run 48106564741)",
+              "_GRID_MUSIC_SCALE = 0.15" in _p3)
+        _sc = open(os.path.join(HERE, "src", "bot_selfcheck.py")).read()
+        check("self-check: pace check exempt for chat formats "
+              "(phone/grid are single-screen by design)",
+              'if is_chat:' in _sc
+              and "pace is message pops" in _sc)
+        check("self-check: movement bar is 0.5 for chat, 0.8 "
+              "otherwise (Phone rendered at 0.63)",
+              'move_thr = 0.5 if is_chat else 0.8' in _sc)
+        _p2 = open(os.path.join(HERE, "src", "bot_part2.py")).read()
+        check("Agnes AI is the PRIMARY image source (free, unlimited, "
+              "~11s/image, live-proven Dec 8: Big Mac + Tiny Crew)",
+              'def agnes_image(' in _p2
+              and 'AGNES_MODEL = "agnes-image-2.1-flash"' in _p2
+              and 'if agnes_image(prompt, raw, vertical=vertical):' in _p2
+              and 'got, how = True, "agnes"' in _p2
+              and "apihub.agnes-ai.com/v1/images/generations" in _p2)
+    except Exception as e:
+        check(f"Dec 8 live-run fixes "
               f"({type(e).__name__}: {str(e)[:200]})", False)
     print(f"SELF-TEST: {'ALL PASS' if not fails else 'FAILED: ' + ', '.join(fails)}")
     return 0 if not fails else 1

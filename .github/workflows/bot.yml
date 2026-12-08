@@ -253,6 +253,12 @@ jobs:
       # adding the secrets alone turns Cloudflare images on.
       CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
       CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+      # AGNES_API_KEY: Agnes AI (free, unlimited images — PRIMARY
+      # image source, live-proven Dec 8: ~11s/image, photorealistic).
+      # If the secret does not exist, GitHub passes an empty string
+      # (no failure) and the bot runs with Agnes OFF (Cloudflare is
+      # the source, exactly as before).
+      AGNES_API_KEY: ${{ secrets.AGNES_API_KEY }}
       CHANNEL: ${{ matrix.channel }}
       SLOT: ${{ matrix.slot }}
       TOPIC: ${{ needs.plan.outputs.topic }}

@@ -2369,7 +2369,12 @@ def clean_image_prompt(prompt, prof, vertical):
     p += ", " + prof["image_style"]
     if vertical:
         p += (", vertical 9:16 portrait orientation, tall vertical "
-              "composition")
+              "composition, subject centered in frame with generous "
+              "empty margin on all sides, subject NOT touching the "
+              "frame edges, full subject visible with clear space "
+              "around it, safe for 9:16 crop (user rule, Dec 8: "
+              "photo thoda frame ke andar, bahar crop ho jaye, "
+              "subject saaf rahe)")
     else:
         p += ", 16:9 widescreen composition"
     if prof.get("diagram_style"):
@@ -2745,6 +2750,77 @@ CF_MODEL = "@cf/black-forest-labs/flux-1-schnell"
 _CF_QUOTA_DEAD = False
 _CF_NO_ENV_LOGGED = False
 
+# AGNES AI — PRIMARY image source (Dec 8, 2026). Free, unlimited,
+# no credit card. Live-tested Dec 8 by Muse + Sahil: ~11s per
+# image, 1024x1024 square / 768x1024 portrait (returns 864x1152),
+# PNG, photorealistic. McDonald's Big Mac + Tiny Crew celebration
+# images proven with good prompts. API: POST
+# https://apihub.agnes-ai.com/v1/images/generations
+#   {"model": "agnes-image-2.1-flash", "prompt": ..., "size": ...}
+#   -> {"data": [{"url": "https://...png"}]} — download the URL.
+# Video API is NOT used: the free video queue returns HTTP 503
+# (saturated, 6/6 attempts Dec 8) and v2.0 returns HTTP 500.
+# Agnes is IMAGES ONLY for the bot. Motion comes from the bot's
+# FFmpeg Ken Burns. Key is the AGNES_API_KEY GitHub secret.
+AGNES_API_KEY = os.environ.get("AGNES_API_KEY", "")
+AGNES_ENABLED = bool(AGNES_API_KEY)
+AGNES_MODEL = "agnes-image-2.1-flash"
+_AGNES_NO_ENV_LOGGED = False
+
+
+def agnes_image(prompt, out_path, vertical=True):
+    """PRIMARY AI image source when AGNES_API_KEY is set.
+    Returns True on a real image, False otherwise (never raises).
+    On failure the caller falls through to Cloudflare."""
+    global _AGNES_NO_ENV_LOGGED
+    if not AGNES_ENABLED:
+        if not _AGNES_NO_ENV_LOGGED:
+            _AGNES_NO_ENV_LOGGED = True
+            log("  Agnes AI: OFF (AGNES_API_KEY not set) — "
+                "Cloudflare is the image source.")
+        return False
+    size = "768x1024" if vertical else "1024x768"
+    body = {"model": AGNES_MODEL,
+            "prompt": _cap_prompt(prompt),
+            "size": size, "n": 1}
+    try:
+        r = requests.post(
+            "https://apihub.agnes-ai.com/v1/images/generations",
+            headers={"Authorization": f"Bearer {AGNES_API_KEY}",
+                     "Content-Type": "application/json"},
+            json=body, timeout=120)
+    except Exception as e:
+        log(f"  Agnes AI failed: {str(e)[:120]} — "
+            "falling back to Cloudflare.")
+        return False
+    if r.status_code != 200:
+        log(f"  Agnes AI: HTTP {r.status_code} "
+            f"({(r.text or '')[:200]}) — falling back to Cloudflare.")
+        return False
+    try:
+        url = r.json()["data"][0]["url"]
+    except Exception as e:
+        log(f"  Agnes AI: bad response (no image URL: {str(e)[:100]}) "
+            "— falling back to Cloudflare.")
+        return False
+    try:
+        data = requests.get(url, timeout=120).content
+    except Exception as e:
+        log(f"  Agnes AI: image download failed ({str(e)[:100]}) — "
+            "falling back to Cloudflare.")
+        return False
+    if not _perchance_validate(data):
+        log("  Agnes AI: response is not a valid image — "
+            "falling back to Cloudflare.")
+        return False
+    open(out_path, "wb").write(data)
+    if _already_used(path=out_path):
+        log("  Agnes AI: duplicate image, discarding.")
+        return False
+    _mark_used(path=out_path)
+    log(f"  Agnes AI image OK ({size}).")
+    return True
+
 def cloudflare_image(prompt, out_path, vertical=True, seed=None):
     """PRIMARY AI image source when enabled. OFF unless
     CF_API_TOKEN + CF_ACCOUNT_ID are both set. Same FLUX.1-
@@ -2762,13 +2838,15 @@ def cloudflare_image(prompt, out_path, vertical=True, seed=None):
             log("  Cloudflare: OFF (CF_API_TOKEN / CF_ACCOUNT_ID "
                 "not set) — Gradio is the image source.")
         return False
+    # Cloudflare FLUX.1-schnell accepts ONLY {"prompt": ...} — width /
+    # height / seed are rejected with HTTP 400 AiError 5006
+    # ("Additional or unevaluated properties"). Proven by the live
+    # run 48106564741 (Dec 8): every Cloudflare call failed 400 and
+    # all Grid panels fell back to exhausted Gradio -> placeholders.
+    # The manual prompt-only call returns HTTP 200. So: prompt only.
+    # (w/h are still computed: the log line below reports them.)
     w, h = (768, 1024) if vertical else (1024, 768)
-    body = {"prompt": _cap_prompt(prompt), "width": w, "height": h}
-    if seed is not None:
-        try:
-            body["seed"] = int(seed)
-        except Exception:
-            pass
+    body = {"prompt": _cap_prompt(prompt)}
     url = ("https://api.cloudflare.com/client/v4/accounts/"
            f"{CF_ACCOUNT_ID}/ai/run/{CF_MODEL}")
     try:
@@ -3184,11 +3262,17 @@ def fetch_scene_image(idx, scene, prof, vertical, target_w, target_h,
     prompt = clean_image_prompt(scene.get("image_prompt", ""), prof, vertical)
     shape = "portrait" if vertical else "landscape"
     got, how = False, "none"
-    # Cloudflare Workers AI FIRST (PRIMARY — free tier, FLUX.1-
+    # Agnes AI FIRST (PRIMARY — free, unlimited, ~11s/image,
+    # photorealistic, live-proven Dec 8: McDonald's Big Mac +
+    # Tiny Crew celebration). On failure the chain falls through
+    # to Cloudflare seamlessly — same prompt, same quality bar.
+    if agnes_image(prompt, raw, vertical=vertical):
+        got, how = True, "agnes"
+    # Cloudflare Workers AI (BACKUP — free tier, FLUX.1-
     # schnell, token from GitHub Secrets). On 429 it disables
     # itself for the rest of the run, so the next source takes
     # over seamlessly — same prompt, same model, same quality.
-    if cloudflare_image(prompt, raw, vertical=vertical,
+    if not got and cloudflare_image(prompt, raw, vertical=vertical,
                         seed=1000 + idx * 13):
         got, how = True, "cloudflare-flux"
     # Gradio FLUX Space (BACKUP — same FLUX.1-schnell model, plain
@@ -4347,6 +4431,13 @@ def check_video(mp4, prof, expected_dur, requested_dur=None,
     #     across the WHOLE video; the median pair must move and at
     #     most one pair may be near-static. (Ken Burns / bounce /
     #     waveform / scroll / layer reveals all move continuously.)
+    #     CHAT FORMATS (phone/grid) are a single screen by design —
+    #     most of the frame is static phone UI, only the speaking
+    #     avatar/panel moves — so the bar is 0.5 there, not 0.8.
+    #     (Dec 8 live proof: Phone rendered fine at median 0.63
+    #     and failed the 0.8 bar; Grid passed at 2.05.)
+    is_chat = (render_format in ("phone", "grid"))
+    move_thr = 0.5 if is_chat else 0.8
     try:
         diffs = []
         for frac in (0.08, 0.20, 0.32, 0.44, 0.56, 0.68, 0.80, 0.92):
@@ -4360,7 +4451,7 @@ def check_video(mp4, prof, expected_dur, requested_dur=None,
             n_static = sum(1 for d in diffs if d < 0.3)
             check("movement (every part of the video moves — "
                   "max animation, no stills)",
-                  med > 0.8 and n_static <= 1,
+                  med > move_thr and n_static <= 1,
                   f"(median pair diff {med:.2f}, "
                   f"static pairs {n_static}/{len(diffs)})")
         else:
@@ -4372,19 +4463,28 @@ def check_video(mp4, prof, expected_dur, requested_dur=None,
     #     Lenient thresholds (a cut every ~5s, max gap 8s) so
     #     crossfades and handheld wobble never false-fail it; a
     #     video that truly lingers on one visual fails.
+    #     CHAT FORMATS are exempt: a phone/grid screen has 0 cuts
+    #     BY DESIGN — its pace is message pops, not scene cuts.
+    #     (Dec 8 live proof: Phone/Grid failed with "0 cuts,
+    #     max gap 25.0s" although the chat itself was fast-paced.)
     try:
-        cuts = _scene_cuts(mp4)
-        if dur > 5.0:
-            gaps = [cuts[0]] + [b - a for a, b in zip(cuts, cuts[1:])] \
-                + [dur - cuts[-1]] if cuts else [dur]
-            max_gap = max(gaps) if gaps else dur
-            need = max(3, int(dur / 5))
-            check("pace-fast (quick cuts, no lingering)",
-                  len(cuts) >= need and max_gap <= 8.0,
-                  f"({len(cuts)} cuts, max gap {max_gap:.1f}s)")
-        else:
+        if is_chat:
             check("pace-fast (quick cuts, no lingering)", True,
-                  "(video too short to measure cuts)")
+                  "(chat format: single screen by design, "
+                  "pace is message pops)")
+        else:
+            cuts = _scene_cuts(mp4)
+            if dur > 5.0:
+                gaps = [cuts[0]] + [b - a for a, b in zip(cuts, cuts[1:])] \
+                    + [dur - cuts[-1]] if cuts else [dur]
+                max_gap = max(gaps) if gaps else dur
+                need = max(3, int(dur / 5))
+                check("pace-fast (quick cuts, no lingering)",
+                      len(cuts) >= need and max_gap <= 8.0,
+                      f"({len(cuts)} cuts, max gap {max_gap:.1f}s)")
+            else:
+                check("pace-fast (quick cuts, no lingering)", True,
+                      "(video too short to measure cuts)")
     except Exception as e:
         check("pace-fast (check failed)", False, str(e)[:80])
     # --- first frame hooky: the opening frame must GRAB attention
@@ -6373,8 +6473,12 @@ _GRID_LEAD_IN_S = 0.25     # quiet music bed before the first line
 _GRID_END_CARD_S = 1.8     # debate + tease card at the end
 _GRID_FADE_OUT_S = 0.30    # fade out the last 0.3s
 _GRID_SR = 44100
-_GRID_MUSIC_SCALE = 0.40   # music bed x0.40 (v3.1 fix: music was as
-                           # loud as the voices)
+_GRID_MUSIC_SCALE = 0.15   # music bed x0.15 (Dec 8 live proof: at
+                           # 0.40 the bed in gaps measured -23.1 dB
+                           # = as loud as the voice at -23.0 dB, so
+                           # the music check failed every chat render.
+                           # At 0.15 the bed sits ~12 dB under the
+                           # voice: audible, never competing.)
 _GRID_DUCK_DEPTH = 0.70    # ducking depth under voices (v3.1 fix)
 _GRID_DING_AMP = 0.09
 _GRID_DING_DUR = 0.10

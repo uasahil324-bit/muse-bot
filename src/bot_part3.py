@@ -1807,8 +1807,12 @@ _GRID_LEAD_IN_S = 0.25     # quiet music bed before the first line
 _GRID_END_CARD_S = 1.8     # debate + tease card at the end
 _GRID_FADE_OUT_S = 0.30    # fade out the last 0.3s
 _GRID_SR = 44100
-_GRID_MUSIC_SCALE = 0.40   # music bed x0.40 (v3.1 fix: music was as
-                           # loud as the voices)
+_GRID_MUSIC_SCALE = 0.15   # music bed x0.15 (Dec 8 live proof: at
+                           # 0.40 the bed in gaps measured -23.1 dB
+                           # = as loud as the voice at -23.0 dB, so
+                           # the music check failed every chat render.
+                           # At 0.15 the bed sits ~12 dB under the
+                           # voice: audible, never competing.)
 _GRID_DUCK_DEPTH = 0.70    # ducking depth under voices (v3.1 fix)
 _GRID_DING_AMP = 0.09
 _GRID_DING_DUR = 0.10
