@@ -83,7 +83,10 @@ def main():
         new += SC_BANNER + body("bot_selfcheck.py") + "\n"
     new += old[o3:c3] + body("bot_part3.py")
     open(MB, "w").write(new)
-    print(f"Regenerated {MB} ({len(new)} bytes)")
+    # NOTE: print the on-disk byte size, not len(new) — len() counts
+    # characters, and the file's em dashes/bullets are multi-byte in
+    # UTF-8, so len(new) understated the real size by ~1 KB.
+    print(f"Regenerated {MB} ({os.path.getsize(MB)} bytes)")
 
 
 if __name__ == "__main__":

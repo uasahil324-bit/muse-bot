@@ -44,7 +44,7 @@ def _sh(cmd):
     r = subprocess.run(cmd, shell=True)
     print("  exit:", r.returncode, flush=True)
     return r
-_sh("pip install -q edge-tts pillow requests numpy nest_asyncio gtts playwright")
+_sh("pip install -q \"edge-tts>=7.3.1,<8\" pillow requests numpy nest_asyncio gtts playwright")
 # NOTE: faster-whisper REMOVED from SETUP (it was large, slow, and kept
 # failing in Colab with the av/metadata_errors bug). Caption timings use
 # even word spacing, which is the same fallback the code already used.

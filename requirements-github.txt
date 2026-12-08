@@ -9,7 +9,11 @@
 # NOTE: no `perchance` package any more — the bot drives Playwright
 # directly (modern UA + challenge wait + retries). No stock-photo
 # packages: images are 3D AI illustrations only.
-edge-tts
+# edge-tts PIN (2026-12-08 audit): Microsoft rejects edge-tts <7.0
+# with HTTP 403 (Sec-MS-GEC v1); 7.3.0+ supports Sec-MS-GEC v2.
+# Unpinned installs once resolved to a dead 6.x — pin the working
+# floor so a stale cache can never reinstall a 403 version.
+edge-tts>=7.3.1,<8
 pillow
 requests
 numpy

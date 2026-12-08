@@ -3035,6 +3035,76 @@ def self_test():
     except Exception as e:
         check(f"phone-chat prompt skip + expansion "
               f"({type(e).__name__}: {str(e)[:200]})", False)
+    # 20. Built-file order + sync (2026-12-08 FULL AUDIT): the
+    #     pushed muse_bot.py was once rebuilt by a manual
+    #     part1+part2+part3+selfcheck concat, which put the whole
+    #     self-check module AFTER `RESULT = run_bot()` — so the
+    #     first live run after that push would have died with
+    #     `NameError: score_topic` before doing anything. The
+    #     canonical builder is regen_muse_bot.py (self-check
+    #     spliced BETWEEN part 2 and part 3). These checks prove
+    #     the built file and both notebooks are in that order and
+    #     in sync with src/ — a manual-concat drift can never
+    #     silently ship again.
+    try:
+        _mb20 = open(os.path.join(HERE, "muse_bot.py")).read()
+        _run_at20 = _mb20.find("RESULT = run_bot()")
+        _sc_names20 = ["def score_topic(", "def pick_breakout_topic(",
+                       "def check_scene_prompts(", "def check_shot_pace(",
+                       "def check_brand(", "def check_voice_wav(",
+                       "def check_video(", "def expand_prompt(",
+                       "class SelfCheckError"]
+        _order_ok20 = (_run_at20 > 0 and all(
+            0 <= _mb20.find(n) < _run_at20 for n in _sc_names20))
+        check("built file: every self-check def is defined BEFORE "
+              "RESULT = run_bot() (no NameError on first check)",
+              _order_ok20,
+              f"(run_bot at char {_run_at20})")
+        check("built file: wave import present (Phone/Grid render "
+              "crashed without it, run 48097661970)",
+              "import os, json, re, time, math, random, subprocess, "
+              "shlex, wave" in _mb20)
+        # sync with src/: each part body (banner stripped) must
+        # appear in muse_bot.py in order part1 < part2 < selfcheck
+        # < part3 — a stale or hand-concatenated build fails here.
+        def _body20(name):
+            _t = open(os.path.join(HERE, "src", name)).read()
+            _ls = _t.split("\n")
+            for _i in range(1, len(_ls)):
+                if _ls[_i].startswith("# " + "=" * 10):
+                    _end = _i
+                    break
+            return "\n".join(_ls[_end + 1:]).strip()[:400]
+        _pos20 = {}
+        _sync_ok20 = True
+        for _nm in ("bot_part1.py", "bot_part2.py",
+                     "bot_selfcheck.py", "bot_part3.py"):
+            _b = _body20(_nm)
+            _p = _mb20.find(_b)
+            _pos20[_nm] = _p
+            if _p < 0:
+                _sync_ok20 = False
+        _ordered20 = (_pos20["bot_part1.py"]
+                      < _pos20["bot_part2.py"]
+                      < _pos20["bot_selfcheck.py"]
+                      < _pos20["bot_part3.py"])
+        check("built file: in sync with src/ in order "
+              "part1 < part2 < selfcheck < part3",
+              _sync_ok20 and _ordered20,
+              f"(positions {_pos20})")
+        # notebooks carry the same built code
+        for _nb20 in ("muse-quality-bot.ipynb",
+                       "muse-bot-single.ipynb"):
+            _nbsrc20 = open(os.path.join(HERE, _nb20)).read()
+            check(f"notebook {_nb20}: has wave fix + prompt fix + "
+                  "self-check before run_bot",
+                  "shlex, wave" in _nbsrc20
+                  and "def expand_prompt(" in _nbsrc20
+                  and _nbsrc20.find("def check_video(")
+                  < _nbsrc20.find("RESULT = run_bot()"))
+    except Exception as e:
+        check(f"built-file order + sync "
+              f"({type(e).__name__}: {str(e)[:200]})", False)
     print(f"SELF-TEST: {'ALL PASS' if not fails else 'FAILED: ' + ', '.join(fails)}")
     return 0 if not fails else 1
 
