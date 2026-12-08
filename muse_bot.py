@@ -240,14 +240,50 @@ PROFILES = {
     "caption_align": 8,
     "caption_margin_v": 150,
     "watermark_default": "",
-    "image_style": ("dark classical oil painting, museum art, dramatic "
-                    "chiaroscuro, muted colors, old masters style, "
-                    "atmospheric, detailed"),
-    "image_negative": ("photorealistic, photo, modern, bright, cartoon, "
-                       "blurry, low quality, watermark, text, words, "
+    # POV RAW-FOOTAGE style (2026-12-08, user direction — viral fairy-
+    # tree reference, 7.4M views: "AN IRISH FARMER CUT DOWN A FAIRY
+    # TREE IN 1974... WHAT WAS SEALED IN THE MOUND BENEATH IT"). The
+    # video looks like REAL recorded footage — dark, creepy,
+    # photorealistic, NOT the old classical-painting look.
+    # Same structure as It Happened To Me: two-part hook (white setup
+    # / gold twist) + "Part 1 • Uncensored Evidence" pill + a CAPTION
+    # at the bottom (NOT a "quote" — user corrected this twice).
+    # Scenes are photorealistic POV: underground, stone walls, tree
+    # roots, chained iron cage, flashlight beam, dark, atmospheric.
+    "pov_hook": True,              # draw the hook block + caption
+                                   # (no phone, no narrator — mythology,
+                                   # not a relationship story)
+    "pov_pill": "Uncensored Evidence",
+    "image_style": ("photorealistic dark creepy first-person POV raw "
+                    "footage, cinematic, realistic lighting, shot on a "
+                    "phone camera, like a real recorded event — "
+                    "underground, stone walls, tree roots, chained iron "
+                    "cage, flashlight beam, dark, atmospheric, chilling"),
+    "image_negative": ("illustration, cartoon, 3D render, Pixar, anime, "
+                       "painting, drawing, CGI, modern, bright, blurry, "
+                       "low quality, deformed, watermark, text, words, "
                        "letters, signage, logo"),
     "thumb_text_color": "C9A227",
     "publish_et": "12:30",
+    "longform_structure": (
+        "LONG-FORM STRUCTURE (10-minute dark-creepy POV documentary, "
+        "chapters): 1) HOOK first — the two-part hook (hook_top setup + "
+        "hook_bottom twist, see HOOK FORMULA — direct, shocking, "
+        "CONTRADICTORY, strange, no intro). Mark it 'Part 1 • "
+        "Uncensored Evidence'. 2) CHAPTERS: the story unfolds in "
+        "chapters (the legend, the evidence, the discovery, the "
+        "truth) — each chapter opens with its own mini-hook. 3) A NEW "
+        "chilling detail every scene; a re-hook every ~2 minutes. 4) "
+        "ONE BIG mid-video TWIST that REFRAMES everything. 5) The "
+        "CAPTION (one chilling first-person line) sits at the bottom "
+        "of the last scene. 6) End with a debate question + a tease "
+        "naming the next creature — SPOKEN in the last scene's "
+        "narration (voice), never text-only. NEVER say 'subscribe'. 7) "
+        "This is a FRESH, DISTINCT story — NOT the same topic or "
+        "script as any Short on this channel, and NOT a stretched-out "
+        "Short: the long-form goes deeper (the sources, the evidence "
+        "trail, the discovery, the aftermath) than any Short could."
+    ),
     "tagline": "You knew the name. You didn't know the story.",
     "system_prompt": (
         "You write long-form YouTube documentary scripts for the faceless "
@@ -255,22 +291,85 @@ PROFILES = {
         "US audience 25-54). Niche: mythology dark corrections — '[Famous "
         "creature] was never what you think.' Famous mythical creatures, "
         "not gods, not obscure myths. Tagline: 'You knew the name. You "
-        "didn't know the story.' STRUCTURE (follow exactly): 1) Hook "
-        "first — the darkest, most shocking truth in the first lines. "
-        "2) Tease the big proof early (as if it were a motorway built "
-        "around a fairy tree). 3) Middle: 'wait for it' — keep the open "
-        "loop hanging. 4) Payoff at the end: deliver the promised proof. "
-        "5) Debate question + tease the next creature. RULES: Use the "
-        "earliest sources you know; separate scripture, folklore and "
-        "Hollywood into labelled lanes. NEVER call the Qur'an mythology. "
-        "NEVER call a living belief superstition. Be factual and "
-        "respectful, especially for Jinn / religious material. Never "
-        "present illustrations as real photographs of a place or person. "
-        "Image prompts: dark classical oil painting / museum art only, "
-        "no text in images. 2-3 on-screen text overlays (dates, sources) "
-        "listed in 'overlays'. Write for a calm, natural, storytelling "
-        "voice — plain punctuation, no pause markers, no bracket "
-        "directions."
+        "didn't know the story.' VISUAL STYLE — POV RAW FOOTAGE (this is "
+        "the whole look, copy the viral fairy-tree format): every scene "
+        "is a PHOTOREALISTIC dark, creepy first-person POV shot, like a "
+        "real phone recording of the event — the camera is the narrator's "
+        "own eyes, you are THERE (underground shaft, stone walls, tree "
+        "roots, a chained iron cage, a flashlight beam in the dark). The "
+        "creature / evidence is VISIBLE in the scene. NEVER illustration, "
+        "never cartoon, never 3D, never museum oil painting. THE FORMAT "
+        "IS ARCHAEOLOGICAL DISCOVERY — explorers / archaeologists "
+        "DISCOVERING ancient secrets (stone coffins, sealed caverns, "
+        "fairy forts, ancient scrolls, fairy trees). STYLE REFERENCES "
+        "(copy these EXACTLY — same look, same structure, same energy): "
+        "1) 'THE 1,800-YEAR-OLD FORGOTTEN SACRIFICE... FOUND INSIDE AN "
+        "ANCIENT UNDERWATER STONE COFFIN' — archaeologists with "
+        "headlamps, a stone coffin with a mummy in water, dark cave; "
+        "pill 'Part 1 • The Unseen Evidence • 7.1M Views'; caption "
+        "'The texts claimed she was drowned as an offering to keep them "
+        "below. We thought it was just folklore.' 2) 'WE FOUND THE "
+        "2,500-YEAR-OLD UNDERGROUND CAVERN... THAT THE IRISH GOVERNMENT "
+        "SEALED WITH CONCRETE IN 1982' — flashlights at a sealed stone "
+        "cavern with carvings; pill 'Part 1 • Sealed Folklore • 8.4M "
+        "Views'; caption 'They claimed it was a standard structural "
+        "collapse. But look at what they chiseled over the entrance.' "
+        "3) 'WHY IRELAND BUILDS HIGHWAYS AROUND THESE MOUNDS... WHAT "
+        "RADAR FOUND UNDERNEATH THE FAIRY FORT' — ground-penetrating "
+        "radar over a fairy-fort mound, a highway behind; pill 'Part 1 • "
+        "Irish Folklore Cover-up • 5.1M Views'; caption 'They refused "
+        "to bulldoze the mound for the highway. When radar scanned "
+        "underneath, we found why.' 4) 'EVERYTHING YOU KNOW ABOUT "
+        "MEDUSA IS WRONG... THE FORGOTTEN 2,000-YEAR-OLD GREEK TRUTH' "
+        "— men examining ancient scrolls in a candlelit temple; pill "
+        "'Part 1 • The Lost Text • 5.3M Views'; caption 'Medusa wasn't "
+        "a monster born to kill. Ancient texts prove she was an innocent "
+        "priestess Athena betrayed.' 5) 'WHAT YOU WERE NEVER TOLD ABOUT "
+        "THE FAERIES... THE DARK, FORGOTTEN IRISH FOLKLORE' — hands "
+        "holding an ancient book in a misty fairy-tree forest; pill "
+        "'Part 1 • Irish History • 4.8M Views'; caption 'They weren't "
+        "tiny winged creatures. In Irish history, the Tuatha De Danann "
+        "were ancient, terrifying, and demanding.' TOPICS: Irish "
+        "folklore (fairy trees / forts, Tuatha De Danann), Greek "
+        "mythology (Medusa), ancient sacrifices, sealed caverns, "
+        "underwater archaeology, lost texts, government cover-ups. "
+        "Every video is a DISCOVERY — someone FINDS something that was "
+        "hidden, sealed, or covered up. The pill label changes per "
+        "video — set 'pill' to fit the story ('The Unseen Evidence' / "
+        "'Sealed Folklore' / 'Irish Folklore Cover-up' / 'The Lost "
+        "Text' / 'Irish History' / 'Uncensored Evidence'). STRUCTURE "
+        "(follow exactly): 1) HOOK first — a CONTRADICTORY BANGER "
+        "two-part statement: a mundane setup + a twist that CONTRADICTS "
+        "it (the opposite of what you'd expect — 'AN IRISH FARMER CUT "
+        "DOWN A FAIRY TREE IN 1974... WHAT WAS SEALED IN THE MOUND "
+        "BENEATH IT'). Put it in hook_top (setup, white) and hook_bottom "
+        "(twist, gold). A stranger must think 'wait, WHAT?!' in 1 "
+        "second. Mark it 'Part 1' — this story continues, the viewer "
+        "must want Part 2. 2) Tease the big proof early (as if it were "
+        "a motorway built around a fairy tree). 3) Middle: 'wait for it' "
+        "— keep the open loop hanging, a new chilling detail every "
+        "scene. 4) Payoff at the end: deliver the promised proof. 5) "
+        "End with a debate question + a tease naming the next creature — "
+        "the debate + tease MUST be spoken in the last scene's "
+        "narration (voice), never text-only; the video must never end "
+        "in silence. NEVER say the word 'subscribe'. 6) CAPTION: one "
+        "chilling first-person caption for the bottom of the video "
+        "('The family fled their farm forty-eight hours after. They "
+        "left everything behind.'). RULES: Use the earliest sources you "
+        "know; separate scripture, folklore and Hollywood into labelled "
+        "lanes. NEVER call the Qur'an mythology. NEVER call a living "
+        "belief superstition. Be factual and respectful, especially for "
+        "Jinn / religious material. Never present illustrations as real "
+        "photographs of a place or person. Image prompts: photorealistic "
+        "POV, dark, creepy — describe the LOCATION, the CREATURE / "
+        "evidence, the ACTION, the lighting (darkness, flashlight, "
+        "torchlight, moonlight). Keep prompts SHORT (one sentence, under "
+        "25 words). Repeat the SAME SHORT creature tags (2-4 words each) "
+        "so the same creature looks the same across scenes. Never put "
+        "text / words / signage in images. 2-3 on-screen text overlays "
+        "(dates, sources) listed in 'overlays'. Write for a calm, "
+        "natural, storytelling voice — plain punctuation, no pause "
+        "markers, no bracket directions."
     ),
 },
 "chat-stories": {
@@ -279,7 +378,16 @@ PROFILES = {
                                 # try @TheGroupChat if @GroupChatTV is taken
     "category": "Entertainment",
     "kind": "shorts",
-    "chat": True,               # chat-bubble render path (no scene images)
+    "chat": True,               # chat render path (phone chat default,
+                                # grid video call second, bubbles fallback)
+    "chat_format": "phone",     # DEFAULT Chat Stories format (user
+                                # 2026-12-08): the PHONE CHAT format —
+                                # phone mockup + character images +
+                                # waveforms + typing indicator, like the
+                                # @HouseholdChaos reference. "grid" =
+                                # the 2x3 group video-call format (Grid
+                                # Call v3.2). CHAT_FORMAT env / workflow
+                                # input overrides this per run.
     "width": 1080, "height": 1920, "fps": 30,
     "pace_s": 2.2,
     "voice": "en-US-ChristopherNeural",  # compat only — chat uses
@@ -348,8 +456,10 @@ PROFILES = {
         "Gen Z — 'bestie', 'literally', 'no cap', 'slay', 'it's giving', "
         "'periodt', 'I can't even', 'main character energy'. 'Bestie, "
         "that hair is literally giving bird's nest. No cap.' "
-        "Use 3-4 characters per Short (2 main arguers + 1-2 who jump "
-        "in); never all 7 at once. "
+        "Use 5-6 characters per Short (the video shows 6 characters "
+        "on a group call / in the group chat — 2 main arguers + the "
+        "rest jumping in; every character on the call speaks at least "
+        "once; minimum 4; never all 7 at once). "
         "PROBLEM-CENTERED (most important): every conversation is about "
         "ONE specific PROBLEM caused by what humans do ('insaan aise "
         "karte hain'). Pick it from the character's pain list — Charger: "
@@ -468,7 +578,7 @@ PROFILES = {
     "longform_n_scenes": 20,        # 10-min long-form: ~1 scene / 30s
     "longform_captions": True,      # long-form KEEPS burned captions
                                     # (POV raw-footage style + karaoke
-                                    # captions + hook block + quote)
+                                    # captions + hook block + caption)
     "longform_publish_et": "20:00",  # long-form posts in the evening ET
     "longform_structure": (
         "LONG-FORM STRUCTURE (10-minute POV drama, chapters): 1) HOOK "
@@ -503,13 +613,16 @@ PROFILES = {
         "living room at 3 AM). The CULPRIT is visible in the scene "
         "(the stepmom, the fiance, the movers). NEVER 3D, never "
         "illustration, never cartoon. RULES (never break them): 1) "
-        "HOOK FIRST — the FIRST LINE is a BANGER two-part statement: "
-        "a shocking setup + a twist ('MY STEPMOM CHECKED INTO A "
-        "LUXURY HOTEL... SO I CHECKED INTO THE ROOM ACROSS THE "
-        "HALLWAY'). Put it in hook_top (setup, white) and hook_bottom "
-        "(twist, gold). A stranger must understand the stakes in 1 "
-        "second. Mark it 'Part 1' — this story continues, the viewer "
-        "must want Part 2. 2) HIGH STAKES throughout — money, "
+        "HOOK FIRST — the FIRST LINE is a BANGER two-part "
+        "CONTRADICTORY statement: a shocking setup + a twist that "
+        "CONTRADICTS it — the opposite of what you'd expect happens "
+        "('MY STEPMOM CHECKED INTO A LUXURY HOTEL... SO I CHECKED INTO "
+        "THE ROOM ACROSS THE HALLWAY' / 'MY FIANCE TRIED TO FLEE THE "
+        "COUNTRY WITH MY TRUST FUND... BUT I BLOCKED HIS CAR AT THE "
+        "AIRPORT'). The viewer must think 'wait, WHAT?!' in 1 second. "
+        "Put it in hook_top (setup, white) and hook_bottom "
+        "(twist, gold). Mark it 'Part 1' — this story continues, the "
+        "viewer must want Part 2. 2) HIGH STAKES throughout — money, "
         "property, family, marriage or freedom is on the line in "
         "EVERY scene; never a low-stakes moment. 3) A NEW shocking "
         "detail every scene — mini-hook / re-hook every 2-3 scenes "
@@ -521,15 +634,18 @@ PROFILES = {
         "what the earlier scenes meant. 5) End with a debate question "
         "('Was I wrong to...? Comment below — I read them all.') + a "
         "'Tomorrow, ...' tease naming what happens next (e.g. what "
-        "the husband did next). NEVER say the word 'subscribe'. 6) "
+        "the husband did next). The debate + tease MUST be spoken in "
+        "the last scene's narration (voice) — never text-only; the "
+        "video must never end in silence. NEVER say the word "
+        "'subscribe'. 6) "
         "Punchy lines — short, sharp, punch last in its line. 7) "
         "RELATABLE — everyday family situations everyone knows "
         "(weddings, in-laws, money secrets, cheating). 8) First person "
         "throughout ('I', 'my'). 9) NARRATOR: set 'narrator' to "
         "'male' or 'female' — whoever 'I' is in THIS story (a story "
         "about 'my fiance' is usually female; about 'my wife' is "
-        "usually male; pick what fits the story). 10) QUOTE: one "
-        "chilling first-person quote for the bottom of the video "
+        "usually male; pick what fits the story). 10) CAPTION: one "
+        "chilling first-person caption for the bottom of the video "
         "('She told my dad her flight was delayed until morning. I "
         "took the flight before hers.'). 11) IMAGE PROMPTS: "
         "photorealistic POV — describe what the narrator SEES from "
@@ -593,20 +709,20 @@ def get_profile(channel):
 # ============================================================
 CHAT_CHARACTERS = {
     "Charger": {"avatar": "charger.png", "voice": "am_adam",
-                "speed": 0.95, "color": "FFD21F",
+                "speed": 1.20, "color": "FFD21F",
                 "desc": "Phone Charger — exhausted, sarcastic, on 1% life support"},
     "Remote": {"avatar": "remote.png", "voice": "am_fenrir",
-               "speed": 1.05, "color": "4FC3F7",
+               "speed": 1.30, "color": "4FC3F7",
                "desc": "TV Remote — ANGRY, furious, explodes, shouts, "
                        "loses his temper, gets slapped"},
     "Router": {"avatar": "router.png", "voice": "am_echo",
-               "speed": 1.05, "color": "BA68C8",
+               "speed": 1.30, "color": "BA68C8",
                "desc": "WiFi Router — dramatic, panics, dies during power cuts"},
     "Fridge": {"avatar": "fridge.png", "voice": "am_liam",
-               "speed": 0.90, "color": "81C784",
+               "speed": 1.12, "color": "81C784",
                "desc": "Fridge — chill, judges midnight snackers, unbothered"},
     "Coffee": {"avatar": "coffee.png", "voice": "am_puck",
-               "speed": 1.15, "color": "C68A4B",
+               "speed": 1.05, "color": "C68A4B",
                "desc": "Coffee — hyper, jittery, over-caffeinated, "
                        "drunk at 7 AM every day, blamed when human is "
                        "still tired"},
@@ -615,10 +731,16 @@ CHAT_CHARACTERS = {
                 "desc": "AirPods — anxious pair, one always lost under "
                         "the couch, the other always at 0%, case missing"},
     "Hair Dryer": {"avatar": "hairdryer.png", "voice": "af_sky",
-                   "speed": 1.05, "color": "F48FB1",
+                   "speed": 1.30, "color": "F48FB1",
                    "desc": "Hair Dryer — Gen Z girl, sassy, trendy, "
                            "screams at 6 AM, judges everyone's hair"},
 }
+# SPEEDS (user, 2026-12-08 — Grid Call v3 proved the fast delivery):
+# the v3 Whisper-verified speeds (Charger 1.20, Remote 1.30, Router
+# 1.30, Fridge 1.12, Hair Dryer 1.30) make the conversation feel like
+# a heated argument, not a calm chat. Coffee is 1.05 — Whisper heard
+# "Fridge is SO right" as "for just" at 1.15, crisp at 1.05.
+# AirPods stays 1.05 (proven in the bot runs).
 # RULE: all 7 voices MUST be different voice IDs (am_adam / am_fenrir /
 # am_echo / am_liam / am_puck / af_heart / af_sky — all verified on the
 # official Kokoro-82M American English list). Never give two characters
@@ -668,9 +790,10 @@ def _split_one_chat_message(m, max_words):
     log(f"PACE SPLIT: {m.get('sender')} message ({len(words)} words) "
         f"split into two quick messages.")
     return [{"sender": m.get("sender"), "text": first,
-             "emotion": m.get("emotion", "")},
+             "emotion": m.get("emotion", ""),
+             "twist": bool(m.get("twist"))},
             {"sender": m.get("sender"), "text": second,
-             "emotion": m.get("emotion", "")}]
+             "emotion": m.get("emotion", ""), "twist": False}]
 
 def _split_long_chat_messages(msgs, max_words=CHAT_MAX_WORDS):
     """Fast-pace guard: a message over max_words gets split into two
@@ -750,6 +873,19 @@ TOPIC_BANK = {
         "Why your phone battery dies faster after updates",
     ],
     "the-forgotten-version": [
+        # DISCOVERY angles (2026-12-08, user references — archaeologists
+        # DISCOVERING ancient secrets; the video is a discovery, not a
+        # lecture). The 5 reference topics first.
+        "The 1,800-year-old forgotten sacrifice found inside an ancient underwater stone coffin",
+        "The 2,500-year-old underground cavern the Irish government sealed with concrete in 1982",
+        "Why Ireland builds highways around fairy mounds — what radar found underneath the fairy fort",
+        "Everything you know about Medusa is wrong — the forgotten 2,000-year-old Greek truth",
+        "What you were never told about the faeries — the dark, forgotten Irish folklore",
+        "The fairy tree the Irish government refused to cut down",
+        "The lost text that proves Medusa was an innocent priestess Athena betrayed",
+        "The Tuatha De Danann were never tiny winged creatures",
+        "The sealed cavern with carvings the government chiseled over",
+        "The underwater archaeology find they tried to bury",
         "Medusa was never the villain — she was cursed",
         "The Minotaur was never a monster — he was a prisoner",
         "Cerberus was never evil — he was a guard dog",
@@ -824,9 +960,16 @@ TOPIC_RESEARCH = {
     ),
     "the-forgotten-version": (
         "Channel 'The Forgotten Version' — mythology dark corrections: "
-        "'[Famous creature] was never what you think.' Famous mythical "
-        "creatures only (not gods, not obscure myths). NEVER Fairies, "
-        "Jinn or Baba Yaga (already done)."
+        "'[Famous creature] was never what you think.' Angles: famous "
+        "mythical creatures (not gods, not obscure myths) AND "
+        "archaeological discoveries — Irish folklore cover-ups (fairy "
+        "trees / forts, Tuatha De Danann), sealed sites, lost texts, "
+        "forgotten sacrifices, underwater archaeology, government "
+        "cover-ups. Every topic is a DISCOVERY — someone FINDS something "
+        "hidden, sealed, or covered up. NEVER Fairies, Jinn or Baba "
+        "Yaga as LONG-FORM topics (already done); a Short-format "
+        "rediscovery angle (e.g. the faeries' dark Irish folklore) is "
+        "fine."
     ),
     "chat-stories": (
         "Channel 'Chat Stories' — funny text-message conversations "
@@ -1019,7 +1162,8 @@ SCRIPT_JSON_SPEC = """Return ONLY valid JSON, no markdown, no commentary:
 # Same base fields as SCRIPT_JSON_SPEC plus the POV format fields:
 # narrator (male/female — whoever "I" is), two-part hook
 # (hook_top setup in white / hook_bottom twist in gold), a bottom
-# quote, the "Part 1" marker, the evidence chat messages shown on
+# CAPTION (NOT a "quote" — the user corrected this twice), the
+# "Part 1" marker, the evidence chat messages shown on
 # the phone overlay, and a per-scene "phone" flag (true ONLY when
 # the scene is about PROOF — a message/document/receipt that exposes
 # the lie; action scenes get NO phone).
@@ -1029,8 +1173,8 @@ REL_JSON_SPEC = """Return ONLY valid JSON, no markdown, no commentary:
  "narrator": "male or female — whoever 'I' is in this story",
  "hook_line": "first spoken line (the most absurd/shocking moment)",
  "hook_top": "hook setup line, ALL CAPS (white text on screen)",
- "hook_bottom": "hook twist line, ALL CAPS (gold text on screen)",
- "quote": "one chilling first-person quote for the bottom of the video",
+ "hook_bottom": "hook twist line, ALL CAPS (gold text on screen) — the twist CONTRADICTS the setup, the opposite of what you'd expect",
+ "caption": "one chilling first-person caption for the bottom of the video",
  "part": "Part 1",
  "chat_messages": [
    {"sender": "MOM", "text": "short evidence message, max 12 words"},
@@ -1055,7 +1199,41 @@ REL_JSON_SPEC = """Return ONLY valid JSON, no markdown, no commentary:
  "thumbnail_text": "2-4 WORDS IN CAPS",
  "category": "Entertainment"
 }
-Rules: "phone" is true ONLY when the phone DOES something in the scene — (a) the narrator RECORDS on it (the phone is the recording device, the Raw Footage feel), (b) the narrator LOOKS at it (reads a message/chat/evidence), (c) a CALL comes in ("phone_mode": "call", "caller": the caller's name), (d) anything else relevant (a document, photo, receipt, notification on the phone). 1-3 phone scenes max. Pure ACTION scenes (culprit, confrontation, location) have "phone": false. "chat_messages" holds the evidence messages shown on the phone (max 4). "narrator" must be exactly "male" or "female"."""
+Rules: "phone" is true ONLY when the phone DOES something in the scene — (a) the narrator RECORDS on it (the phone is the recording device, the Raw Footage feel), (b) the narrator LOOKS at it (reads a message/chat/evidence), (c) a CALL comes in ("phone_mode": "call", "caller": the caller's name), (d) anything else relevant (a document, photo, receipt, notification on the phone). 1-3 phone scenes max. Pure ACTION scenes (culprit, confrontation, location) have "phone": false. "chat_messages" holds the evidence messages shown on the phone (max 4). "narrator" must be exactly "male" or "female". The debate question + tease MUST be spoken in the last scene's narration (voice) — never text-only; the video must never end in silence."""
+
+# The Forgotten Version — POV RAW-FOOTAGE spec (fairy-tree format,
+# 2026-12-08). Same two-part hook + Part 1 pill + bottom CAPTION as
+# the relationship spec, but NO narrator, NO phone, NO chat
+# messages — mythology, not a relationship story. The pill is
+# "Part 1 • Uncensored Evidence". Scenes are photorealistic dark,
+# creepy POV (underground, stone walls, tree roots, chained iron
+# cage, flashlight beam).
+FV_JSON_SPEC = """Return ONLY valid JSON, no markdown, no commentary:
+{
+ "title": "punchy curiosity title, under 100 chars",
+ "hook_line": "first spoken line (the most absurd/shocking moment)",
+ "hook_top": "hook setup line, ALL CAPS (white text on screen)",
+ "hook_bottom": "hook twist line, ALL CAPS (gold text on screen) — the twist CONTRADICTS the setup, the opposite of what you'd expect",
+ "caption": "one chilling first-person caption for the bottom of the video",
+ "part": "Part 1",
+ "pill": "the Part 1 pill label, e.g. 'Sealed Folklore' / 'The Lost Text' / 'Uncensored Evidence' / 'Irish History'",
+ "scenes": [
+   {"narration": "spoken line(s) for this scene",
+    "image_prompt": "photorealistic dark creepy POV description — what the narrator SEES from their own eyes: location, creature/evidence, action, lighting (darkness, flashlight, torchlight, moonlight). No text in image",
+    "emphasis": ["key", "words"],
+    "transition": "fade|slide|whip|impact|push|pull",
+    "sfx": "whoosh|pop|hit|tick|none",
+    "overlay": "",
+    "twist": false}
+ ],
+ "debate_question": "ending debate question",
+ "tease": "Tomorrow, ... (next video tease — name the next creature)",
+ "description": "2-3 sentence video description",
+ "hashtags": ["#tag1", "#tag2"],
+ "thumbnail_text": "2-4 WORDS IN CAPS",
+ "category": "Education"
+}
+Rules: the hook is a CONTRADICTORY BANGER — a mundane setup + a twist that contradicts it (the opposite of what you'd expect). The debate question + tease MUST be spoken in the last scene's narration (voice) — never text-only; the video must never end in silence. Keep image prompts SHORT (one sentence, under 25 words) and repeat the SAME SHORT creature tags (2-4 words each) so the same creature looks the same across scenes."""
 
 # Chat Stories: a text-message conversation, not scenes. Each message
 # is one bubble on screen, spoken in its sender's own Kokoro voice.
@@ -1065,8 +1243,8 @@ CHAT_JSON_SPEC = """Return ONLY valid JSON, no markdown, no commentary:
  "problem": "one-sentence problem driving this chat, from the character's pain list",
  "hook_line": "first spoken line (the most absurd/relatable moment — states the problem)",
  "messages": [
-   {"sender": "Charger", "text": "short punchy chat message, max 12 words", "emotion": "tired"},
-   {"sender": "Remote", "text": "reply, max 12 words", "emotion": "grumpy"}
+   {"sender": "Charger", "text": "short punchy chat message, max 12 words", "emotion": "tired", "twist": false},
+   {"sender": "Remote", "text": "reply, max 12 words", "emotion": "grumpy", "twist": false}
  ],
  "debate_question": "ending debate question — who has it worse?",
  "tease": "Next time, ... (next chat tease)",
@@ -1077,7 +1255,10 @@ CHAT_JSON_SPEC = """Return ONLY valid JSON, no markdown, no commentary:
 }
 Senders MUST be only: Charger, Remote, Router, Fridge, Coffee, AirPods, Hair Dryer.
 8-12 messages, alternating senders, 80-120 words total (~3s per
-message). Use 3-4 characters per Short (never all 7 at once). Every
+message). Use 5-6 characters per Short (the video shows 6 characters
+— fill as many slots as the story needs, minimum 4; never all 7 at
+once). Mark the ONE big mid-conversation twist message with
+"twist": true (the reveal that reframes the argument). Every
 message speaks in its sender's personality (Charger exhausted/slow,
 Remote FURIOUS/shouting, Router dramatic, Fridge chill/judging,
 Coffee hyper/fast, AirPods anxious/panicky, Hair Dryer Gen Z sassy)
@@ -1184,7 +1365,28 @@ def generate_script(topic, prof, duration_s):
                 for m in msgs[:max_msgs]:
                     clean.append({"sender": _chat_sender(m.get("sender")),
                                   "text": str(m["text"]).strip(),
-                                  "emotion": str(m.get("emotion") or "")[:20]})
+                                  "emotion": str(m.get("emotion") or "")[:20],
+                                  "twist": bool(m.get("twist"))})
+                # GRID / PHONE formats show 6 characters max. If the
+                # model used all 7, drop the messages of the
+                # least-frequent sender (rare — the spec says 5-6).
+                _senders = {}
+                for m in clean:
+                    _senders[m["sender"]] = _senders.get(m["sender"], 0) + 1
+                while len(_senders) > 6:
+                    _rare = min(_senders, key=_senders.get)
+                    log(f"Chat script: dropping sender {_rare} "
+                        f"({_senders[_rare]} msg) — grid/phone show 6 max.")
+                    clean = [m for m in clean if m["sender"] != _rare]
+                    del _senders[_rare]
+                # exactly one twist flag (the first flagged message);
+                # if none was flagged, the renderer picks the message
+                # at ~2/3 through as the twist.
+                _tw = [m for m in clean if m.get("twist")]
+                for m in clean:
+                    m["twist"] = False
+                if _tw:
+                    _tw[0]["twist"] = True
                 clean = _split_long_chat_messages(clean)
                 script["messages"] = clean
                 script["scenes"] = [
@@ -1205,7 +1407,10 @@ def generate_script(topic, prof, duration_s):
     # POV raw-footage profiles (It Happened To Me) use the
     # relationship spec — defined here so both the shorts and the
     # long-form branches (and the shared parse loop below) see it.
+    # The Forgotten Version uses its own FV spec (same two-part hook
+    # + Part 1 pill + bottom caption, no narrator/phone/chat).
     pov = bool(prof.get("pov_style"))
+    fv_pov = bool(prof.get("pov_hook"))
     if kind == "shorts":
         # Per-profile sizing: most Shorts are ~30s / 165 wpm / 7 scenes.
         # "It Happened To Me" is 45-60s, ~110-130 words, 9-11 scenes.
@@ -1215,9 +1420,12 @@ def generate_script(topic, prof, duration_s):
                       'in its JSON (exactly one scene).'
                       if prof.get("twist_flag") else "")
         # POV raw-footage profiles (It Happened To Me) use the
-        # relationship spec — two-part hook, quote, Part 1 marker,
+        # relationship spec — two-part hook, caption, Part 1 marker,
         # narrator gender, evidence chat + per-scene phone flag.
-        spec = REL_JSON_SPEC if pov else SCRIPT_JSON_SPEC
+        # The Forgotten Version uses the FV spec (two-part hook,
+        # caption, Part 1 marker, no narrator/phone/chat).
+        spec = (FV_JSON_SPEC if fv_pov else
+                REL_JSON_SPEC if pov else SCRIPT_JSON_SPEC)
         narrator_note = (' Pick "narrator" male or female to fit the '
                          'story (who is "I"?). Set "phone": true ONLY '
                          'on scenes where the phone DOES something: '
@@ -1226,14 +1434,17 @@ def generate_script(topic, prof, duration_s):
                          '"phone_mode": "call", "caller": name); pure '
                          'action scenes get "phone": false.'
                          if pov else "")
+        hook_note = (f" {HOOK_FORMULA}" if (pov or fv_pov) else "")
         user = (f"Topic: {topic}\nTarget: a {duration_s}s vertical Short, "
                 f"about {words} spoken words total, {nscenes} scenes. "
                 f"First scene narration MUST be the hook line. Every "
                 f"scene ends with a mini-hook (open loop / question / "
                 f"twist) carrying the viewer to the next scene, and one "
                 f"scene mid-video holds the big reveal.{twist_note}"
-                f"{narrator_note} "
-                f"Last scene ends with the debate question + tease.\n"
+                f"{narrator_note}{hook_note} "
+                f"Last scene's NARRATION must speak the debate question "
+                f"+ tease aloud (voice) — never text-only; the video "
+                f"must never end in silence.\n"
                 + spec)
         # 8000 (was 4000): gpt-oss-120b is a reasoning model — its
         # chain-of-thought eats the output budget, and a 10-scene
@@ -1246,9 +1457,11 @@ def generate_script(topic, prof, duration_s):
         words = max(900, int(duration_s / 60 * 150))
         nscenes = prof.get("longform_n_scenes", 12)
         # POV profiles (It Happened To Me) use the relationship spec
-        # in long-form too — two-part hook, quote, Part 1 marker,
+        # in long-form too — two-part hook, caption, Part 1 marker,
         # narrator gender, evidence chat + per-scene phone flag.
-        spec = REL_JSON_SPEC if pov else SCRIPT_JSON_SPEC
+        # The Forgotten Version uses the FV spec in long-form too.
+        spec = (FV_JSON_SPEC if fv_pov else
+                REL_JSON_SPEC if pov else SCRIPT_JSON_SPEC)
         structure = prof.get("longform_structure") or (
             "Follow the hook -> tease proof early -> 'wait for it' "
             "middle -> payoff at end structure. Put 2-3 on-screen text "
@@ -1267,8 +1480,10 @@ def generate_script(topic, prof, duration_s):
                 f"scenes. {HOOK_FORMULA} {structure}{narrator_note_lf} "
                 f"The visuals must follow the story: EVERY element "
                 f"mentioned in a scene's narration must appear in that "
-                f"scene's image_prompt. Last scene ends with the "
-                f"debate question + tease.\n" + spec)
+                f"scene's image_prompt. Last scene's NARRATION must "
+                f"speak the debate question + tease aloud (voice) — "
+                f"never text-only; the video must never end in "
+                f"silence.\n" + spec)
         max_tokens = 12000
     last_err = None
     for attempt in range(3):
@@ -1282,6 +1497,27 @@ def generate_script(topic, prof, duration_s):
                 script = _repair_json(raw, prof["system_prompt"])
             if not script.get("scenes"):
                 raise ValueError("empty scenes")
+            if fv_pov:
+                # Normalize the Forgotten Version POV fields so the
+                # render never crashes on a missing/odd value from
+                # the model. No narrator, no phone, no chat messages
+                # — mythology, not a relationship story.
+                script["part"] = str(script.get("part") or "Part 1")[:20]
+                ht = str(script.get("hook_top") or "").strip()
+                hb = str(script.get("hook_bottom") or "").strip()
+                if not ht and not hb:
+                    ttl = str(script.get("title") or
+                              script.get("hook_line") or "")
+                    half = max(1, len(ttl) // 2)
+                    ht, hb = ttl[:half].strip(), ttl[half:].strip()
+                script["hook_top"] = ht.upper()[:120]
+                script["hook_bottom"] = hb.upper()[:120]
+                script["caption"] = str(script.get("caption") or
+                                        script.get("quote") or "")[:200]
+                # The pill label changes per video (Sealed Folklore /
+                # The Lost Text / Irish History / ...) — the script
+                # picks it; the profile default is the fallback.
+                script["pill"] = str(script.get("pill") or "")[:40]
             if pov:
                 # Normalize the POV raw-footage fields so the render
                 # never crashes on a missing/odd value from the model.
@@ -1299,7 +1535,12 @@ def generate_script(topic, prof, duration_s):
                     ht, hb = ttl[:half].strip(), ttl[half:].strip()
                 script["hook_top"] = ht.upper()[:120]
                 script["hook_bottom"] = hb.upper()[:120]
-                script["quote"] = str(script.get("quote") or "")[:200]
+                # "caption" is the field name (user corrected this
+                # twice — it is a caption, NOT a "quote"). Accept an
+                # old "quote" key if the model still returns one.
+                script["caption"] = str(script.get("caption") or
+                                        script.get("quote") or "")[:200]
+                script.pop("quote", None)
                 cm = [m for m in (script.get("chat_messages") or [])
                       if isinstance(m, dict)
                       and (m.get("text") or "").strip()][:4]
@@ -2954,7 +3195,7 @@ def _cap_font(size):
 _SERIF_FONT_CACHE = {}
 
 def _serif_font(size):
-    """DejaVu Serif Bold (used for the POV bottom quote)."""
+    """DejaVu Serif Bold (used for the POV bottom caption)."""
     if size not in _SERIF_FONT_CACHE:
         try:
             f = ImageFont.truetype(DEJAVU_SERIF_TTF, size)
@@ -3005,8 +3246,8 @@ def _break_text_by_width(text, font, max_w):
 
 def captions_fit_ass(ass_path, prof):
     """QC helper: parse an ASS file and measure EVERY Cap / Callout /
-    CalloutSm / Hook / Quote dialogue line with the real font at its
-    style size (Quote uses the serif font). Returns (fits, bad_lines)
+    CalloutSm / Hook / Caption dialogue line with the real font at its
+    style size (Caption uses the serif font). Returns (fits, bad_lines)
     — bad_lines are (style, text, width). A line wider than the safe
     width would be clipped on screen."""
     try:
@@ -3033,14 +3274,14 @@ def captions_fit_ass(ass_path, prof):
             continue
         style = parts[3].strip()
         if style not in ("Cap", "Callout", "CalloutSm", "Ov",
-                         "Hook", "Quote"):
+                         "Hook", "Caption", "Tease"):
             continue
         plain = re.sub(r"\{[^}]*\}", "", parts[9]).strip()
         if not plain:
             continue
         size = sizes.get(style, prof.get("caption_size", 84))
         try:
-            f = (_serif_font(size) if style == "Quote"
+            f = (_serif_font(size) if style in ("Caption", "Tease", "Ov")
                  else _cap_font(size))
         except Exception:
             continue
@@ -3098,16 +3339,19 @@ def build_ass(words, timings, script, prof, path):
         f"Style: CalloutSm,Anton,84,{co_prim},&H00FFFFFF,&H00000000,"
         f"{co_back},1,0,0,0,100,100,0,0,{co_border},{co_outline},0,5,"
         f"20,20,0,1",
-        # POV raw-footage styles (It Happened To Me only): Hook =
-        # big two-part hook at the very top (white setup / gold
-        # twist, 56pt Anton, MarginV 50 — captions start at 320 so
-        # they never collide); Quote = italic serif at the bottom
-        # (44pt, MarginV 110). Added only for pov profiles.
+        # POV raw-footage styles (It Happened To Me / The Forgotten
+        # Version): Hook = big two-part hook at the very top (white
+        # setup / gold twist, 56pt Anton, MarginV 50 — captions start
+        # at 320 so they never collide); Caption = italic serif at the
+        # bottom (44pt, MarginV 110). Added only for pov profiles.
+        # (The bottom text is a CAPTION, not a "quote" — user
+        # corrected this twice.)
         *(["Style: Hook,Anton,56,&H00FFFFFF,&H001FD2FF,&H00000000,"
            "&H00000000,1,0,0,0,100,100,0,0,1,6,0,8,20,20,50,1",
-           "Style: Quote,DejaVu Serif,44,&H00FFFFFF,&H00FFFFFF,"
+           "Style: Caption,DejaVu Serif,44,&H00FFFFFF,&H00FFFFFF,"
            "&H00000000,&HAA000000,0,1,0,0,100,100,0,0,1,3,0,2,40,40,"
-           "110,1"] if prof.get("pov_style") else []),
+           "110,1"] if prof.get("pov_style") or prof.get("pov_hook")
+          else []),
         "",
         "[Events]",
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, "
@@ -3176,16 +3420,25 @@ def build_ass(words, timings, script, prof, path):
             continue
         lines.append(f"Dialogue: 0,{_ass_time(cs)},{_ass_time(cs + 0.7)},"
                      f"{style},,0,0,0,,{txt}")
-    # ---- POV hook block + bottom quote (It Happened To Me only) ----
-    # Hook: two-part (white setup / gold twist) + "Part 1 • Raw
-    # Footage" pill, top of frame for the first ~3.5s. Quote: italic
-    # serif at the bottom during the LAST scene. Both are width-broken
-    # with their real fonts, so captions_fit_ass can verify them.
-    if prof.get("pov_style"):
+    # ---- POV hook block + bottom caption (It Happened To Me /
+    # The Forgotten Version) ----
+    # Hook: two-part (white setup / gold twist) + "Part 1 • <pill>"
+    # pill, top of frame for the first ~3.5s. Caption: italic serif
+    # at the bottom during the LAST scene. Both are width-broken with
+    # their real fonts, so captions_fit_ass can verify them. The pill
+    # text is profile-driven: "Raw Footage" (It Happened To Me) or
+    # "Uncensored Evidence" (The Forgotten Version).
+    if prof.get("pov_style") or prof.get("pov_hook"):
         hook_font = _cap_font(56)
         hook_top = (script.get("hook_top") or "").strip()
         hook_bot = (script.get("hook_bottom") or "").strip()
         part = (script.get("part") or "Part 1").strip()
+        # The pill label is per-video (the script picks it — Sealed
+        # Folklore / The Lost Text / Irish History / ...); the profile
+        # default ("Raw Footage" / "Uncensored Evidence") is the
+        # fallback when the script gives none.
+        pill = (script.get("pill") or
+                prof.get("pov_pill") or "Raw Footage").strip()
         if hook_top or hook_bot:
             hook_end = 3.5
             if timings:
@@ -3197,26 +3450,38 @@ def build_ass(words, timings, script, prof, path):
             for chunk in _break_text_by_width(hook_bot, hook_font, max_w):
                 segs.append(chunk)
             segs.append("{\\c&H00FFFFFF&}{\\fs36}" + part +
-                        " • Raw Footage")
+                        " • " + pill)
             hook_txt = "\\N".join(segs)
             lines.append(f"Dialogue: 0,{_ass_time(0.25)},"
                          f"{_ass_time(hook_end)},Hook,,0,0,0,,{hook_txt}")
-        quote = (script.get("quote") or "").strip()
-        if quote and timings:
+        # "caption" is the field name (user corrected this twice).
+        # Accept an old "quote" key if the script still carries one.
+        caption = (script.get("caption") or
+                   script.get("quote") or "").strip()
+        if caption and timings:
             qf = _serif_font(44)
-            qtxt = quote if quote.startswith('"') else f'"{quote}"'
+            qtxt = caption if caption.startswith('"') else f'"{caption}"'
             qlines = _break_text_by_width(qtxt, qf, max_w)
             q_start, q_end = timings[-1][0] + 0.25, timings[-1][1] + 0.25
             lines.append(f"Dialogue: 0,{_ass_time(q_start)},"
-                         f"{_ass_time(q_end)},Quote,,0,0,0,,"
+                         f"{_ass_time(q_end)},Caption,,0,0,0,,"
                          f"{'\\N'.join(qlines)}")
     open(path, "w").write("\n".join(lines))
     return path
 
 def build_overlays_ass(script, timings, prof, path):
     """Forgotten Version: NO burned captions — only 2-3 text overlays
-    (dates / sources) from the script, gold serif, upper area."""
+    (dates / sources) from the script, gold serif, upper area.
+    PLUS, for the POV hook format (pov_hook): the two-part hook
+    block + 'Part 1 • Uncensored Evidence' pill (first ~3.5s), the
+    bottom CAPTION (last scene), and the tease (last scene, spoken
+    AND shown — the video must never end in silence)."""
     W, H = prof["width"], prof["height"]
+    hk_size = 56 if W <= 1080 else 72
+    cp_size = 44 if W <= 1080 else 56
+    tz_size = 48 if W <= 1080 else 56
+    pill_fs = 36 if W <= 1080 else 44
+    max_w = _cap_max_width(prof)
     lines = [
         "[Script Info]",
         "ScriptType: v4.00+",
@@ -3231,11 +3496,67 @@ def build_overlays_ass(script, timings, prof, path):
         "Alignment, MarginL, MarginR, MarginV, Encoding",
         f"Style: Ov,DejaVu Serif,64,&H0027A2C9,&H00FFFFFF,&H00000000,"
         f"&HAA000000,1,0,0,0,100,100,0,0,1,4,0,8,40,40,150,1",
+        # POV hook styles (Forgotten Version): Hook = Anton two-part
+        # (white setup / gold twist) at the top; Caption = italic
+        # serif at the bottom; Tease = gold serif at the top during
+        # the last scene (spoken AND shown).
+        f"Style: Hook,Anton,{hk_size},&H00FFFFFF,&H001FD2FF,&H00000000,"
+        f"&H00000000,1,0,0,0,100,100,0,0,1,6,0,8,20,20,50,1",
+        f"Style: Caption,DejaVu Serif,{cp_size},&H00FFFFFF,&H00FFFFFF,"
+        f"&H00000000,&HAA000000,0,1,0,0,100,100,0,0,1,3,0,2,40,40,"
+        f"110,1",
+        f"Style: Tease,DejaVu Serif,{tz_size},&H0027A2C9,&H00FFFFFF,"
+        f"&H00000000,&HAA000000,1,0,0,0,100,100,0,0,1,4,0,8,20,20,"
+        f"150,1",
         "",
         "[Events]",
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, "
         "MarginV, Effect, Text",
     ]
+    # ---- POV hook block + bottom caption + tease (Forgotten
+    # Version) ---- same structure as It Happened To Me, but the
+    # pill says "Uncensored Evidence" and there is no phone.
+    if prof.get("pov_hook") and timings:
+        hook_font = _cap_font(hk_size)
+        hook_top = (script.get("hook_top") or "").strip()
+        hook_bot = (script.get("hook_bottom") or "").strip()
+        part = (script.get("part") or "Part 1").strip()
+        # Per-video pill label (the script picks it); the profile
+        # default ("Uncensored Evidence") is the fallback.
+        pill = (script.get("pill") or
+                prof.get("pov_pill") or "Uncensored Evidence").strip()
+        if hook_top or hook_bot:
+            hook_end = min(3.5, timings[0][1] + 0.25)
+            segs = []
+            for chunk in _break_text_by_width(hook_top, hook_font, max_w):
+                segs.append(chunk)
+            segs.append("{\\c&H001FD2FF&}")
+            for chunk in _break_text_by_width(hook_bot, hook_font, max_w):
+                segs.append(chunk)
+            segs.append("{\\c&H00FFFFFF&}{\\fs" + str(pill_fs) + "}" +
+                        part + " • " + pill)
+            lines.append(f"Dialogue: 0,{_ass_time(0.25)},"
+                         f"{_ass_time(hook_end)},Hook,,0,0,0,,"
+                         f"{'\\N'.join(segs)}")
+        caption = (script.get("caption") or
+                   script.get("quote") or "").strip()
+        if caption:
+            cf = _serif_font(cp_size)
+            ctxt = (caption if caption.startswith('"')
+                    else f'"{caption}"')
+            clines = _break_text_by_width(ctxt, cf, max_w)
+            c_start, c_end = timings[-1][0] + 0.25, timings[-1][1] + 0.25
+            lines.append(f"Dialogue: 0,{_ass_time(c_start)},"
+                         f"{_ass_time(c_end)},Caption,,0,0,0,,"
+                         f"{'\\N'.join(clines)}")
+        tease = (script.get("tease") or "").strip()
+        if tease:
+            tf = _serif_font(tz_size)
+            tlines = _break_text_by_width(tease, tf, max_w)
+            t_start, t_end = timings[-1][0] + 0.25, timings[-1][1] + 0.25
+            lines.append(f"Dialogue: 0,{_ass_time(t_start)},"
+                         f"{_ass_time(t_end)},Tease,,0,0,0,,"
+                         f"{'\\N'.join(tlines)}")
     shown = 0
     for si, sc in enumerate(script["scenes"]):
         ov = (sc.get("overlay") or "").strip()
@@ -3259,6 +3580,9 @@ def build_overlays_ass(script, timings, prof, path):
 # ============================================================
 MOTIONS_SHORTS = ["zin", "zout", "panl", "panr", "hold"]
 MOTIONS_FV = ["zin", "zout", "panl"]          # slow, calm
+# Forgotten Version POV long-form: same slow, calm base as FV, but
+# with pans in BOTH directions (more travel = less slideshow feel).
+MOTIONS_FV_POV = ["zin", "zout", "panl", "panr"]
 # Whip is the energy transition (fast wipe) — 2 in 5 cuts for Shorts.
 TRANS_CYCLE = ["fade", "whip", "slide", "fade", "whip"]
 XFADE = {"fade": ("fade", 0.40), "slide": ("slideleft", 0.40),
@@ -3273,7 +3597,19 @@ def _norm_word(w):
 def plan_shots(script, words, timings, prof):
     shots = []
     pace = prof.get("pace_s") or 0
-    motions = MOTIONS_FV if prof["kind"] == "longform" else MOTIONS_SHORTS
+    # POV raw-footage profiles (It Happened To Me / Forgotten
+    # Version) get the handheld flag on EVERY shot — the camera is a
+    # phone held in a hand, it never sits perfectly still. That
+    # continuous wobble is what makes the video read as REAL FOOTAGE
+    # instead of stills (user direction, 2026-12-08: "still nhi lgne
+    # chahiye footage lge asli ki pov se recorded h").
+    handheld = bool(prof.get("pov_style") or prof.get("pov_hook"))
+    if prof["kind"] == "longform" and prof.get("pov_hook"):
+        motions = MOTIONS_FV_POV
+    elif prof["kind"] == "longform":
+        motions = MOTIONS_FV
+    else:
+        motions = MOTIONS_SHORTS
     mi = 0
     last_motion = None
     last_trans = None
@@ -3301,7 +3637,8 @@ def plan_shots(script, words, timings, prof):
                         si, sc, cstart, w["end"] + 0.25, motions,
                         mi, last_motion, last_trans,
                         shake_times=_shake_times(chunk, cstart, emph),
-                        pulse=(mi == 0), jumpcut=(chunk_idx > 0)))
+                        pulse=(mi == 0), jumpcut=(chunk_idx > 0),
+                        handheld=handheld))
                     mi += 1
                     chunk_idx += 1
                     last_motion = shots[-1]["motion"]
@@ -3312,7 +3649,8 @@ def plan_shots(script, words, timings, prof):
                     si, sc, cstart, chunk[-1]["end"] + 0.25, motions,
                     mi, last_motion, last_trans,
                     shake_times=_shake_times(chunk, cstart, emph),
-                    pulse=(mi == 0), jumpcut=(chunk_idx > 0)))
+                    pulse=(mi == 0), jumpcut=(chunk_idx > 0),
+                    handheld=handheld))
                 mi += 1
                 chunk_idx += 1
                 last_motion = shots[-1]["motion"]
@@ -3328,7 +3666,8 @@ def plan_shots(script, words, timings, prof):
                 b = s0 + dur * (ci + 1) / n
                 shots.append(_mk_shot(si, sc, a, b, motions, mi,
                                       last_motion, last_trans,
-                                      detail=(ci % 2 == 1)))
+                                      detail=(ci % 2 == 1),
+                                      handheld=handheld))
                 mi += 1
                 last_motion = shots[-1]["motion"]
                 last_trans = shots[-1]["transition"]
@@ -3370,7 +3709,8 @@ def _shake_times(chunk, cstart, emph):
     return times
 
 def _mk_shot(si, sc, start, end, motions, mi, last_motion, last_trans,
-             detail=False, shake_times=None, pulse=False, jumpcut=False):
+             detail=False, shake_times=None, pulse=False, jumpcut=False,
+             handheld=False):
     motion = motions[mi % len(motions)]
     if motion == last_motion:
         motion = motions[(mi + 1) % len(motions)]
@@ -3390,13 +3730,14 @@ def _mk_shot(si, sc, start, end, motions, mi, last_motion, last_trans,
             "transition": tr, "sfx": sfx, "detail": detail,
             "shake_times": shake_times or [],
             "pulse": bool(pulse), "jumpcut": bool(jumpcut),
+            "handheld": bool(handheld),
             "whip_in": (tr == "whip"), "freeze_s": 0.0}
 
 # ============================================================
 # SHOT RENDERING — Ken Burns via zoompan (varied per shot)
 # ============================================================
 def render_shot(img, motion, dur, w, h, fps, out_path, slow=False,
-                anim_clip=None):
+                anim_clip=None, handheld=False):
     if anim_clip and os.path.exists(anim_clip):
         # Real AI motion: loop the 2s AnimateDiff clip to fill the shot.
         # Scale + cover-crop to the exact frame size (the clip is already
@@ -3411,7 +3752,10 @@ def render_shot(img, motion, dur, w, h, fps, out_path, slow=False,
     # 8% for slow long-form. (12% was too subtle to notice — the video
     # felt like a slideshow.) Pans use the same z as their zoom base,
     # so they travel further too. "hold" keeps its tiny 0.02 drift.
-    z = 0.08 if slow else 0.28
+    # POV raw footage (handheld=True): 16% zoom even when slow, plus a
+    # continuous sinusoidal wobble on the window — the camera is a
+    # phone held in a hand, so the frame never sits perfectly still.
+    z = 0.16 if (slow and handheld) else (0.08 if slow else 0.28)
     if motion == "zin":
         zs, xs, ys = f"1.0+{z}*on/{frames}", "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"
     elif motion == "zout":
@@ -3422,6 +3766,12 @@ def render_shot(img, motion, dur, w, h, fps, out_path, slow=False,
         zs, xs, ys = f"{1 + z}", f"(iw-iw/zoom)*(1-on/{frames})", "ih/2-(ih/zoom/2)"
     else:  # hold — almost still, tiny drift (deadpan hold where the joke needs it)
         zs, xs, ys = f"1.0+0.02*on/{frames}", "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"
+    if handheld:
+        # ±4px x / ±3px y wobble, ~1.5s period — reads as a hand-held
+        # phone, not a tripod. (zoompan evaluates `on` per output
+        # frame, so sin(on/N) is a smooth per-frame wobble.)
+        xs = f"({xs})+4*sin(on/7)"
+        ys = f"({ys})+3*sin(on/9+1)"
     vf = (f"zoompan=z='{zs}':x='{xs}':y='{ys}':d={frames}:"
           f"s={w}x{h}:fps={fps}")
     run(f'ffmpeg -y -v error -loop 1 -i "{img}" -vf "{vf}" '
@@ -3672,7 +4022,11 @@ def render_shot_pil(img, shot, dur, w, h, fps, out_path, slow=False,
     freeze_frames = int(round(float(shot.get("freeze_s") or 0.0) * fps))
     freeze_frames = min(freeze_frames, max(0, vis_frames - 2))
     motion_frames = max(2, vis_frames - freeze_frames)
-    z_base = 0.08 if slow else 0.28
+    # POV raw footage (handheld): 36% zoom — the frame must travel
+    # visibly, or the video reads as stills. Non-POV: 28% Shorts,
+    # 8% slow long-form.
+    z_base = (0.36 if shot.get("handheld") else
+              0.08 if slow else 0.28)
     motion = shot.get("motion", "zin")
     shake_times = shot.get("shake_times") or []
     pulse = bool(shot.get("pulse"))
@@ -3736,6 +4090,20 @@ def render_shot_pil(img, shot, dur, w, h, fps, out_path, slow=False,
                     amp = 14.0 * (1 - (t - ts) / 0.18)
                     left += rng.uniform(-amp, amp)
                     top += rng.uniform(-amp, amp)
+            # --- handheld wobble (POV raw footage): the camera is a
+            # phone held in a hand — it never sits perfectly still.
+            # Smooth breathing drift (sines at different periods) +
+            # tiny per-frame micro-jitter. This is what makes the
+            # video read as REAL FOOTAGE instead of stills: every
+            # frame is in a slightly different place, even when the
+            # Ken Burns zoom is slow. Deterministic (seeded rng).
+            if shot.get("handheld"):
+                left += (2.5 * math.sin(2 * math.pi * t / 1.3)
+                         + 1.5 * math.sin(2 * math.pi * t / 0.47 + 0.7)
+                         + rng.uniform(-1.2, 1.2))
+                top += (2.0 * math.sin(2 * math.pi * t / 1.7 + 1.0)
+                        + 1.2 * math.sin(2 * math.pi * t / 0.61 + 2.0)
+                        + rng.uniform(-1.2, 1.2))
             # --- clamp the window inside the image, render the frame ---
             left = max(0.0, min(sw - cw, left))
             top = max(0.0, min(sh - ch, top))
@@ -3746,7 +4114,7 @@ def render_shot_pil(img, shot, dur, w, h, fps, out_path, slow=False,
             # background moves (Ken Burns) — like holding a phone
             # while the camera moves. Slight hold bob for life.
             # The phone sits bottom-right, clear of the top captions
-            # and the bottom quote (the quote scene never gets a
+            # and the bottom caption (the caption scene never gets a
             # phone — see run_bot). Only on flagged shots.
             pimg_path = shot.get("phone_img")
             if pimg_path:
@@ -4556,10 +4924,1384 @@ def _blended_watermark_filter(prof, bottom_margin=20):
             f"fontcolor=white@0.20:x=w-text_w-20:"
             f"y=h-text_h-{bottom_margin}")
 
+# ============================================================
+# GRID CALL + PHONE CHAT — Group Chat TV video formats
+# (user 2026-12-08: the chat-bubbles render is "bekar"; the
+#  GRID Call v3.2 video and the @HouseholdChaos phone-chat
+#  reference are the target. Phone chat is the DEFAULT, grid
+#  second, bubbles only as a fallback / for long-form.)
+# Both formats are PIL/FFmpeg frame renders (CPU-only, no GPU),
+# with envelope-driven talking movement — the speaker's image
+# BOUNCES with the voice (louder = bigger bounce), never a
+# static frame while a voice plays.
+# ============================================================
+_GRID_TYPING_S = 0.15      # typing dots before each line
+_GRID_GAP_S = 0.05         # gap after each line
+_GRID_LEAD_IN_S = 0.25     # quiet music bed before the first line
+_GRID_END_CARD_S = 1.8     # debate + tease card at the end
+_GRID_FADE_OUT_S = 0.30    # fade out the last 0.3s
+_GRID_SR = 44100
+_GRID_MUSIC_SCALE = 0.40   # music bed x0.40 (v3.1 fix: music was as
+                           # loud as the voices)
+_GRID_DUCK_DEPTH = 0.70    # ducking depth under voices (v3.1 fix)
+_GRID_DING_AMP = 0.09
+_GRID_DING_DUR = 0.10
+_GRID_W = 1080
+_GRID_H = 1920
+_GRID_FPS = 30
+
+# Grid slot fill order — the 6 characters on the call, in the
+# priority order the user ranked them (Charger first, AirPods
+# rotates in when a story needs it).
+_GRID_SLOT_FILL = ["Charger", "Fridge", "Router", "Coffee",
+                   "Remote", "Hair Dryer", "AirPods"]
+
+# Fresh panel prompts for the GRID format — one FLUX image per
+# grid character, in its environment, expressive, centered.
+# (Phone chat uses the FIXED avatars instead — no Gradio quota.)
+_GRID_PANEL_PROMPTS = {
+    "Charger": "3D Pixar-style exhausted white phone charger brick "
+        "character with droopy tired eyes, dark under-eye bags, "
+        "gritted teeth, black tape wrapped around its bent cable "
+        "neck like a cast, standing on a bedroom nightstand at "
+        "night, a phone showing 2 percent battery beside it, warm "
+        "lamp glow, expressive sad face, character centered in frame",
+    "Fridge": "3D Pixar-style friendly white refrigerator character "
+        "wearing cool black sunglasses with a calm smug smile, "
+        "doors open showing colorful food shelves, in a modern "
+        "kitchen at night, expressive cool face, character "
+        "centered in frame",
+    "Router": "3D Pixar-style black WiFi router character with big "
+        "worried eyes and a dramatic open mouth, one antenna "
+        "drooping, blinking lights, in a dark living room at night "
+        "with a glowing laptop and TV behind it, expressive "
+        "panicked face, character centered in frame",
+    "Coffee": "3D Pixar-style hyper coffee maker character with wide "
+        "jittery eyes and a huge manic grin, steam rising, coffee "
+        "beans scattered on the counter, in a bright messy kitchen "
+        "in the morning, expressive excited face, character "
+        "centered in frame",
+    "Remote": "3D Pixar-style black TV remote control character with "
+        "angry furrowed brows and a shouting open mouth, a small "
+        "bandage on its back, in a living room at night with a "
+        "glowing TV in the background, expressive furious face, "
+        "character centered in frame",
+    "Hair Dryer": "3D Pixar-style pink hair dryer character, Gen Z "
+        "girl with a bow, long eyelashes and lipstick, hand on hip, "
+        "sassy smirk, in a bathroom at night with a mirror and "
+        "vanity lights, expressive sassy face, character centered "
+        "in frame",
+    "AirPods": "3D Pixar-style white wireless earbuds pair, one "
+        "earbud looking worried and the other sleepy, lying on a "
+        "living room couch at night, expressive anxious faces, "
+        "characters centered in frame",
+}
+
+
+# ---------- music helpers (ported from Grid Call music_v3.py) ----------
+def _grid_midi(m):
+    return 440.0 * (2.0 ** ((m - 69) / 12.0))
+
+
+def _grid_add_pluck(sig, t0, midi_note, dur=0.30, amp=0.14,
+                   sr=_GRID_SR):
+    """Plucky sine: fast attack, exponential decay (the melody)."""
+    f = _grid_midi(midi_note)
+    n = max(1, int(dur * sr))
+    idx = np.arange(n) / sr
+    env = np.exp(-idx * 18.0)
+    env[: int(0.005 * sr)] *= np.linspace(0, 1, int(0.005 * sr))
+    sig[int(t0 * sr): int(t0 * sr) + n] += amp * np.sin(2 * np.pi * f * idx) * env
+
+
+def _grid_add_musicbox(sig, t0, midi_note, dur=0.45, amp=0.05,
+                      sr=_GRID_SR):
+    """Music-box doubling: fundamental + 3rd harmonic, long ring."""
+    f = _grid_midi(midi_note)
+    n = max(1, int(dur * sr))
+    idx = np.arange(n) / sr
+    env = np.exp(-idx * 7.0)
+    env[: int(0.004 * sr)] *= np.linspace(0, 1, int(0.004 * sr))
+    base = amp * np.sin(2 * np.pi * f * idx) * env
+    base += 0.30 * amp * np.sin(2 * np.pi * (3 * f) * idx) * env
+    sig[int(t0 * sr): int(t0 * sr) + n] += base
+
+
+def _grid_add_thump(sig, t0, midi_note=36, dur=0.16, amp=0.55,
+                   sr=_GRID_SR):
+    """Soft heartbeat bass note on the downbeat."""
+    f = _grid_midi(midi_note)
+    n = max(1, int(dur * sr))
+    idx = np.arange(n) / sr
+    env = np.exp(-idx * 26.0)
+    sig[int(t0 * sr): int(t0 * sr) + n] += amp * np.sin(2 * np.pi * f * idx) * env
+
+
+def _grid_add_shaker(sig, t0, dur=0.06, amp=0.012, sr=_GRID_SR):
+    """Tiny filtered-noise tick on the 8ths (the tick-tock)."""
+    n = max(1, int(dur * sr))
+    noise = np.random.randn(n)
+    k = np.ones(6) / 6.0
+    noise = np.convolve(noise, k, mode="same")
+    env = np.exp(-np.arange(n) / sr * 110.0)
+    sig[int(t0 * sr): int(t0 * sr) + n] += amp * noise * env
+
+
+def _grid_add_woodblock(sig, t0, dur=0.05, amp=0.035, sr=_GRID_SR):
+    """Dry woodblock tick (the swing backbeat)."""
+    f = 940.0
+    n = max(1, int(dur * sr))
+    idx = np.arange(n) / sr
+    env = np.exp(-idx * 95.0)
+    sig[int(t0 * sr): int(t0 * sr) + n] += amp * np.sin(2 * np.pi * f * idx) * env
+
+
+def _grid_add_wah_glide(sig, t0, f0=320.0, f1=150.0, dur=0.45,
+                       amp=0.075, sr=_GRID_SR):
+    """Descending sine glide — the sad-trombone 'wah'."""
+    n = max(1, int(dur * sr))
+    idx = np.arange(n) / sr
+    phase = 2 * np.pi * (f0 * idx + (f1 - f0) * idx * idx / (2 * dur))
+    env = np.sin(np.pi * idx / dur) ** 2
+    sig[int(t0 * sr): int(t0 * sr) + n] += amp * np.sin(phase) * env
+
+# ---------- punchline SFX (ported from Grid Call music_v32.py) ----------
+def _grid_add_pop(sig, t0, amp=0.10, sr=_GRID_SR):
+    n = int(0.09 * sr)
+    idx = np.arange(n) / sr
+    env = np.exp(-idx * 90.0)
+    sig[int(t0 * sr): int(t0 * sr) + n] += amp * np.sin(2 * np.pi * 680.0 * idx) * env
+
+
+def _grid_add_double_pop(sig, t0, amp=0.10, sr=_GRID_SR):
+    _grid_add_pop(sig, t0, amp, sr)
+    _grid_add_pop(sig, t0 + 0.09, amp * 0.85, sr)
+
+
+def _grid_add_slap(sig, t0, amp=0.10, sr=_GRID_SR):
+    n = int(0.07 * sr)
+    noise = np.random.randn(n)
+    env = np.exp(-np.arange(n) / sr * 140.0)
+    sig[int(t0 * sr): int(t0 * sr) + n] += amp * noise * env
+
+
+def _grid_add_thud(sig, t0, amp=0.10, sr=_GRID_SR):
+    n = int(0.16 * sr)
+    idx = np.arange(n) / sr
+    env = np.exp(-idx * 32.0)
+    sig[int(t0 * sr): int(t0 * sr) + n] += amp * np.sin(2 * np.pi * 82.0 * idx) * env
+
+
+def _grid_add_swoosh(sig, t0, amp=0.08, dur=0.22, sr=_GRID_SR):
+    n = max(1, int(dur * sr))
+    noise = np.random.randn(n)
+    k = np.ones(14) / 14.0
+    noise = np.convolve(noise, k, mode="same")
+    env = np.sin(np.pi * np.arange(n) / n) ** 2
+    sig[int(t0 * sr): int(t0 * sr) + n] += amp * noise * env
+
+
+def _grid_add_chime(sig, t0, freq=1568.0, amp=0.09, dur=0.32,
+                   sr=_GRID_SR):
+    n = max(1, int(dur * sr))
+    idx = np.arange(n) / sr
+    env = np.exp(-idx * 11.0)
+    sig[int(t0 * sr): int(t0 * sr) + n] += amp * np.sin(2 * np.pi * freq * idx) * env
+
+
+def _grid_add_buzzer(sig, t0, amp=0.09, dur=0.24, sr=_GRID_SR):
+    f = 220.0
+    n = max(1, int(dur * sr))
+    idx = np.arange(n) / sr
+    env = np.ones(n)
+    env[int(0.18 * sr):] = np.linspace(1, 0, n - int(0.18 * sr))
+    sig[int(t0 * sr): int(t0 * sr) + n] += (
+        amp * 0.6 * np.sign(np.sin(2 * np.pi * f * idx)) * env)
+
+
+# ---------- music bed (generalized Grid Call v3.2) ----------
+# A minor, 104 BPM, swung 8ths, wistful droopy pizzicato + music-box
+# doubling + harmony a third below + heartbeat thump + sad-trombone
+# "wah-wah-wah" on the end card. Beat-anchored per line (the
+# downbeat re-anchors on every line start), punchline stings
+# (octave-up pluck on each line's last word), a twist drop (the bed
+# drops to 40% while the twist line lands) and the end-card wah.
+# All parameters come from the script — nothing is hardcoded to
+# Grid Call 1's timings.
+def _grid_build_music_bed(total_samples, segs, punchlines, twist,
+                         end_card_start, sr=_GRID_SR):
+    total_s = total_samples / sr
+    sig = np.zeros(total_samples, dtype=np.float64)
+    eighth = 60.0 / 104.0 / 2.0
+    melody = [76, 74, 72, 71, 72, 69, 67, 69, 71, 72, 74, 76, 74, 72,
+              71, 72, 74, 71, 69, 67, 64, 67, 69, 71, 72, 74, 76, 79,
+              76, 74, 72, 74]
+    roots = [45, 41, 48, 43]  # Am, F, C, G
+    n8 = 0
+    for i, s in enumerate(segs):
+        beat = s["voice_start"]
+        line_end = s["voice_end"] + 0.05
+        mb = beat
+        while mb < min(line_end, total_s - 0.4):
+            off = mb - beat
+            is_down = (n8 % 2 == 0)
+            mel = melody[n8 % len(melody)]
+            _grid_add_pluck(sig, mb, mel)
+            if off == 0.0 or is_down:
+                _grid_add_thump(sig, mb, roots[(n8 // 2) % 4])
+            if mb >= 9.0:
+                _grid_add_musicbox(sig, mb, mel)
+            if mb >= 18.0:
+                _grid_add_pluck(sig, mb, mel - 4, amp=0.06)
+            _grid_add_shaker(sig, mb + 0.5 * eighth, dur=0.04)
+            if n8 % 2 == 1:
+                _grid_add_woodblock(sig, mb)
+            n8 += 1
+            mb += eighth
+        _grid_add_pluck(sig, punchlines[i], mel + 12, dur=0.22,
+                        amp=0.10)
+    # Twist drop: the bed dips to 40% while the twist lands, with a
+    # wah glide on the twist's punchline.
+    if twist:
+        ds, de = twist["drop_start"], twist["drop_end"]
+        d0, d1 = int(ds * sr), int(min(de, total_s) * sr)
+        if d1 > d0:
+            sig[d0:d1] *= 0.40
+        _grid_add_wah_glide(sig, twist["wah_t"])
+    # End card: bass + descending arpeggio + wah-wah-wah.
+    ec = end_card_start
+    if ec < total_s:
+        _grid_add_thump(sig, ec, 45, dur=0.30, amp=0.60)
+        arp = [76, 74, 72, 69, 67]
+        for j, m in enumerate(arp):
+            _grid_add_pluck(sig, ec + 0.06 * (j + 1), m, dur=0.28,
+                            amp=0.07)
+        _grid_add_wah_glide(sig, ec + 0.05, dur=0.38)
+        _grid_add_wah_glide(sig, ec + 0.45, dur=0.38)
+        _grid_add_wah_glide(sig, ec + 0.85, dur=0.50, amp=0.09)
+    # Normalize the bed to RMS 0.09 (the mix then scales x0.40 and
+    # ducks 0.70 under voices — v3.2 levels).
+    rms = float(np.sqrt(np.mean(sig ** 2))) if len(sig) else 0.0
+    if rms > 0:
+        sig = sig * (0.09 / rms)
+    return sig
+
+# ---------- per-line voice (cut from the concatenated Kokoro voice) ----------
+def _grid_trim_audio(data, sr=_GRID_SR, thr=0.01, lead_keep=0.05,
+                    trail_keep=0.20):
+    """Trim leading/trailing near-silence (the v3 lesson: Kokoro
+    takes carry ~0.25s lead + ~0.5s trail silence). Returns
+    (trimmed, lead_seconds_removed)."""
+    if len(data) == 0:
+        return data, 0.0
+    above = np.where(np.abs(data) > thr)[0]
+    if len(above) == 0:
+        return data, 0.0
+    s0 = max(0, int(above[0] - lead_keep * sr))
+    e0 = min(len(data), int(above[-1] + trail_keep * sr))
+    return data[s0:e0], (above[0] - s0) / sr
+
+
+def _grid_rms_envelope(data, sr=_GRID_SR, win_s=0.05):
+    """50ms RMS envelope, smoothed, normalized to 0..1 (drives the
+    talking bounce: louder = bigger bounce)."""
+    if len(data) == 0:
+        return np.array([0.0])
+    win = max(1, int(win_s * sr))
+    n = max(1, len(data) // win)
+    env = np.array([float(np.sqrt(np.mean(data[i * win:(i + 1) * win] ** 2)))
+                    for i in range(n)])
+    if len(env) >= 3:
+        k = np.ones(3) / 3.0
+        env = np.convolve(env, k, mode="same")
+    mx = float(env.max()) if len(env) else 0.0
+    return env / mx if mx > 0 else env
+
+
+def _grid_cut_lines(script, prof):
+    """Cut one WAV per message from the concatenated voice
+    (OUT + '/audio/voice_raw.mp3'), using the word timings
+    (TIMINGS, WORDS). Returns (lines, slots, twist_idx).
+    Each line: key, speaker, text, bubble, wav, duration,
+    envelope, punch_off (seconds into the trimmed take)."""
+    msgs = script.get("messages") or []
+    if not msgs:
+        raise RuntimeError("Chat script has no messages")
+    audio_dir = os.path.join(OUT, "audio")
+    os.makedirs(audio_dir, exist_ok=True)
+    raw_mp3 = os.path.join(audio_dir, "voice_raw.mp3")
+    if not os.path.exists(raw_mp3):
+        raise RuntimeError(f"voice_raw.mp3 missing: {raw_mp3}")
+    wav44 = os.path.join(audio_dir, "voice_44k.wav")
+    run(f"ffmpeg -y -v error -i {shlex.quote(raw_mp3)} -ar 44100 "
+        f"-ac 1 {shlex.quote(wav44)}")
+    with wave.open(wav44, "rb") as w:
+        n = w.getnframes()
+        full = np.frombuffer(w.readframes(n), dtype=np.int16).astype(np.float64) / 32768.0
+    sr = _GRID_SR
+    lines = []
+    for i, m in enumerate(msgs):
+        spk = _chat_sender(m.get("sender"))
+        text = str(m.get("text") or "").strip()
+        s0, e0 = TIMINGS[i] if i < len(TIMINGS) else (0.0, 0.0)
+        a = max(0, int(s0 * sr))
+        b = min(len(full), int(e0 * sr))
+        seg = full[a:b] if b > a else full[a:a + int(0.5 * sr)]
+        trimmed, lead_removed = _grid_trim_audio(seg, sr)
+        if len(trimmed) == 0:
+            trimmed = seg
+            lead_removed = 0.0
+        dur = len(trimmed) / sr
+        wav_path = os.path.join(audio_dir, f"grid_line_{i:02d}.wav")
+        with wave.open(wav_path, "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(sr)
+            w.writeframes((trimmed * 32767).astype(np.int16).tobytes())
+        # punchline = the last word of this message, in trimmed time.
+        wds = [wd for wd in (WORDS or [])
+               if s0 - 0.05 <= wd.get("start", 0) <= e0 + 0.05]
+        if wds:
+            punch_off = (wds[-1].get("start", s0) - s0) - lead_removed
+        else:
+            punch_off = dur * 0.85
+        punch_off = max(0.3, min(dur - 0.1, punch_off))
+        lines.append({
+            "key": f"l{i + 1:02d}_{spk.lower()}",
+            "speaker": spk,
+            "text": text,
+            "bubble": text.upper(),
+            "wav": wav_path,
+            "duration": dur,
+            "envelope": _grid_rms_envelope(trimmed, sr),
+            "punch_off": punch_off,
+            "twist": bool(m.get("twist")),
+        })
+    slots = _grid_slots(script)
+    twist_idx = None
+    for i, ln in enumerate(lines):
+        if ln["twist"]:
+            twist_idx = i
+            break
+    if twist_idx is None and len(lines) >= 3:
+        twist_idx = int(0.65 * len(lines))
+    return lines, slots, twist_idx
+
+
+def _grid_slots(script):
+    """Grid/phone participants: distinct speakers in first-appearance
+    order, filled up to 6 from the cast priority order."""
+    order = []
+    for m in script.get("messages") or []:
+        s = _chat_sender(m.get("sender"))
+        if s not in order:
+            order.append(s)
+    for c in _GRID_SLOT_FILL:
+        if len(order) >= 6:
+            break
+        if c not in order:
+            order.append(c)
+    return order[:6]
+
+
+def _grid_timeline(lines):
+    """Build the timeline: typing -> voice -> gap per line, then the
+    end card. Returns (segs, total_dur)."""
+    t = _GRID_LEAD_IN_S
+    segs = []
+    for ln in lines:
+        voice_start = t + _GRID_TYPING_S
+        voice_end = voice_start + ln["duration"]
+        segs.append({**ln, "typing_start": t,
+                     "voice_start": voice_start,
+                     "voice_end": voice_end,
+                     "punch_t": voice_start + ln["punch_off"]})
+        t = voice_end + _GRID_GAP_S
+    total_dur = t - _GRID_GAP_S + _GRID_END_CARD_S
+    return segs, total_dur
+
+
+def _grid_fetch_panels(slots, prof):
+    """Fresh FLUX panel images for the GRID format (one per slot
+    character). Uses the same Gradio -> HF -> Perchance chain as
+    fetch_scene_image. Any total failure writes a placeholder and
+    is recorded in _PLACEHOLDER_SCENES (the QC gate fails the run
+    — a bad video is never shipped). Returns (panels, placeholders)."""
+    global _PLACEHOLDER_SCENES
+    _PLACEHOLDER_SCENES = []
+    panels = {}
+    out_dir = os.path.join(OUT, "panels")
+    os.makedirs(out_dir, exist_ok=True)
+    for idx, name in enumerate(slots):
+        prompt = _GRID_PANEL_PROMPTS.get(name, "") + (
+            ", stylized 3D Pixar-style, expressive, vertical 9:16 "
+            "portrait orientation, tall vertical composition, no "
+            "text, no words, no letters, no signage")
+        raw = os.path.join(out_dir, f"panel_{name.lower()}.png")
+        ok = False
+        for fn in (gradio_space_image, hf_image, perchance_image):
+            try:
+                if fn(prompt, raw, vertical=True,
+                      seed=2000 + idx * 17):
+                    ok = True
+                    break
+            except Exception as e:
+                log(f"Panel {name}: {fn.__name__} error: {e}")
+        if not ok:
+            log(f"!!! Panel {name}: ALL image sources failed — placeholder.")
+            placeholder_image(raw, 508, 469, scene_idx=idx)
+            _PLACEHOLDER_SCENES.append(idx)
+        panels[name] = raw
+    return panels, list(_PLACEHOLDER_SCENES)
+
+# ---------- shared render helpers ----------
+def _grid_hex2rgb(h):
+    h = h.lstrip("#")
+    return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
+
+
+def _grid_font(path, size):
+    for p in (path, DEJAVU_TTF):
+        try:
+            return ImageFont.truetype(p, size)
+        except Exception:
+            continue
+    return ImageFont.load_default()
+
+
+def _grid_wrap_text(draw, s, f, max_w):
+    words = str(s).split()
+    lines, cur = [], ""
+    for w in words:
+        t = (cur + " " + w).strip()
+        if draw.textlength(t, font=f) <= max_w or not cur:
+            cur = t
+        else:
+            lines.append(cur)
+            cur = w
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def _grid_ease_pop(t):
+    """Overshoot pop: 0.9 -> 1.05 -> 1.0 (Grid Call v3.2)."""
+    if t >= 1.0:
+        return 1.0
+    return 1.0 + 0.13 * np.sin(t * np.pi) - 0.03 * t
+
+
+def _grid_end_card(debate, tease):
+    """The debate + tease card shown for the last 1.8s (940x330,
+    burgundy + gold border, like Grid Call v3.2)."""
+    Wc, Hc = 940, 330
+    img = Image.new("RGBA", (Wc, Hc), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle([4, 4, Wc - 4, Hc - 4], radius=28,
+                        fill=(60, 10, 18, 232), outline=(201, 162, 39, 255),
+                        width=5)
+    head = (str(debate or "Who has it worst?").strip().upper()
+            or "WHO HAS IT WORST?")
+    for fs in (56, 48, 40, 34):
+        f = _grid_font(ANTON_TTF, fs)
+        hl = _grid_wrap_text(d, head, f, Wc - 80)
+        if len(hl) <= 2:
+            break
+    y = 30
+    for ln in hl[:2]:
+        d.text(((Wc - d.textlength(ln, font=f)) / 2, y), ln, font=f,
+               fill=(255, 210, 31, 255))
+        y += int(fs * 1.08)
+    sub = str(tease or "").strip()
+    if sub:
+        f2 = _grid_font(DEJAVU_TTF, 30)
+        for ln in _grid_wrap_text(d, sub, f2, Wc - 90)[:2]:
+            d.text(((Wc - d.textlength(ln, font=f2)) / 2, y + 8), ln,
+                   font=f2, fill=(255, 255, 255, 255))
+            y += 40
+    return img
+
+
+def _grid_sfx_for_line(text, is_twist, is_debate, is_tease):
+    """Punchline SFX by keyword (Grid Call v3.2). The twist line
+    gets the wah in the music bed instead of a foreground SFX."""
+    t = (text or "").upper()
+    if is_twist:
+        return None
+    if "SLAP" in t:
+        return "slap"
+    if "MIDNIGHT" in t or "3 AM" in t or "3AM" in t:
+        return "chime1568"
+    if "EVERYTHING" in t:
+        return "buzzer"
+    if "NOTHING" in t:
+        return "thud"
+    if "EXACTLY" in t:
+        return "double_pop"
+    if "LAST" in t:
+        return "swoosh"
+    if is_debate:
+        return "chime880"
+    if is_tease:
+        return "pop"
+    return "pop"
+
+
+def _grid_twist_dict(segs, twist_idx):
+    """The twist drop window: from the twist line's midpoint to the
+    gap after it, with the wah landing on its punchline."""
+    if twist_idx is None or twist_idx >= len(segs):
+        return None
+    s = segs[twist_idx]
+    return {"idx": twist_idx,
+            "drop_start": s["voice_start"] + 0.5 * s["duration"],
+            "drop_end": s["voice_end"] + _GRID_GAP_S,
+            "wah_t": s["punch_t"]}
+
+
+def _grid_mix_audio(lines, segs, total_dur, punchlines, twist,
+                   out_wav):
+    """The v3.2 audio mix: per-line voices (0.95 gain, 15ms click
+    fade, 80ms fade-in on the first line), ding on every line
+    start, punchline SFX, the beat-aligned sad-funny bed
+    (x0.40, ducked 0.70 under voices), 0.3s fade-out, peak
+    normalize 0.92. Returns out_wav."""
+    sr = _GRID_SR
+    total_samples = int(total_dur * sr)
+    end_card_start = total_dur - _GRID_END_CARD_S
+    bed = _grid_build_music_bed(total_samples, segs, punchlines,
+                                twist, end_card_start, sr)
+    mix = np.zeros(total_samples, dtype=np.float64)
+    voice = np.zeros(total_samples, dtype=np.float64)
+    n = len(segs)
+    for i, s in enumerate(segs):
+        with wave.open(s["wav"], "rb") as w:
+            data = np.frombuffer(w.readframes(w.getnframes()),
+                                 dtype=np.int16).astype(np.float64) / 32768.0
+        s0 = int(s["voice_start"] * sr)
+        L = min(len(data), total_samples - s0)
+        seg = data[:L] * 0.95
+        seg[: min(len(seg), int(0.015 * sr))] *= np.linspace(
+            0, 1, min(len(seg), int(0.015 * sr)))
+        if i == 0:
+            fl = int(0.08 * sr)
+            seg[: min(len(seg), fl)] *= np.linspace(
+                0, 1, min(len(seg), fl))
+        voice[s0:s0 + L] += seg
+        _grid_add_pop(mix, s["voice_start"], amp=_GRID_DING_AMP)
+        # foreground SFX on the punchline word
+        is_twist = bool(twist) and i == twist["idx"]
+        kind = _grid_sfx_for_line(s["text"], is_twist,
+                                  i == n - 2, i == n - 1)
+        pt = s["punch_t"]
+        if kind == "slap":
+            _grid_add_slap(mix, pt)
+        elif kind == "thud":
+            _grid_add_thud(mix, pt)
+        elif kind == "swoosh":
+            _grid_add_swoosh(mix, pt)
+        elif kind == "chime1568":
+            _grid_add_chime(mix, pt, freq=1568.0)
+        elif kind == "chime880":
+            _grid_add_chime(mix, pt, freq=880.0)
+        elif kind == "buzzer":
+            _grid_add_buzzer(mix, pt)
+        elif kind == "double_pop":
+            _grid_add_double_pop(mix, pt)
+        else:
+            _grid_add_pop(mix, pt)
+    # duck the bed under the voices (v3.1 fix)
+    duck = np.ones(total_samples)
+    win = int(0.02 * sr)
+    env = np.convolve(np.abs(voice), np.ones(win) / win, mode="same")
+    duck = 1.0 - _GRID_DUCK_DEPTH * np.minimum(1.0, env * 6.0)
+    mix += bed * _GRID_MUSIC_SCALE * duck
+    mix += voice
+    # fade out the last 0.3s
+    fl = int(_GRID_FADE_OUT_S * sr)
+    mix[-fl:] *= np.linspace(1, 0, fl)
+    pk = float(np.max(np.abs(mix))) if len(mix) else 0.0
+    if pk > 0:
+        mix = mix / pk * 0.92
+    stereo = np.stack([mix, mix], axis=1)
+    with wave.open(out_wav, "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(sr)
+        w.writeframes((stereo * 32767).astype(np.int16).tobytes())
+    return out_wav
+
+# ---------- GRID CALL renderer (port of Grid Call 1 render_grid_v3.py) ----------
+def render_grid_video(script, prof, lines, slots, panels, twist_idx):
+    """Render the 2x3 group video call (Grid Call v3.2 format):
+    title + live-timer pill + 6 panels with faces, speaking glow
+    border, envelope-driven talking bounce, dimmed non-speakers,
+    typing dots, bubble pop, end card. Returns
+    (mp4, total_dur, thumb_frame)."""
+    W, H, FPS = _GRID_W, _GRID_H, _GRID_FPS
+    BG = (11, 11, 22)
+    PANEL_W, PANEL_H = 508, 469
+    GRID_TOP, GRID_BOTTOM = 250, 1690
+    MARGIN_X, GAP = 24, 16
+    TITLE_Y, PILL_Y = 28, 190
+    segs, total_dur = _grid_timeline(lines)
+    twist = _grid_twist_dict(segs, twist_idx)
+    punchlines = [s["punch_t"] for s in segs]
+    n_frames = int(total_dur * FPS)
+    frames_dir = os.path.join(OUT, "grid_frames")
+    os.makedirs(frames_dir, exist_ok=True)
+
+    # --- panel images (center-crop to panel aspect at 1.06x zoom) ---
+    panel_imgs = {}
+    for idx, name in enumerate(slots):
+        path = panels.get(name)
+        img = Image.open(path).convert("RGB")
+        iw, ih = img.size
+        scale = max(PANEL_W / iw, PANEL_H / ih) * 1.06
+        img = img.resize((int(iw * scale), int(ih * scale)),
+                         Image.LANCZOS)
+        x0 = (img.size[0] - PANEL_W) // 2
+        y0 = (img.size[1] - PANEL_H) // 2
+        panel_imgs[idx] = img.crop((x0, y0, x0 + PANEL_W, y0 + PANEL_H))
+
+    def panel_xy(idx):
+        col, row = idx % 2, idx // 2
+        x = MARGIN_X + col * (PANEL_W + GAP)
+        y = GRID_TOP + row * (PANEL_H + GAP)
+        return x, y
+
+    # --- static base (title, branding) ---
+    base = Image.new("RGB", (W, H), BG)
+    d = ImageDraw.Draw(base)
+    f_title = _grid_font(ANTON_TTF, 62)
+    t1 = "IF HOUSEHOLD OBJECTS"
+    d.text(((W - d.textlength(t1, font=f_title)) / 2, TITLE_Y), t1,
+           font=f_title, fill=(255, 255, 255))
+    f_title2 = _grid_font(ANTON_TTF, 62)
+    w_a = d.textlength("HAD A ", font=f_title2)
+    w_b = d.textlength("GROUP CHAT", font=f_title2)
+    x0 = (W - w_a - w_b) / 2
+    d.text((x0, TITLE_Y + 70), "HAD A ", font=f_title2,
+           fill=(255, 255, 255))
+    d.text((x0 + w_a, TITLE_Y + 70), "GROUP CHAT", font=f_title2,
+           fill=(255, 210, 31))
+    f_brand = _grid_font(ANTON_TTF, 44)
+    bt = "GROUP CHAT TV"
+    d.text(((W - d.textlength(bt, font=f_brand)) / 2, 1705), bt,
+           font=f_brand, fill=(255, 210, 31))
+    f_tag = _grid_font(DEJAVU_REG_TTF, 26)
+    tg = "They talk. You watch."
+    d.text(((W - d.textlength(tg, font=f_tag)) / 2, 1765), tg,
+           font=f_tag, fill=(160, 160, 180))
+
+    # --- pill (drawn per frame for the live timer) ---
+    def draw_pill(frame, t):
+        d = ImageDraw.Draw(frame, "RGBA")
+        mm = int(t // 60)
+        ss = int(t % 60)
+        txt = (f"● GROUP VIDEO CALL • {len(slots)} PARTICIPANTS • "
+               f"{mm:02d}:{ss:02d}")
+        f = _grid_font(DEJAVU_TTF, 26)
+        tw = d.textlength(txt, font=f)
+        x0 = (W - tw) / 2 - 18
+        x1 = (W + tw) / 2 + 18
+        d.rounded_rectangle([x0, PILL_Y, x1, PILL_Y + 42], radius=21,
+                            fill=(26, 26, 40, 255),
+                            outline=(255, 210, 31, 255), width=2)
+        d.text(((W - tw) / 2, PILL_Y + 8), txt, font=f,
+               fill=(255, 255, 255))
+
+    # --- bubbles (pre-rendered per line, fitted) ---
+    def make_bubble(seg):
+        spk = seg["speaker"]
+        color = _grid_hex2rgb(CHAT_CHARACTERS[spk]["color"])
+        BW, BH = 452, 168
+        img = Image.new("RGBA", (BW, BH), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        d.rounded_rectangle([2, 2, BW - 2, BH - 2], radius=18,
+                            fill=(26, 26, 40, 238),
+                            outline=color + (255,), width=3)
+        f_name = _grid_font(ANTON_TTF, 30)
+        name = spk.upper()
+        while (d.textlength(name, font=f_name) > BW - 90
+               and f_name.size > 22):
+            f_name = _grid_font(ANTON_TTF, f_name.size - 2)
+        d.text((20, 14), name, font=f_name, fill=color + (255,))
+        f_txt = _grid_font(ANTON_TTF, 34)
+        wrapped = _grid_wrap_text(d, seg["bubble"], f_txt, BW - 40)
+        while len(wrapped) > 3 and f_txt.size > 24:
+            f_txt = _grid_font(ANTON_TTF, f_txt.size - 2)
+            wrapped = _grid_wrap_text(d, seg["bubble"], f_txt, BW - 40)
+        y = 56
+        for ln in wrapped[:3]:
+            d.text((20, y), ln, font=f_txt, fill=(255, 255, 255, 255))
+            y += int(f_txt.size * 1.12)
+        return img, color
+
+    bubbles = {}
+    for seg in segs:
+        bubbles[seg["key"]] = make_bubble(seg)
+    end_card = _grid_end_card(SCRIPT.get("debate_question", ""),
+                              SCRIPT.get("tease", ""))
+    end_card_start = total_dur - _GRID_END_CARD_S
+    thumb_t = segs[0]["voice_start"] + 0.5 if segs else 1.0
+    thumb_frame = None
+
+    # --- frame loop ---
+    for fi in range(n_frames):
+        t = fi / FPS
+        frame = base.copy()
+        # speaking / active line
+        speaking = None
+        active = None
+        for s in segs:
+            if s["voice_start"] <= t < s["voice_end"]:
+                speaking = s
+            if s["typing_start"] <= t < s["voice_end"] + _GRID_GAP_S:
+                active = s
+        # panels
+        for idx, name in enumerate(slots):
+            px, py = panel_xy(idx)
+            img = panel_imgs[idx]
+            # idle breathing + slow drift
+            breath = 1.0 + 0.01 * np.sin(2 * np.pi * t / 3.0 + idx * 1.3)
+            drift = int(2 * np.sin(2 * np.pi * t / 7.0 + idx))
+            scale = breath
+            if speaking and slots.index(speaking["speaker"]) == idx:
+                env = speaking["envelope"]
+                ei = int((t - speaking["voice_start"]) / 0.05)
+                e = float(env[min(ei, len(env) - 1)]) if len(env) else 0.0
+                scale = 1.0 + 0.03 * e
+            w2, h2 = int(PANEL_W * scale), int(PANEL_H * scale)
+            p = img.resize((w2, h2), Image.LANCZOS)
+            x = px - (w2 - PANEL_W) // 2 + drift
+            y = py - (h2 - PANEL_H) // 2
+            frame.paste(p, (x, y))
+            # dim non-speakers
+            if speaking and slots.index(speaking["speaker"]) != idx:
+                ov = Image.new("RGB", (PANEL_W, PANEL_H), (0, 0, 0))
+                frame.paste(Image.blend(
+                    frame.crop((px, py, px + PANEL_W, py + PANEL_H)),
+                    ov, 0.45), (px, py))
+            # glow border on the speaking panel
+            if speaking and slots.index(speaking["speaker"]) == idx:
+                env = speaking["envelope"]
+                ei = int((t - speaking["voice_start"]) / 0.05)
+                e = float(env[min(ei, len(env) - 1)]) if len(env) else 0.0
+                color = _grid_hex2rgb(
+                    CHAT_CHARACTERS[speaking["speaker"]]["color"])
+                a = int(140 + 115 * e)
+                d = ImageDraw.Draw(frame, "RGBA")
+                for wdt in range(5):
+                    d.rounded_rectangle(
+                        [px - wdt, py - wdt, px + PANEL_W + wdt,
+                         py + PANEL_H + wdt], radius=18,
+                        outline=color + (a,), width=2)
+        # message box (bubble pop + typing dots + speaking bars)
+        if active:
+            bub, color = bubbles[active["key"]]
+            pop_t = min(1.0, max(0.0, (t - active["typing_start"]) / 0.30))
+            sc = _grid_ease_pop(pop_t)
+            bw, bh = int(bub.size[0] * sc), int(bub.size[1] * sc)
+            b = bub.resize((bw, bh), Image.LANCZOS)
+            idx = slots.index(active["speaker"])
+            px, py = panel_xy(idx)
+            bx = px + (PANEL_W - bw) // 2
+            by = py + PANEL_H - bh - 14
+            frame.paste(b, (bx, by), b)
+            # typing dots (before the voice starts)
+            if t < active["voice_start"]:
+                d = ImageDraw.Draw(frame, "RGBA")
+                for k in range(3):
+                    ph = np.sin(2 * np.pi * (t * 4 + k * 0.33))
+                    r = 7 + int(2 * ph)
+                    cx = bx + 60 + k * 26
+                    cy = by + 100
+                    d.ellipse([cx - r, cy - r, cx + r, cy + r],
+                              fill=(255, 255, 255, 200))
+            # speaking bars (3 bars next to the name, envelope-driven)
+            if speaking and speaking["key"] == active["key"]:
+                env = speaking["envelope"]
+                ei = int((t - speaking["voice_start"]) / 0.05)
+                e = float(env[min(ei, len(env) - 1)]) if len(env) else 0.0
+                d = ImageDraw.Draw(frame, "RGBA")
+                for k in range(3):
+                    hh = 8 + int(16 * (0.4 + 0.6 * abs(np.sin(
+                        2 * np.pi * (t * 6 + k * 0.4))) * (0.5 + 0.5 * e)))
+                    xx = bx + bub.size[0] - 80 + k * 14
+                    yy = by + 22
+                    d.rectangle([xx, yy + 18 - hh, xx + 8, yy + 18],
+                                fill=color + (255,))
+        draw_pill(frame, t)
+        # end card (last 1.8s)
+        if t >= end_card_start:
+            ec = end_card.copy()
+            alpha = min(1.0, (t - end_card_start) / 0.25)
+            if alpha < 1.0:
+                ea = ec.split()[3].point(lambda v: int(v * alpha))
+                ec.putalpha(ea)
+            frame.paste(ec, ((W - ec.size[0]) // 2, 1130), ec)
+        # fade out the last 0.3s
+        if t >= total_dur - _GRID_FADE_OUT_S:
+            a = 1.0 - (t - (total_dur - _GRID_FADE_OUT_S)) / _GRID_FADE_OUT_S
+            frame = Image.blend(frame, Image.new("RGB", (W, H), (0, 0, 0)),
+                                1.0 - max(0.0, a))
+        frame.save(os.path.join(frames_dir, f"f{fi:05d}.jpg"), quality=88)
+        if thumb_frame is None and t >= thumb_t:
+            thumb_frame = os.path.join(frames_dir, f"f{fi:05d}.jpg")
+    if thumb_frame is None:
+        thumb_frame = os.path.join(frames_dir, "f00000.jpg")
+
+    # --- audio mix + encode ---
+    mix_wav = os.path.join(OUT, "audio", "grid_mix.wav")
+    _grid_mix_audio(lines, segs, total_dur, punchlines, twist, mix_wav)
+    out_mp4 = os.path.join(OUT, "grid.mp4")
+    run(f"ffmpeg -y -v error -framerate {FPS} -i "
+        f"{shlex.quote(frames_dir)}/f%05d.jpg -i {shlex.quote(mix_wav)} "
+        f"-c:v libx264 -pix_fmt yuv420p -crf 18 -r {FPS} "
+        f"-c:a aac -b:a 192k -shortest {shlex.quote(out_mp4)}")
+    return out_mp4, total_dur, thumb_frame
+
+# ---------- PHONE CHAT renderer (the @HouseholdChaos reference format) ----------
+# Phone mockup + character images inside the chat + name in colour +
+# caps message + voice waveform + typing indicator + floating
+# symbols + bottom caption. The speaking character's avatar
+# BOUNCES with the voice envelope (louder = bigger bounce) and the
+# waveform plays along — no static frames while a voice plays.
+def render_phone_chat_video(script, prof, lines, slots, twist_idx):
+    """Render the phone-chat format. Returns (mp4, total_dur,
+    thumb_frame)."""
+    W, H, FPS = _GRID_W, _GRID_H, _GRID_FPS
+    BG = (11, 11, 22)
+    PHONE = (40, 250, 1040, 1650)   # phone outer rect
+    MSG_TOP, MSG_BOT = 370, 1560    # message area inside the phone
+    MSG_X, MSG_W = 64, 952
+    segs, total_dur = _grid_timeline(lines)
+    twist = _grid_twist_dict(segs, twist_idx)
+    punchlines = [s["punch_t"] for s in segs]
+    n_frames = int(total_dur * FPS)
+    frames_dir = os.path.join(OUT, "phone_frames")
+    os.makedirs(frames_dir, exist_ok=True)
+
+    # --- static base (title, pill, phone shell, caption, branding) ---
+    base = Image.new("RGB", (W, H), BG)
+    d = ImageDraw.Draw(base)
+    f_title = _grid_font(ANTON_TTF, 62)
+    t1 = "IF HOUSEHOLD OBJECTS"
+    d.text(((W - d.textlength(t1, font=f_title)) / 2, 28), t1,
+           font=f_title, fill=(255, 255, 255))
+    w_a = d.textlength("HAD A ", font=f_title)
+    w_b = d.textlength("GROUP CHAT", font=f_title)
+    x0 = (W - w_a - w_b) / 2
+    d.text((x0, 98), "HAD A ", font=f_title, fill=(255, 255, 255))
+    d.text((x0 + w_a, 98), "GROUP CHAT", font=f_title,
+           fill=(255, 210, 31))
+    # pill: GROUP CHAT • 3:14 AM • N PARTICIPANTS (3 AM is the joke)
+    f_pill = _grid_font(DEJAVU_TTF, 26)
+    pill = (f"● GROUP CHAT • 3:14 AM • {len(slots)} PARTICIPANTS")
+    tw = d.textlength(pill, font=f_pill)
+    d.rounded_rectangle([(W - tw) / 2 - 18, 190, (W + tw) / 2 + 18,
+                         232], radius=21, fill=(26, 26, 40),
+                        outline=(255, 210, 31), width=2)
+    d.text(((W - tw) / 2, 198), pill, font=f_pill,
+           fill=(255, 255, 255))
+    # phone shell
+    d.rounded_rectangle(PHONE, radius=36, fill=(18, 18, 32),
+                        outline=(70, 70, 100), width=3)
+    d.rounded_rectangle([480, 250, 600, 268], radius=9, fill=(0, 0, 0))
+    f_stat = _grid_font(DEJAVU_TTF, 24)
+    d.text((70, 262), "3:14", font=f_stat, fill=(255, 255, 255))
+    d.rectangle([960, 266, 1010, 282], outline=(255, 255, 255), width=2)
+    d.rectangle([963, 269, 1002, 279], fill=(120, 220, 120))
+    d.rectangle([1012, 271, 1016, 277], fill=(255, 255, 255))
+    # phone header
+    f_head = _grid_font(ANTON_TTF, 32)
+    hd = "HOUSEHOLD GROUP CHAT"
+    d.text(((W - d.textlength(hd, font=f_head)) / 2, 300), hd,
+           font=f_head, fill=(255, 255, 255))
+    f_sub = _grid_font(DEJAVU_REG_TTF, 22)
+    sub = f"{len(slots)} participants • online"
+    d.text(((W - d.textlength(sub, font=f_sub)) / 2, 340), sub,
+           font=f_sub, fill=(130, 220, 140))
+    d.line([64, 362, 1016, 362], fill=(50, 50, 70), width=2)
+    # input bar
+    d.rounded_rectangle([64, 1572, 1016, 1636], radius=32,
+                        fill=(32, 32, 48))
+    f_in = _grid_font(DEJAVU_REG_TTF, 26)
+    d.text((90, 1596), "Message...", font=f_in, fill=(140, 140, 160))
+    d.ellipse([950, 1584, 1000, 1624], fill=(255, 210, 31))
+    f_send = _grid_font(DEJAVU_TTF, 28)
+    d.text((966, 1592), ">", font=f_send, fill=(18, 18, 32))
+    # bottom caption (the debate question — the engagement driver)
+    f_cap = _grid_font(DEJAVU_TTF, 32)
+    cap = str(script.get("debate_question") or "Who has it worst?").strip()
+    cap_lines = _grid_wrap_text(d, cap, f_cap, W - 80)
+    y = 1672
+    for ln in cap_lines[:2]:
+        d.text(((W - d.textlength(ln, font=f_cap)) / 2, y), ln,
+               font=f_cap, fill=(255, 255, 255))
+        y += 40
+    # branding
+    f_brand = _grid_font(ANTON_TTF, 40)
+    bt = "GROUP CHAT TV"
+    d.text(((W - d.textlength(bt, font=f_brand)) / 2, 1780), bt,
+           font=f_brand, fill=(255, 210, 31))
+    f_tag = _grid_font(DEJAVU_REG_TTF, 24)
+    tg = "They talk. You watch."
+    d.text(((W - d.textlength(tg, font=f_tag)) / 2, 1832), tg,
+           font=f_tag, fill=(160, 160, 180))
+
+    # --- avatars (fixed, circular) ---
+    avatars = {}
+    for name in slots:
+        try:
+            p = _chat_avatar_path(name, os.path.join(OUT, "avatars"))
+            avatars[name] = _chat_avatar_circle(p, 100)
+        except Exception as e:
+            log(f"Phone chat: avatar for {name} failed ({e}) — "
+                f"using a coloured disc.")
+            disc = Image.new("RGBA", (100, 100), (0, 0, 0, 0))
+            dd = ImageDraw.Draw(disc)
+            dd.ellipse([4, 4, 96, 96],
+                       fill=_grid_hex2rgb(CHAT_CHARACTERS[name]["color"]))
+            avatars[name] = disc
+
+    # --- message rows (pre-rendered: name + text; avatar + waveform
+    # are drawn per frame so they can move) ---
+    rows = []
+    for i, s in enumerate(segs):
+        spk = s["speaker"]
+        color = _grid_hex2rgb(CHAT_CHARACTERS[spk]["color"])
+        f_name = _grid_font(ANTON_TTF, 30)
+        f_txt = _grid_font(DEJAVU_TTF, 30)
+        wrapped = _grid_wrap_text(ImageDraw.Draw(Image.new("RGB", (10, 10))),
+                                  s["bubble"], f_txt, 800)
+        wrapped = wrapped[:2]
+        txt_h = len(wrapped) * 40
+        row_h = 16 + 34 + txt_h + 14 + 34 + 16
+        img = Image.new("RGBA", (MSG_W, row_h), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        d.text((120, 16), spk.upper(), font=f_name, fill=color + (255,))
+        y = 16 + 34
+        for ln in wrapped:
+            d.text((120, y), ln, font=f_txt, fill=(255, 255, 255, 255))
+            y += 40
+        rows.append({"seg": s, "img": img, "h": row_h,
+                     "color": color, "txt_top": 16 + 34,
+                     "wave_top": 16 + 34 + txt_h + 14})
+    # row layout + scroll keyframes (offset after each message arrives)
+    row_ys = []
+    y = 0
+    for r in rows:
+        row_ys.append(y)
+        y += r["h"] + 12
+    list_h = max(0, y - 12)
+    vis_h = MSG_BOT - MSG_TOP - 16
+    keyframes = [(0.0, 0)]
+    for i, s in enumerate(segs):
+        bottom = row_ys[i] + rows[i]["h"]
+        keyframes.append((s["voice_start"], max(0, bottom - vis_h)))
+
+    def scroll_offset(t):
+        """Auto-scroll: the offset eases to the newest keyframe's
+        target over 0.24s (the message slide-in)."""
+        prev_t, prev_off = 0.0, 0
+        for kt, koff in keyframes:
+            if kt <= t:
+                prev_t, prev_off = kt, koff
+            else:
+                break
+        if prev_t > 0 and t < prev_t + 0.24:
+            po = 0
+            for kt, koff in keyframes:
+                if kt < prev_t:
+                    po = koff
+            f = min(1.0, (t - prev_t) / 0.24)
+            return po + (prev_off - po) * f
+        return prev_off
+
+    def draw_waveform(layer, x, y, w, env, frac, color, dim=False):
+        """Voice-message waveform: bars from the envelope. frac =
+        the played fraction (1.0 = fully played)."""
+        nb = 45
+        if len(env) == 0:
+            return
+        idxs = np.linspace(0, len(env) - 1, nb).astype(int)
+        bw = w / nb
+        d = ImageDraw.Draw(layer, "RGBA")
+        for k, ei in enumerate(idxs):
+            v = float(env[min(ei, len(env) - 1)])
+            hh = max(4, int(4 + 22 * v))
+            bx = x + k * bw + 1
+            by = y + (28 - hh) // 2
+            played = (k / nb) <= frac
+            if dim:
+                col = color + (140,)
+            elif played:
+                col = color + (255,)
+            else:
+                col = (120, 120, 140, 255)
+            d.rounded_rectangle([bx, by, bx + bw - 3, by + hh],
+                                radius=2, fill=col)
+
+    end_card = _grid_end_card(SCRIPT.get("debate_question", ""),
+                              SCRIPT.get("tease", ""))
+    end_card_start = total_dur - _GRID_END_CARD_S
+    thumb_t = segs[0]["voice_start"] + 0.5 if segs else 1.0
+    thumb_frame = None
+
+    for fi in range(n_frames):
+        t = fi / FPS
+        frame = base.copy()
+        # speaking line
+        speaking = None
+        for s in segs:
+            if s["voice_start"] <= t < s["voice_end"]:
+                speaking = s
+        # typing line (the next message, during its typing gap)
+        typing = None
+        for s in segs:
+            if s["typing_start"] <= t < s["voice_start"]:
+                typing = s
+        off = scroll_offset(t)
+        layer = Image.new("RGBA", (MSG_W, MSG_BOT - MSG_TOP), (0, 0, 0, 0))
+        # rows
+        for i, r in enumerate(rows):
+            s = r["seg"]
+            if t < s["voice_start"]:
+                continue
+            ry = row_ys[i] - off
+            if ry + r["h"] < 0 or ry > MSG_BOT - MSG_TOP:
+                continue
+            # pop-in on arrival
+            pop = min(1.0, (t - s["voice_start"]) / 0.24)
+            img = r["img"]
+            if pop < 1.0:
+                sc = _grid_ease_pop(pop)
+                img = img.resize((int(MSG_W * sc), int(r["h"] * sc)),
+                                 Image.LANCZOS)
+                layer.paste(img, (int((MSG_W - img.size[0]) / 2),
+                                  int(ry + (r["h"] - img.size[1]) / 2)), img)
+            else:
+                layer.paste(img, (0, int(ry)), img)
+            # avatar (bounces with the voice envelope when speaking)
+            av = avatars[s["speaker"]]
+            is_spk = speaking is s
+            if is_spk:
+                # pulsing border around the speaking row (the "who is
+                # talking" cue, like the grid's glow border)
+                env0 = s["envelope"]
+                ei0 = int((t - s["voice_start"]) / 0.05)
+                e0 = float(env0[min(ei0, len(env0) - 1)]) if len(env0) else 0.0
+                d = ImageDraw.Draw(layer, "RGBA")
+                d.rounded_rectangle([4, int(ry) + 4, MSG_W - 4,
+                                     int(ry) + r["h"] - 4], radius=16,
+                                    outline=r["color"] + (int(110 + 110 * e0),),
+                                    width=3)
+                env = s["envelope"]
+                ei = int((t - s["voice_start"]) / 0.05)
+                e = float(env[min(ei, len(env) - 1)]) if len(env) else 0.0
+                sz = int(100 * (1.0 + 0.08 * e))
+                bob = -int(4 * e)
+                av2 = av.resize((sz, sz), Image.LANCZOS)
+                layer.paste(av2, (8 + (100 - sz) // 2, int(ry) + 8 + bob), av2)
+                # speaking bars next to the name
+                d = ImageDraw.Draw(layer, "RGBA")
+                for k in range(3):
+                    hh = 8 + int(14 * (0.4 + 0.6 * abs(np.sin(
+                        2 * np.pi * (t * 6 + k * 0.4))) * (0.5 + 0.5 * e)))
+                    xx = 120 + 8 + k * 13
+                    yy = int(ry) + 22
+                    d.rectangle([xx, yy + 18 - hh, xx + 7, yy + 18],
+                                fill=r["color"] + (255,))
+                # glow ring on the speaking avatar
+                d = ImageDraw.Draw(layer, "RGBA")
+                a = int(120 + 100 * e)
+                d.ellipse([8 - 3, int(ry) + 8 + bob - 3,
+                           8 + 100 + 3, int(ry) + 8 + bob + 100 + 3],
+                          outline=r["color"] + (a,), width=3)
+            else:
+                # non-speaking avatars: still, slightly dimmed
+                if speaking is not None:
+                    dim = av.copy()
+                    alpha = dim.split()[3].point(lambda v: int(v * 0.75))
+                    dim.putalpha(alpha)
+                    layer.paste(dim, (8, int(ry) + 8), dim)
+                else:
+                    layer.paste(av, (8, int(ry) + 8), av)
+            # waveform (plays along while speaking)
+            frac = 1.0
+            if is_spk:
+                frac = (t - s["voice_start"]) / max(0.1, s["duration"])
+            draw_waveform(layer, 120, int(ry) + r["wave_top"], 500,
+                          s["envelope"], frac, r["color"],
+                          dim=(not is_spk))
+        # typing indicator (at the end of the shown list)
+        if typing is not None:
+            shown = [r for r in rows if t >= r["seg"]["voice_start"]]
+            if shown:
+                last = shown[-1]
+                li = rows.index(last)
+                ty = row_ys[li] + last["h"] + 12 - off
+            else:
+                ty = 0 - off
+            ty = min(ty, (MSG_BOT - MSG_TOP) - 70)
+            ty = max(0, ty)
+            d = ImageDraw.Draw(layer, "RGBA")
+            av = avatars[typing["speaker"]]
+            avs = av.resize((56, 56), Image.LANCZOS)
+            layer.paste(avs, (8, int(ty) + 4), avs)
+            for k in range(3):
+                ph = np.sin(2 * np.pi * (t * 4 + k * 0.33))
+                rr = 6 + int(2 * ph)
+                cx = 90 + k * 22
+                cy = int(ty) + 32
+                d.ellipse([cx - rr, cy - rr, cx + rr, cy + rr],
+                          fill=(255, 255, 255, 200))
+            f_ty = _grid_font(DEJAVU_REG_TTF, 24)
+            d.text((160, int(ty) + 20), "Typing...", font=f_ty,
+                   fill=(180, 180, 200, 255))
+        frame.paste(layer, (MSG_X, MSG_TOP), layer)
+        # floating symbols (subtle, gently bobbing)
+        d = ImageDraw.Draw(frame, "RGBA")
+        f_sym = _grid_font(DEJAVU_TTF, 44)
+        for (sx, sy, glyph, col) in [
+                (10, 620, "★", (255, 210, 31)),
+                (1032, 900, "⚡", (255, 210, 31)),
+                (10, 1180, "♥", (255, 110, 165))]:
+            bob = int(6 * np.sin(2 * np.pi * t / 2.5 + sx))
+            d.text((sx, sy + bob), glyph, font=f_sym, fill=col + (200,))
+        # end card (last 1.8s)
+        if t >= end_card_start:
+            ec = end_card.copy()
+            alpha = min(1.0, (t - end_card_start) / 0.25)
+            if alpha < 1.0:
+                ea = ec.split()[3].point(lambda v: int(v * alpha))
+                ec.putalpha(ea)
+            frame.paste(ec, ((W - ec.size[0]) // 2, 1130), ec)
+        # fade out the last 0.3s
+        if t >= total_dur - _GRID_FADE_OUT_S:
+            a = 1.0 - (t - (total_dur - _GRID_FADE_OUT_S)) / _GRID_FADE_OUT_S
+            frame = Image.blend(frame, Image.new("RGB", (W, H), (0, 0, 0)),
+                                1.0 - max(0.0, a))
+        frame.save(os.path.join(frames_dir, f"f{fi:05d}.jpg"), quality=88)
+        if thumb_frame is None and t >= thumb_t:
+            thumb_frame = os.path.join(frames_dir, f"f{fi:05d}.jpg")
+    if thumb_frame is None:
+        thumb_frame = os.path.join(frames_dir, "f00000.jpg")
+
+    mix_wav = os.path.join(OUT, "audio", "phone_mix.wav")
+    _grid_mix_audio(lines, segs, total_dur, punchlines, twist, mix_wav)
+    out_mp4 = os.path.join(OUT, "phone.mp4")
+    run(f"ffmpeg -y -v error -framerate {FPS} -i "
+        f"{shlex.quote(frames_dir)}/f%05d.jpg -i {shlex.quote(mix_wav)} "
+        f"-c:v libx264 -pix_fmt yuv420p -crf 18 -r {FPS} "
+        f"-c:a aac -b:a 192k -shortest {shlex.quote(out_mp4)}")
+    return out_mp4, total_dur, thumb_frame
+
+# ---------- thumbnails ----------
+def make_grid_thumbnail(panels, slots, debate, out_path):
+    """Portrait thumbnail (1080x1920): title + 6 panels big + the
+    debate question in gold + GROUP CHAT TV branding (the Grid
+    Call 1 thumbnail style)."""
+    W, H = _GRID_W, _GRID_H
+    img = Image.new("RGB", (W, H), (11, 11, 22))
+    d = ImageDraw.Draw(img)
+    f_title = _grid_font(ANTON_TTF, 62)
+    t1 = "IF HOUSEHOLD OBJECTS"
+    d.text(((W - d.textlength(t1, font=f_title)) / 2, 28), t1,
+           font=f_title, fill=(255, 255, 255))
+    w_a = d.textlength("HAD A ", font=f_title)
+    w_b = d.textlength("GROUP CHAT", font=f_title)
+    x0 = (W - w_a - w_b) / 2
+    d.text((x0, 98), "HAD A ", font=f_title, fill=(255, 255, 255))
+    d.text((x0 + w_a, 98), "GROUP CHAT", font=f_title,
+           fill=(255, 210, 31))
+    PW, PH = 508, 469
+    for idx, name in enumerate(slots):
+        col, row = idx % 2, idx // 2
+        x = 24 + col * (PW + 16)
+        y = 250 + row * (PH + 16)
+        try:
+            p = Image.open(panels[name]).convert("RGB")
+            iw, ih = p.size
+            sc = max(PW / iw, PH / ih) * 1.06
+            p = p.resize((int(iw * sc), int(ih * sc)), Image.LANCZOS)
+            p = p.crop(((p.size[0] - PW) // 2, (p.size[1] - PH) // 2,
+                        (p.size[0] + PW) // 2, (p.size[1] + PH) // 2))
+            img.paste(p, (x, y))
+        except Exception:
+            pass
+        color = _grid_hex2rgb(CHAT_CHARACTERS[name]["color"])
+        d.rounded_rectangle([x, y, x + PW, y + PH], radius=16,
+                            outline=color, width=4)
+    f_deb = _grid_font(ANTON_TTF, 56)
+    deb = (str(debate or "Who has it worst?").strip().upper()
+           or "WHO HAS IT WORST?")
+    for fs in (56, 48, 40):
+        f_deb = _grid_font(ANTON_TTF, fs)
+        dl = _grid_wrap_text(d, deb, f_deb, W - 80)
+        if len(dl) <= 2:
+            break
+    y = 1720
+    for ln in dl[:2]:
+        d.text(((W - d.textlength(ln, font=f_deb)) / 2, y), ln,
+               font=f_deb, fill=(255, 210, 31))
+        y += int(fs * 1.08)
+    f_brand = _grid_font(ANTON_TTF, 40)
+    bt = "GROUP CHAT TV"
+    d.text(((W - d.textlength(bt, font=f_brand)) / 2, 1840), bt,
+           font=f_brand, fill=(255, 210, 31))
+    img.save(out_path, "JPEG", quality=90)
+    return out_path
+
+
+def make_phone_thumbnail(thumb_frame, out_path):
+    """Portrait thumbnail for the phone format: the captured frame
+    (hook + phone + first messages + debate caption) is already
+    the thumbnail — just copy it."""
+    import shutil
+    shutil.copyfile(thumb_frame, out_path)
+    return out_path
+
+
+# ---------- run paths ----------
+def _grid_run_common(prof, fmt_label):
+    """Shared setup for the grid/phone runs: slug, stamp, final
+    paths. Returns (slug, stamp, final_dir, final_mp4, thumb,
+    pack_path)."""
+    slug = re.sub(r"[^a-z0-9]+", "-", TOPIC.lower()).strip("-")[:40] or "chat"
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    final_dir = "/content/output"
+    os.makedirs(final_dir, exist_ok=True)
+    final_mp4 = f"{final_dir}/{slug}-{stamp}.mp4"
+    thumb = f"{final_dir}/{slug}-{stamp}-thumb.jpg"
+    pack_path = f"{final_dir}/{slug}-{stamp}-upload-pack.txt"
+    log(f"=== BUILDING {fmt_label}: {prof['display']} | {TOPIC} ===")
+    return slug, stamp, final_dir, final_mp4, thumb, pack_path
+
+
+def _grid_run_finish(prof, final_mp4, thumb, pack_path, total_dur,
+                    placeholders, fmt_label):
+    """Thumbnail + upload pack + QC gate (shared by grid/phone).
+    The voice-tail check is off — the end card intentionally holds
+    1.8s after the voice ends — but the requested-duration floor
+    still applies, so a stub video fails instead of shipping.
+    No extra ffmpeg watermark: the GROUP CHAT TV branding is
+    baked into the frames (the channel's own logo, blended)."""
+    pack = write_upload_pack(SCRIPT, prof, final_mp4, thumb, pack_path)
+    qc_ok, qc_reasons = qc_video(
+        final_mp4, total_dur, thumb, pack_path, prof,
+        ass_path=None, voice_wav=OUT + "/audio/voice_proc.wav",
+        placeholder_scenes=placeholders, requested_dur=DURATION_S,
+        check_voice_tail=False)
+    if not qc_ok:
+        log(f"!!! {fmt_label} QC GATE FAILED — deleting outputs so no "
+            f"bad artifact ships. !!!")
+        for f in (final_mp4, thumb, pack_path):
+            try:
+                os.remove(f)
+            except Exception:
+                pass
+        raise RuntimeError("QC GATE FAILED: " + "; ".join(qc_reasons))
+    print("\n================ UPLOAD PACK ================\n" + pack)
+    print(f"\nVIDEO:  {final_mp4}")
+    print(f"THUMB:  {thumb}")
+    print(f"PACK:   {pack_path}")
+    print("QC:     PASS")
+    print("=============================================")
+    return {"video": final_mp4, "thumb": thumb, "pack": pack_path,
+            "qc_ok": qc_ok}
+
+
+def run_grid_bot(prof):
+    """Chat Stories as a GRID VIDEO CALL (Grid Call v3.2 format):
+    fresh FLUX panel images per character, envelope-driven
+    talking bounce, sad-funny beat-aligned music, punchline SFX."""
+    import shutil
+    slug, stamp, final_dir, final_mp4, thumb, pack_path = \
+        _grid_run_common(prof, "GRID CALL")
+    msgs = SCRIPT.get("messages") or []
+    if not msgs:
+        raise RuntimeError("Chat script has no messages")
+    lines, slots, twist_idx = _grid_cut_lines(SCRIPT, prof)
+    panels, placeholders = _grid_fetch_panels(slots, prof)
+    grid_mp4, total_dur, thumb_frame = render_grid_video(
+        SCRIPT, prof, lines, slots, panels, twist_idx)
+    shutil.copyfile(grid_mp4, final_mp4)
+    make_grid_thumbnail(panels, slots,
+                        SCRIPT.get("debate_question", ""), thumb)
+    return _grid_run_finish(prof, final_mp4, thumb, pack_path,
+                            total_dur, placeholders, "GRID CALL")
+
+
+def run_phone_chat_bot(prof):
+    """Chat Stories as a PHONE CHAT (the @HouseholdChaos reference
+    format — the DEFAULT): phone mockup + fixed character avatars
+    inside the chat + name in colour + caps message + voice
+    waveform + typing indicator. No FLUX images needed (the fixed
+    avatars are the character images), so this format is IMMUNE
+    to the Gradio quota problem."""
+    import shutil
+    slug, stamp, final_dir, final_mp4, thumb, pack_path = \
+        _grid_run_common(prof, "PHONE CHAT")
+    msgs = SCRIPT.get("messages") or []
+    if not msgs:
+        raise RuntimeError("Chat script has no messages")
+    lines, slots, twist_idx = _grid_cut_lines(SCRIPT, prof)
+    phone_mp4, total_dur, thumb_frame = render_phone_chat_video(
+        SCRIPT, prof, lines, slots, twist_idx)
+    shutil.copyfile(phone_mp4, final_mp4)
+    make_phone_thumbnail(thumb_frame, thumb)
+    return _grid_run_finish(prof, final_mp4, thumb, pack_path,
+                            total_dur, [], "PHONE CHAT")
+
+# ---------- Chat Stories dispatcher ----------
+# DEFAULT: PHONE CHAT (the @HouseholdChaos reference — the format
+# the user asked for, 2026-12-08). SECOND: GRID CALL (the Grid
+# Call v3.2 format — the user wants many results like that video
+# too). FALLBACK: chat bubbles (only if both fail, and it logs
+# loudly — never fail silently). Long-form chat stays on bubbles
+# (the frame renderers are Shorts-only: 160 messages / 10 min
+# would be ~18,000 frames).
 def run_chat_bot(prof):
-    """Chat Stories build: no scene images, no AnimateDiff — the chat
-    screen IS the visual. Fixed avatars + bubbles + typing indicators,
-    per-character voice, pop SFX, debate card at the end."""
+    if prof.get("_long_form"):
+        log("Chat Stories (long-form): using the bubbles renderer "
+            "(grid/phone frame renders are Shorts-only).")
+        return run_chat_bot_bubbles(prof)
+    fmt = (os.environ.get("CHAT_FORMAT", "")
+           or prof.get("chat_format") or "phone").strip().lower()
+    if fmt == "grid":
+        try:
+            return run_grid_bot(prof)
+        except Exception as e:
+            log(f"!!! GRID CALL render failed ({e}) — falling back to PHONE CHAT. !!!")
+            try:
+                return run_phone_chat_bot(prof)
+            except Exception as e2:
+                log(f"!!! PHONE CHAT failed ({e2}) — falling back to BUBBLES. !!!")
+                return run_chat_bot_bubbles(prof)
+    # phone (default)
+    try:
+        return run_phone_chat_bot(prof)
+    except Exception as e:
+        log(f"!!! PHONE CHAT render failed ({e}) — falling back to GRID CALL. !!!")
+        try:
+            return run_grid_bot(prof)
+        except Exception as e2:
+            log(f"!!! GRID CALL failed ({e2}) — falling back to BUBBLES. !!!")
+            return run_chat_bot_bubbles(prof)
+
+
+def run_chat_bot_bubbles(prof):
+    """Chat Stories FALLBACK build (the old chat-bubbles format): no
+    scene images, no AnimateDiff — the chat screen IS the visual.
+    Fixed avatars + bubbles + typing indicators, per-character
+    voice, pop SFX, debate card at the end. Kept ONLY as a
+    fallback when the phone-chat and grid renders both fail, and
+    for long-form chat (160 messages — the frame renderers are
+    Shorts-only). The user rejects this format for Shorts
+    ("bekar"), so it must never be the first choice."""
     W, H, FPS = prof["width"], prof["height"], prof["fps"]
     log(f"=== BUILDING CHAT: {prof['display']} | {TOPIC} | {W}x{H} ===")
     msgs = SCRIPT.get("messages") or []
@@ -5076,7 +6818,7 @@ def run_bot():
     # evidence / incoming call). Scenes flagged "phone": true get
     # the overlay (chat or call mode); if the model flagged NONE,
     # default to scene 0 + the twist scene (the evidence beats).
-    # NEVER the last scene — the bottom quote sits there.
+    # NEVER the last scene — the bottom caption sits there.
     if prof.get("pov_style"):
         try:
             phone_imgs = _pov_phone_images(SCRIPT, OUT)
@@ -5095,7 +6837,7 @@ def run_bot():
                 if twist_si is not None and twist_si != 0:
                     phone_scenes[twist_si] = "chat"
             if nsc:
-                phone_scenes.pop(nsc - 1, None)  # quote scene: no phone
+                phone_scenes.pop(nsc - 1, None)  # caption scene: no phone
             for sh in shots:
                 mode = phone_scenes.get(sh.get("scene"))
                 if mode and phone_imgs.get(mode):
@@ -5145,7 +6887,9 @@ def run_bot():
         if not done:
             try:
                 render_shot(img, sh["motion"], render_dur, W, H, FPS, fp,
-                            slow=slow, anim_clip=anim)
+                            slow=slow, anim_clip=anim,
+                            handheld=bool(prof.get("pov_style")
+                                         or prof.get("pov_hook")))
                 done = True
             except Exception as e:
                 log(f"  shot {i}: render failed ({str(e)[:100]}) — "
@@ -5158,7 +6902,9 @@ def run_bot():
                 render_durs.append(render_durs[-1])
             else:
                 render_shot(img, "hold", render_dur, W, H, FPS, fp,
-                            slow=True)
+                            slow=True,
+                            handheld=bool(prof.get("pov_style")
+                                         or prof.get("pov_hook")))
                 render_durs.append(render_dur)
             render_fb += 1
         else:
@@ -5189,7 +6935,7 @@ def run_bot():
     ass_path = None
     if prof["kind"] == "shorts" or prof.get("longform_captions"):
         # Shorts AND Relationship long-form: burned word-by-word
-        # karaoke captions (+ POV hook block + bottom quote for
+        # karaoke captions (+ POV hook block + bottom caption for
         # It Happened To Me). Loss Leader long-form gets overlays
         # only (no burned captions — standing rule).
         ass_path = OUT + "/caps.ass"
