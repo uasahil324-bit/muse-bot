@@ -1898,8 +1898,10 @@ def self_test():
                 _Image14.open(out).convert("L"), dtype=float)
         _f1 = _frame14(_pmp4, 1.0, os.path.join(tmp14, "mv1.jpg"))
         _f2 = _frame14(_pmp4, 1.4, os.path.join(tmp14, "mv2.jpg"))
+        # NOTE: first-row tile now starts at MSG_TOP=492 (+8 pad) after
+        # the participants strip was added (was 370) — measure there.
         _avdiff = float(_np14.mean(_np14.abs(
-            _f1[378:478, 72:172] - _f2[378:478, 72:172])))
+            _f1[500:600, 72:172] - _f2[500:600, 72:172])))
         check("PHONE CHAT: the speaking avatar MOVES while talking (bounce, not static)",
               _avdiff > 5.0, f"(avatar-region diff {_avdiff:.1f})")
         _g1 = _frame14(_gmp4, 1.0, os.path.join(tmp14, "g1.jpg"))

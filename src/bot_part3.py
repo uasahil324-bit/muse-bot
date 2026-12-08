@@ -2766,7 +2766,7 @@ def render_phone_chat_video(script, prof, lines, slots, twist_idx):
     W, H, FPS = _GRID_W, _GRID_H, _GRID_FPS
     BG = (11, 11, 22)
     PHONE = (40, 250, 1040, 1650)   # phone outer rect
-    MSG_TOP, MSG_BOT = 370, 1560    # message area inside the phone
+    MSG_TOP, MSG_BOT = 492, 1560    # message area inside the phone
     MSG_X, MSG_W = 64, 952
     CHAR_S = 220                    # BIG character tile
     CHAR_GAP = 16
@@ -2781,16 +2781,24 @@ def render_phone_chat_video(script, prof, lines, slots, twist_idx):
     # --- static base (title, pill, phone shell, caption, branding) ---
     base = Image.new("RGB", (W, H), BG)
     d = ImageDraw.Draw(base)
+    # HOOK ON TOP — the script's banger first line (not a generic
+    # title): it must hook viewers in 1 second. Falls back to the
+    # generic title only if the script has no hook line.
+    hook_raw = (script.get("hook_line") or
+                (segs[0]["bubble"] if segs else "") or
+                "IF HOUSEHOLD OBJECTS HAD A GROUP CHAT").strip().upper()
     f_title = _grid_font(ANTON_TTF, 62)
-    t1 = "IF HOUSEHOLD OBJECTS"
-    d.text(((W - d.textlength(t1, font=f_title)) / 2, 28), t1,
-           font=f_title, fill=(255, 255, 255))
-    w_a = d.textlength("HAD A ", font=f_title)
-    w_b = d.textlength("GROUP CHAT", font=f_title)
-    x0 = (W - w_a - w_b) / 2
-    d.text((x0, 98), "HAD A ", font=f_title, fill=(255, 255, 255))
-    d.text((x0 + w_a, 98), "GROUP CHAT", font=f_title,
-           fill=(255, 210, 31))
+    hook_lines = _grid_wrap_text(d, hook_raw, f_title, W - 80)
+    for _fs in (62, 52, 44, 36):
+        f_title = _grid_font(ANTON_TTF, _fs)
+        hook_lines = _grid_wrap_text(d, hook_raw, f_title, W - 80)
+        if len(hook_lines) <= 2:
+            break
+    hy = 28
+    for ln in hook_lines[:2]:
+        d.text(((W - d.textlength(ln, font=f_title)) / 2, hy), ln,
+               font=f_title, fill=(255, 255, 255))
+        hy += int(_fs * 1.15)
     # pill: GROUP CHAT • 3:14 AM • N PARTICIPANTS (3 AM is the joke)
     f_pill = _grid_font(DEJAVU_TTF, 26)
     pill = (f"\u25cf GROUP CHAT \u2022 3:14 AM \u2022 {len(slots)} PARTICIPANTS")
@@ -2870,6 +2878,36 @@ def render_phone_chat_video(script, prof, lines, slots, twist_idx):
         dim.putalpha(alpha)
         chars_dim[name] = dim
 
+    # --- participants strip (all contacts online — fills the phone
+    # from frame 0 so the screen is NEVER empty; modern group-chat
+    # look: circular avatars + green online dot + name) ---
+    strip_d = ImageDraw.Draw(base, "RGBA")
+    n_slots = max(1, len(slots))
+    cell_w = MSG_W / n_slots
+    f_pname = _grid_font(DEJAVU_TTF, 20)
+    for ci, name in enumerate(slots):
+        cx = MSG_X + int(cell_w * ci + cell_w / 2)
+        color = _grid_hex2rgb(CHAT_CHARACTERS[name]["color"])
+        try:
+            p = _chat_avatar_path(name, os.path.join(OUT, "avatars"))
+            circ = _chat_avatar_rounded(p, 64, radius=32)
+        except Exception:
+            circ = None
+        if circ is None:
+            circ = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+            cd = ImageDraw.Draw(circ)
+            cd.ellipse([2, 2, 62, 62], fill=color + (255,))
+        base.paste(circ, (cx - 32, 374), circ)
+        # green online dot (bottom-right of the circle)
+        strip_d.ellipse([cx + 14, 420, cx + 30, 436],
+                        fill=(60, 200, 90, 255),
+                        outline=(18, 18, 32, 255), width=2)
+        nm = name.upper()
+        nw = strip_d.textlength(nm, font=f_pname)
+        strip_d.text((cx - nw / 2, 444), nm, font=f_pname,
+                     fill=color + (255,))
+    strip_d.line([64, 478, 1016, 478], fill=(50, 50, 70, 255), width=2)
+
     # --- message rows: BIG character + chat bubble (quoted text) ---
     # Alternating sides (real chat app): even = character left,
     # odd = character right. The bubble carries the sender NAME
@@ -2887,7 +2925,7 @@ def render_phone_chat_video(script, prof, lines, slots, twist_idx):
         wrapped = wrapped[:3]
         txt_h = len(wrapped) * 40
         bub_h = 16 + 34 + txt_h + 14 + 34 + 16
-        row_h = max(CHAR_S, bub_h) + 16
+        row_h = max(CHAR_S, bub_h) + 12
         bub = Image.new("RGBA", (BUB_W, bub_h), (0, 0, 0, 0))
         bd = ImageDraw.Draw(bub)
         bd.rounded_rectangle([0, 0, BUB_W, bub_h], radius=28,
@@ -2916,8 +2954,8 @@ def render_phone_chat_video(script, prof, lines, slots, twist_idx):
     y = 0
     for r in rows:
         row_ys.append(y)
-        y += r["h"] + 12
-    list_h = max(0, y - 12)
+        y += r["h"] + 8
+    list_h = max(0, y - 8)
     vis_h = MSG_BOT - MSG_TOP - 16
     keyframes = [(0.0, 0)]
     for i, s in enumerate(segs):
@@ -3039,7 +3077,10 @@ def render_phone_chat_video(script, prof, lines, slots, twist_idx):
             else:
                 tile = chars_dim[s["speaker"]] if speaking is not None \
                     else chars[s["speaker"]]
-                layer.paste(tile, (r["char_x"], int(ry)), tile)
+                # idle breathing: the screen NEVER freezes — every
+                # visible character gently bobs even when not speaking
+                bob = int(3 * np.sin(2 * np.pi * t / 2.0 + i * 0.7))
+                layer.paste(tile, (r["char_x"], int(ry) + bob), tile)
             # waveform (plays along while speaking)
             frac = 1.0
             if is_spk:
