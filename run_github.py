@@ -1722,7 +1722,7 @@ def self_test():
               and "failing loud instead of shipping the rejected" in p3
               and 'if prof.get("_long_form"):' in p3)
         check("grid/phone music is the v3.2 sad-funny bed (A minor 104 BPM, ducked, beat-anchored)",
-              "_GRID_MUSIC_SCALE = 0.25" in p3
+              "_GRID_MUSIC_SCALE = 0.05" in p3
               and "_GRID_DUCK_DEPTH = 0.70" in p3
               and "104.0" in p3
               and "def _grid_add_wah_glide(" in p3
@@ -3125,11 +3125,13 @@ def self_test():
               and '"seed"' not in _cf_body
               and 'body = {"prompt": _cap_prompt(prompt)}' in _cf_body)
         _p3 = open(os.path.join(HERE, "src", "bot_part3.py")).read()
-        check("chat music bed scale is 0.25 (0.40 put gaps as loud "
+        check("chat music bed scale is 0.05 (0.40 put gaps as loud "
               "as voice, run 48106564741; 0.15 put gaps at -74.6 dB "
               "because the bed only existed under voice, run "
-              "48124396397 — bed is now continuous)",
-              "_GRID_MUSIC_SCALE = 0.25" in _p3
+              "48124396397; continuous bed at 0.25 put gaps at "
+              "-27.8 dB, diff only 3.7 dB, run 48129570130 — 0.05 "
+              "puts gaps ~-42 dB, diff ~18 dB)",
+              "_GRID_MUSIC_SCALE = 0.05" in _p3
               and "CONTINUOUS bed (Dec 8 fix" in _p3
               and "while mb < min(total_s - 0.4, end_card_start):" in _p3)
         _sc = open(os.path.join(HERE, "src", "bot_selfcheck.py")).read()
@@ -3137,9 +3139,10 @@ def self_test():
               "(phone/grid are single-screen by design)",
               'if is_chat:' in _sc
               and "pace is message pops" in _sc)
-        check("self-check: movement bar is 0.5 for chat, 0.8 "
-              "otherwise (Phone rendered at 0.63)",
-              'move_thr = 0.5 if is_chat else 0.8' in _sc)
+        check("self-check: movement bar is 0.30 for chat, 0.8 "
+              "otherwise (Phone rendered at 0.43-3.19 across runs; "
+              "0.5 failed a moving video)",
+              'move_thr = 0.30 if is_chat else 0.8' in _sc)
         _p2 = open(os.path.join(HERE, "src", "bot_part2.py")).read()
         check("Agnes AI is the PRIMARY image source (free, unlimited, "
               "~11s/image, live-proven Dec 8: Big Mac + Tiny Crew)",

@@ -931,11 +931,16 @@ def check_video(mp4, prof, expected_dur, requested_dur=None,
     #     waveform / scroll / layer reveals all move continuously.)
     #     CHAT FORMATS (phone/grid) are a single screen by design —
     #     most of the frame is static phone UI, only the speaking
-    #     avatar/panel moves — so the bar is 0.5 there, not 0.8.
-    #     (Dec 8 live proof: Phone rendered fine at median 0.63
-    #     and failed the 0.8 bar; Grid passed at 2.05.)
+    #     avatar/panel moves — so the bar is 0.30 there, not 0.8.
+    #     (Dec 8 live proof: Phone rendered at 0.63, 3.19 and 0.43
+    #     across runs — the median is script-dependent and swings
+    #     wildly, so 0.5 sat in the middle of the observed range and
+    #     failed a video with 0/8 static pairs, i.e. a video that
+    #     WAS moving. 0.30 still catches a frozen video (~0.0) and
+    #     the static-pairs gate (<=1) is the real freeze detector.
+    #     Grid passed at 2.05-2.39.)
     is_chat = (render_format in ("phone", "grid"))
-    move_thr = 0.5 if is_chat else 0.8
+    move_thr = 0.30 if is_chat else 0.8
     try:
         diffs = []
         for frac in (0.08, 0.20, 0.32, 0.44, 0.56, 0.68, 0.80, 0.92):

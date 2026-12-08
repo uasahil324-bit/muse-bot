@@ -4436,11 +4436,16 @@ def check_video(mp4, prof, expected_dur, requested_dur=None,
     #     waveform / scroll / layer reveals all move continuously.)
     #     CHAT FORMATS (phone/grid) are a single screen by design —
     #     most of the frame is static phone UI, only the speaking
-    #     avatar/panel moves — so the bar is 0.5 there, not 0.8.
-    #     (Dec 8 live proof: Phone rendered fine at median 0.63
-    #     and failed the 0.8 bar; Grid passed at 2.05.)
+    #     avatar/panel moves — so the bar is 0.30 there, not 0.8.
+    #     (Dec 8 live proof: Phone rendered at 0.63, 3.19 and 0.43
+    #     across runs — the median is script-dependent and swings
+    #     wildly, so 0.5 sat in the middle of the observed range and
+    #     failed a video with 0/8 static pairs, i.e. a video that
+    #     WAS moving. 0.30 still catches a frozen video (~0.0) and
+    #     the static-pairs gate (<=1) is the real freeze detector.
+    #     Grid passed at 2.05-2.39.)
     is_chat = (render_format in ("phone", "grid"))
-    move_thr = 0.5 if is_chat else 0.8
+    move_thr = 0.30 if is_chat else 0.8
     try:
         diffs = []
         for frac in (0.08, 0.20, 0.32, 0.44, 0.56, 0.68, 0.80, 0.92):
@@ -6476,15 +6481,15 @@ _GRID_LEAD_IN_S = 0.25     # quiet music bed before the first line
 _GRID_END_CARD_S = 1.8     # debate + tease card at the end
 _GRID_FADE_OUT_S = 0.30    # fade out the last 0.3s
 _GRID_SR = 44100
-_GRID_MUSIC_SCALE = 0.25   # music bed x0.25 (Dec 8: 0.40 put gaps
-                           # at -23.1 dB = as loud as the voice
-                           # (-23.0 dB) — FAIL. 0.15 put gaps at
-                           # -74.6 dB (bed only existed under voice,
-                           # gaps were silent) — FAIL the other way.
-                           # The bed is now CONTINUOUS (gaps included),
-                           # so 0.25 should put gaps ~15-25 dB below
-                           # the voice: audible, never competing.
-                           # Check needs 6-40 dB gap. Live run proves.)
+_GRID_MUSIC_SCALE = 0.05   # music bed x0.05 (Dec 8 calibration:
+                           # 0.40 put gaps at -23.1 dB = as loud as
+                           # voice (-23.0) — FAIL. 0.15 put gaps at
+                           # -74.6 dB (bed only under voice) — FAIL.
+                           # Continuous bed at 0.25 put gaps at
+                           # -27.8 dB, diff only 3.7 dB (needs 6-40)
+                           # — FAIL. 0.05 is -14 dB vs 0.25, so gaps
+                           # ~-42 dB, diff ~18 dB (mid-range). Live
+                           # run proves.)
 _GRID_DUCK_DEPTH = 0.70    # ducking depth under voices (v3.1 fix)
 _GRID_DING_AMP = 0.09
 _GRID_DING_DUR = 0.10

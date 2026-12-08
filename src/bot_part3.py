@@ -1807,15 +1807,15 @@ _GRID_LEAD_IN_S = 0.25     # quiet music bed before the first line
 _GRID_END_CARD_S = 1.8     # debate + tease card at the end
 _GRID_FADE_OUT_S = 0.30    # fade out the last 0.3s
 _GRID_SR = 44100
-_GRID_MUSIC_SCALE = 0.25   # music bed x0.25 (Dec 8: 0.40 put gaps
-                           # at -23.1 dB = as loud as the voice
-                           # (-23.0 dB) — FAIL. 0.15 put gaps at
-                           # -74.6 dB (bed only existed under voice,
-                           # gaps were silent) — FAIL the other way.
-                           # The bed is now CONTINUOUS (gaps included),
-                           # so 0.25 should put gaps ~15-25 dB below
-                           # the voice: audible, never competing.
-                           # Check needs 6-40 dB gap. Live run proves.)
+_GRID_MUSIC_SCALE = 0.05   # music bed x0.05 (Dec 8 calibration:
+                           # 0.40 put gaps at -23.1 dB = as loud as
+                           # voice (-23.0) — FAIL. 0.15 put gaps at
+                           # -74.6 dB (bed only under voice) — FAIL.
+                           # Continuous bed at 0.25 put gaps at
+                           # -27.8 dB, diff only 3.7 dB (needs 6-40)
+                           # — FAIL. 0.05 is -14 dB vs 0.25, so gaps
+                           # ~-42 dB, diff ~18 dB (mid-range). Live
+                           # run proves.)
 _GRID_DUCK_DEPTH = 0.70    # ducking depth under voices (v3.1 fix)
 _GRID_DING_AMP = 0.09
 _GRID_DING_DUR = 0.10
