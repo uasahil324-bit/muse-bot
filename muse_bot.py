@@ -403,12 +403,12 @@ PROFILES = {
         "cheating). 8) First person throughout ('I', 'my'). 9) Image "
         "prompts: 3D Pixar-style illustration, dramatic lighting, "
         "BURGUNDY and GOLD color palette, emotional, cinematic. EVERY "
-        "image_prompt MUST repeat the SAME character descriptions "
-        "word-for-word (e.g. '32-year-old woman, brown hair in "
-        "ponytail, grey sweater' / '60-year-old mother-in-law, grey "
-        "hair in a bun, red blouse') so the characters stay consistent "
+        "image_prompt MUST repeat the SAME SHORT character tags (2-4 "
+        "words each, e.g. 'young woman, brown ponytail' / 'older "
+        "mother-in-law, grey bun') so the characters stay consistent "
         "across scenes — never describe the same person differently "
-        "in two scenes. Never photorealistic, no text / words / "
+        "in two scenes. Keep image_prompts SHORT (one sentence, under "
+        "25 words). Never photorealistic, no text / words / "
         "signage in images."
     ),
 },
@@ -892,21 +892,40 @@ messages (open loop, question, twist, absurd reveal). One big
 mid-conversation twist. No filler messages. Before finishing, re-read
 every message — is it punchy, funny AND relatable? If not, rewrite it."""
 
-def groq_chat(system, user, max_tokens=4000, temp=0.8):
+def groq_chat(system, user, max_tokens=8000, temp=0.8):
     if not GROQ_API_KEY:
         raise RuntimeError("GROQ_API_KEY missing — add it in Colab Secrets "
                            "and re-run the setup cell.")
     h = {"Authorization": "Bearer " + GROQ_API_KEY,
          "Content-Type": "application/json"}
+    # gpt-oss-120b is a REASONING model: its chain-of-thought counts
+    # toward max_tokens. With reasoning_effort unset (default) the
+    # model can spend the whole budget reasoning and then hit "max
+    # completion tokens reached before generating a valid document"
+    # (this killed the relationship-stories script 3x on 2026-12-08).
+    # reasoning_effort "low" leaves the budget for the JSON output.
     body = {"model": GROQ_MODEL,
             "messages": [{"role": "system", "content": system},
                          {"role": "user", "content": user}],
             "temperature": temp, "max_tokens": max_tokens,
+            "reasoning_effort": "low",
             "response_format": {"type": "json_object"}}
     r = requests.post(GROQ_URL, headers=h, json=body, timeout=180)
     if r.status_code != 200:
         raise RuntimeError(f"Groq {r.status_code}: {r.text[:400]}")
     return r.json()["choices"][0]["message"]["content"]
+
+def _repair_json(raw, system):
+    """One repair pass: if a reply is not valid JSON (e.g. truncated
+    by the token budget), ask Groq to return ONLY the complete,
+    valid JSON for the same request. Returns the parsed object."""
+    fix_user = ("The previous reply was not valid complete JSON. "
+                "Return ONLY the complete valid JSON object for the "
+                "original request (same scenes, same fields, no "
+                "markdown, no commentary, no truncation). Previous "
+                "reply (truncated):\n" + raw[:6000])
+    fixed = groq_chat(system, fix_user, max_tokens=8000, temp=0.5)
+    return _extract_json(fixed)
 
 def _extract_json(text):
     try:
@@ -917,53 +936,6 @@ def _extract_json(text):
     if m:
         return json.loads(m.group(0))
     raise ValueError("No JSON found in LLM reply")
-
-def _fallback_script(topic, prof, duration_s):
-    # Never die on an LLM failure — build a minimal honest script.
-    return {
-        "title": topic,
-        "hook_line": topic,
-        "scenes": [
-            {"narration": topic + ".",
-             "image_prompt": topic + ", cinematic scene",
-             "emphasis": [], "transition": "fade", "sfx": "whoosh",
-             "overlay": ""},
-        ],
-        "debate_question": "What would you do?",
-        "tease": "Tomorrow, another one. Don't miss it.",
-        "description": topic,
-        "hashtags": ["#shorts"],
-        "thumbnail_text": topic.upper()[:20],
-        "category": prof["category"],
-    }
-
-def _fallback_chat_script(topic, prof):
-    """Minimal honest chat script (Charger vs Remote) — used only if
-    Groq fails 3x, so the run still produces a real conversation."""
-    msgs = [
-        {"sender": "Charger", "text": "Bro. Stop bending my neck. I'm on 1%.", "emotion": "tired"},
-        {"sender": "Remote", "text": "DON'T SLAP ME! BUY NEW BATTERIES!", "emotion": "furious"},
-        {"sender": "Charger", "text": "They yank me out by my throat. Every. Night.", "emotion": "tired"},
-        {"sender": "Remote", "text": "I'VE HAD IT! ONE MORE SLAP AND I QUIT!", "emotion": "furious"},
-        {"sender": "Charger", "text": "Okay fine. We both need therapy.", "emotion": "smug"},
-        {"sender": "Router", "text": "Therapy? I die every time the power blinks.", "emotion": "panicked"},
-    ]
-    msgs = _split_long_chat_messages(msgs)
-    return {
-        "title": topic,
-        "hook_line": msgs[0]["text"],
-        "messages": msgs,
-        "scenes": [{"narration": m["text"],
-                    "image_prompt": f"chat message from {m['sender']}",
-                    "emphasis": [], "transition": "pop", "sfx": "pop",
-                    "overlay": ""} for m in msgs],
-        "debate_question": "Who has the worse job — Charger or Remote?",
-        "tease": "Next time, Fridge catches you at 3am. Don't miss it.",
-        "description": topic,
-        "hashtags": ["#shorts", "#chatstories"],
-        "thumbnail_text": "WHO HAS IT WORSE?",
-        "category": prof["category"],
-    }
 
 def generate_script(topic, prof, duration_s):
     kind = prof["kind"]
@@ -981,7 +953,11 @@ def generate_script(topic, prof, duration_s):
             try:
                 raw = groq_chat(prof["system_prompt"], user,
                                 max_tokens=4000, temp=0.85)
-                script = _extract_json(raw)
+                try:
+                    script = _extract_json(raw)
+                except Exception:
+                    # truncated / malformed JSON — one repair pass
+                    script = _repair_json(raw, prof["system_prompt"])
                 msgs = [m for m in (script.get("messages") or [])
                         if isinstance(m, dict) and (m.get("text") or "").strip()]
                 if len(msgs) < 4:
@@ -1006,9 +982,10 @@ def generate_script(topic, prof, duration_s):
             except Exception as e:
                 log(f"Chat script attempt {attempt+1} failed: {e}. Retrying...")
                 time.sleep(3)
-        log("WARNING: Groq chat script failed 3x — using fallback chat.")
-        fb = _fallback_chat_script(topic, prof)
-        return fb
+        # FAIL LOUDLY: a failed script = a failed run, never a stub
+        # video. (A stub chat script would ship a fake conversation.)
+        raise RuntimeError(
+            "Groq chat script failed 3x — aborting run (no stub video).")
     if kind == "shorts":
         # Per-profile sizing: most Shorts are ~30s / 165 wpm / 7 scenes.
         # "It Happened To Me" is 45-60s, ~110-130 words, 9-11 scenes.
@@ -1025,7 +1002,13 @@ def generate_script(topic, prof, duration_s):
                 f"scene mid-video holds the big reveal.{twist_note} "
                 f"Last scene ends with the debate question + tease.\n"
                 + SCRIPT_JSON_SPEC)
-        max_tokens = 4000
+        # 8000 (was 4000): gpt-oss-120b is a reasoning model — its
+        # chain-of-thought eats the output budget, and a 10-scene
+        # relationship script (long image_prompts) needs ~1500-2500
+        # tokens of JSON alone. At 4000 the model hit "max completion
+        # tokens reached before generating a valid document" 3x
+        # (2026-12-08). 8000 leaves room for reasoning + full JSON.
+        max_tokens = 8000
     else:
         words = max(900, int(duration_s / 60 * 150))
         nscenes = 12
@@ -1038,13 +1021,17 @@ def generate_script(topic, prof, duration_s):
                 f"follow the story: EVERY element mentioned in a scene's "
                 f"narration must appear in that scene's image_prompt.\n"
                 + SCRIPT_JSON_SPEC)
-        max_tokens = 8000
+        max_tokens = 12000
     last_err = None
     for attempt in range(3):
         try:
             raw = groq_chat(prof["system_prompt"], user,
                             max_tokens=max_tokens, temp=0.8)
-            script = _extract_json(raw)
+            try:
+                script = _extract_json(raw)
+            except Exception:
+                # truncated / malformed JSON — one repair pass
+                script = _repair_json(raw, prof["system_prompt"])
             if not script.get("scenes"):
                 raise ValueError("empty scenes")
             log(f"Script OK: {len(script['scenes'])} scenes, "
@@ -1054,9 +1041,14 @@ def generate_script(topic, prof, duration_s):
             last_err = e
             log(f"Script attempt {attempt+1} failed: {e}. Retrying...")
             time.sleep(3)
-    log(f"WARNING: Groq script failed 3x ({last_err}). Using fallback "
-        f"template script — edit it before publishing.")
-    return _fallback_script(topic, prof, duration_s)
+    # FAIL LOUDLY: a failed script = a failed run, never a stub video.
+    # (The old fallback built a 1-scene script from the topic line —
+    # the 2026-12-08 relationship run shipped a 7.7s video of just
+    # the hook because of it. A failed run produces NO artifact;
+    # a stub video could be uploaded by mistake.)
+    raise RuntimeError(
+        f"Groq script failed 3x ({last_err}) — aborting run "
+        "(no stub video).")
 
 # ============================================================
 # VOICEOVER — Edge TTS with SSML (pitch, rate, pauses) + timings
@@ -1767,6 +1759,47 @@ HF_TOKEN = os.environ.get("HF_TOKEN", "")
 HF_MODELS = ("black-forest-labs/FLUX.1-schnell",
              "stabilityai/stable-diffusion-xl-base-1.0")
 
+# Diagnosed 2026-12-08 (live runs 48020171910 + 48020197613): the HF
+# router returns HTTP 403 for EVERY model with the error
+# "This authentication method does not have sufficient permissions to
+# call Inference Providers on behalf of user Sahil6789".
+# Root cause: the token in the repo secret is a FINE-GRAINED token
+# created with only repository "Read" access. Inference Providers
+# need a SEPARATE permission on the token. The fix is a NEW token
+# (2 minutes, free): huggingface.co -> Settings -> Access Tokens ->
+# Create new token -> Type: fine-grained -> enable the "Inference
+# Providers" permission (under "Inference") -> create -> replace the
+# HF_TOKEN GitHub secret with the new value. A classic Read token
+# also works. Until the token is fixed, HF returns 403 and the bot
+# falls back to Perchance (blocked from GitHub IPs) — so image
+# generation cannot succeed. The bot logs this exact fix whenever
+# it sees the permission error, and the QC gate FAILS the run
+# (no placeholder video ships) instead of failing silently.
+# UPDATE 2026-12-08 ~15:00 IST (parent agent, live test with the
+# CORRECTED fine-grained token that HAS the "Inference Providers"
+# permission): the router no longer 403s — it now returns HTTP 410
+# "The requested model is deprecated and no longer supported by
+# provider hf-inference" for FLUX.1-schnell and SDXL-base-1.0, and
+# HTTP 400 "Model not supported by provider hf-inference" for
+# SD 1.5 / 2.1 / 1.4 / OpenJourney. Other router providers (fal-ai,
+# replicate) also return 400 "Model not supported" for these
+# models, and together rejects direct requests. CONCLUSION: the
+# free hf-inference provider no longer serves these image models
+# at all — the HF Inference API is DEAD for free image generation,
+# token or no token. hf_image() is KEPT as a fallback (it costs
+# nothing when disabled, and HF may re-enable models later), but
+# the working path is now gradio_space_image() (proven live
+# 2026-12-08: real 512x896 red-coffee-maker image in ~2.2s, no
+# token, no Colab, no key). Local Stable Diffusion in Colab was
+# considered and DROPPED the same day — the user will not open
+# Colab any more, so the bot must work from GitHub alone.
+HF_TOKEN_FIX = (
+    "HF_TOKEN lacks the 'Inference Providers' permission: create a "
+    "NEW token at huggingface.co -> Settings -> Access Tokens -> "
+    "Create new token (fine-grained) -> enable 'Inference Providers' "
+    "permission -> replace the HF_TOKEN GitHub secret with it. "
+    "(A classic Read token also works.)")
+
 def hf_image(prompt, out_path, vertical=True):
     """PRIMARY AI image source when enabled. OFF unless
     HF_IMAGE_ENABLED=1 AND HF_TOKEN is set. 3D-style prompt,
@@ -1801,22 +1834,172 @@ def hf_image(prompt, out_path, vertical=True):
                 _mark_used(path=out_path)
                 log(f"  Hugging Face: 3D image OK ({model.split('/')[-1]}).")
                 return True
-            log(f"  Hugging Face {model.split('/')[-1]}: "
-                f"HTTP {r.status_code} (no usable image).")
+            # Diagnose the failure precisely — a 403 permission error
+            # is a TOKEN problem (fixable in 2 minutes), not a model
+            # problem; say so loudly instead of failing silently.
+            body = (r.text or "")[:300]
+            if r.status_code == 403 and (
+                    "Inference Providers" in body
+                    or "sufficient permissions" in body):
+                log("  !!! Hugging Face 403: TOKEN PERMISSION PROBLEM — "
+                    + HF_TOKEN_FIX)
+            else:
+                log(f"  Hugging Face {model.split('/')[-1]}: "
+                    f"HTTP {r.status_code} (no usable image).")
         except Exception as e:
             log(f"  Hugging Face {model.split('/')[-1]} failed: "
                 f"{str(e)[:120]}")
     return False
 
+# ---------- Gradio Space (FLUX.1-schnell) — PRIMARY ----------
+# Added 2026-12-08 ~15:00 IST. PROVEN LIVE from this VM (a
+# GitHub-runner-like network): the official black-forest-labs
+# FLUX.1-schnell Space returned a REAL 512x896 image of a red
+# coffee maker in ~2.2s of generation, no token, no signup, plain
+# HTTP queue API (no browser, no Cloudflare challenge — unlike
+# Perchance). This is the image path that works on GitHub Actions
+# runners (CPU-only) with NO Colab and NO new account/key.
+# HONEST LIMIT (proven live 2026-12-08): it runs on shared
+# ZeroGPU quota. The official FLUX.1-schnell Space generated ONE
+# real image anonymously, then hit "You have exceeded your ZeroGPU
+# runs limit" — the anonymous quota is tiny (a few runs). The
+# Qwen-Image Space was already at "0s left" the same day. SO:
+# gradio_space_image() now sends the bot's HF_TOKEN (already in
+# GitHub Secrets + Colab Secrets) as a Bearer token on every Space
+# call — the Space itself says authenticated users get more quota.
+# That authenticated path is NOT yet proven live (no token value
+# in this session to test with); the next live run will prove it.
+# If even authenticated quota runs dry, the chain falls through
+# to HF -> Perchance -> placeholder (QC FAILS the run loudly).
+GRADIO_SPACE_HOST = "black-forest-labs-flux-1-schnell.hf.space"
+GRADIO_SPACE_ENABLED = os.environ.get("GRADIO_SPACE_ENABLED", "1") == "1"
+GRADIO_SPACE_TIMEOUT_S = 180
+
+def _gradio_find_file_url(obj):
+    """Walk a parsed Gradio output payload, return the first file
+    URL (a dict with a 'url' pointing at /gradio_api/file=...)."""
+    if isinstance(obj, dict):
+        url = obj.get("url", "")
+        if isinstance(url, str) and "/gradio_api/file=" in url:
+            return url
+        for v in obj.values():
+            found = _gradio_find_file_url(v)
+            if found:
+                return found
+    elif isinstance(obj, list):
+        for v in obj:
+            found = _gradio_find_file_url(v)
+            if found:
+                return found
+    return None
+
+def gradio_space_image(prompt, out_path, vertical=True, seed=42):
+    """Generate via the public FLUX.1-schnell Gradio Space (plain
+    HTTP queue API, no token). Returns True on a real image, False
+    otherwise (never raises)."""
+    if not GRADIO_SPACE_ENABLED:
+        return False
+    p3d = (prompt + ", 3D animated movie style, stylized 3D render, "
+           "vibrant, cinematic lighting")[:500]
+    w, h = (512, 896) if vertical else (896, 512)
+    sh = (f"mqbot-{int(time.time())}-"
+          f"{random.randint(0, 999999)}")
+    base = f"https://{GRADIO_SPACE_HOST}"
+    # Authenticated requests get MORE ZeroGPU quota than anonymous
+    # ones (the Space itself says so when the anonymous quota is
+    # exhausted: "Authenticate with a Hugging Face token for more
+    # quota"). The bot already has HF_TOKEN in both GitHub Secrets
+    # and Colab Secrets, so send it whenever it is set. (A fine-
+    # grained token should work; if HF rejects it for Spaces, a
+    # classic Read token is the fallback — the error will say so.)
+    headers = {"Content-Type": "application/json"}
+    if HF_TOKEN:
+        headers["Authorization"] = f"Bearer {HF_TOKEN}"
+    try:
+        r = requests.post(
+            base + "/gradio_api/queue/join",
+            json={"data": [p3d, int(seed), False, w, h, 4],
+                  "event_data": None, "fn_index": 2,
+                  "session_hash": sh, "trigger_id": 5},
+            headers=headers, timeout=30)
+        if r.status_code != 200:
+            log(f"  Gradio Space: join HTTP {r.status_code}.")
+            return False
+        # Poll the SSE stream for process_completed (or an error).
+        file_url = None
+        t0 = time.time()
+        rs = requests.get(base + "/gradio_api/queue/data",
+                          params={"session_hash": sh},
+                          headers=headers,
+                          stream=True,
+                          timeout=GRADIO_SPACE_TIMEOUT_S)
+        for line in rs.iter_lines(decode_unicode=True):
+            if time.time() - t0 > GRADIO_SPACE_TIMEOUT_S:
+                break
+            if not line or not line.startswith("data:"):
+                continue
+            try:
+                msg = json.loads(line[5:].strip())
+            except Exception:
+                continue
+            if isinstance(msg, dict) and msg.get("msg") == "error":
+                log("  Gradio Space: queue error — "
+                    f"{str(msg.get('error', ''))[:100]}")
+                return False
+            if isinstance(msg, dict) and msg.get("msg") in (
+                    "process_completed", "complete"):
+                _out = msg.get("output")
+                if isinstance(_out, dict) and _out.get("error"):
+                    _err = str(_out["error"])
+                    if "quota" in _err.lower():
+                        log("  Gradio Space: ZeroGPU quota exhausted "
+                            "(shared free quota — try again later).")
+                    else:
+                        log(f"  Gradio Space: Space error — "
+                            f"{_err[:100]}")
+                    return False
+                file_url = _gradio_find_file_url(_out)
+                break
+        if not file_url:
+            log("  Gradio Space: no image URL in stream (timeout?).")
+            return False
+        rd = requests.get(file_url, headers=headers, timeout=60)
+        if rd.status_code != 200 or len(rd.content) < 5000:
+            log(f"  Gradio Space: file download HTTP "
+                f"{rd.status_code} ({len(rd.content)} bytes).")
+            return False
+        from PIL import Image as _Im
+        import io as _io
+        im = _Im.open(_io.BytesIO(rd.content))
+        im.convert("RGB").save(out_path, "JPEG", quality=90)
+        iw, ih = im.size
+        if iw < 256 or ih < 256:
+            log("  Gradio Space: image too small, discarding.")
+            return False
+    except Exception as e:
+        log(f"  Gradio Space failed: {str(e)[:120]}")
+        return False
+    if _already_used(path=out_path):
+        log("  Gradio Space: duplicate image, discarding.")
+        return False
+    _mark_used(path=out_path)
+    log(f"  Gradio Space: 3D image OK (FLUX.1-schnell, {w}x{h}).")
+    return True
+
 # Scenes that ended up as placeholders this run (for the loud
 # summary at the end of the image stage + the QC gate).
 _PLACEHOLDER_SCENES = []
 
-def placeholder_image(out_path, w, h, text=""):
-    """Styled text card — gradient + the scene's words + an
-    'AI IMAGE UNAVAILABLE' footer, so a missing illustration is
-    OBVIOUS in the video itself, never a silent wrong photo.
-    Only so a run never dies for lack of an image."""
+def placeholder_image(out_path, w, h, text="", scene_idx=None):
+    """Styled text card — gradient + a SHORT 'IMAGE MISSING' label,
+    so a missing illustration is OBVIOUS in the video itself, never
+    a silent wrong photo. Only so a run never dies for lack of an
+    image. The label is deliberately SHORT (scene number only) — the
+    narration text is NOT drawn here, because the karaoke captions
+    already show the same words on top; drawing the narration on the
+    card duplicated the text and the wide lines clipped off the
+    frame edges (live runs, 2026-12-08). The QC gate now FAILS any
+    run with a placeholder scene, so this card should never ship."""
     arr = np.zeros((h, w, 3), dtype=np.uint8)
     for y in range(h):
         t = y / max(h - 1, 1)
@@ -1845,26 +2028,12 @@ def placeholder_image(out_path, w, h, text=""):
             font_big = ImageFont.load_default()
         if font_small is None:
             font_small = ImageFont.load_default()
-        # wrap the scene text to fit the card
-        words = (text or "").split()
-        lines, cur = [], ""
-        for wd in words:
-            t2 = (cur + " " + wd).strip()
-            if d.textlength(t2, font=font_big) > w - 120 and cur:
-                lines.append(cur)
-                cur = wd
-            else:
-                cur = t2
-        if cur:
-            lines.append(cur)
-        lines = lines[:6]
-        lh = 78
-        y0 = (h - len(lines) * lh - 120) // 2
-        for li, ln in enumerate(lines):
-            tw = d.textlength(ln, font=font_big)
-            d.text(((w - tw) / 2, y0 + li * lh), ln, font=font_big,
-                   fill=(255, 255, 255), stroke_width=3,
-                   stroke_fill=(0, 0, 0))
+        # short label only — never the narration (captions show it)
+        label = ("IMAGE MISSING" + (f" — SCENE {scene_idx}"
+                                     if scene_idx is not None else ""))
+        lw = d.textlength(label, font=font_big)
+        d.text(((w - lw) / 2, h // 2 - 40), label, font=font_big,
+               fill=(255, 210, 31), stroke_width=3, stroke_fill=(0, 0, 0))
         foot = "AI IMAGE UNAVAILABLE — PLACEHOLDER"
         fw = d.textlength(foot, font=font_small)
         d.text(((w - fw) / 2, h - 140), foot, font=font_small,
@@ -1887,12 +2056,13 @@ def placeholder_summary():
             "(no placeholders).")
 
 # ---------- per-scene image fetch: 3D illustrations ONLY ----------
-# Chain: Hugging Face (FLUX.1-schnell, PRIMARY when HF_TOKEN is set
-# and HF_IMAGE_ENABLED=1) -> Perchance (3D, fallback) -> styled
-# placeholder (LOGGED LOUDLY). NO stock, NO Pollinations, NO real
-# photos, ever. If HF AND Perchance both fail, the scene gets a text
-# card — never a wrong image. When HF is off/missing, this is
-# exactly the old Perchance-first behaviour.
+# Chain: Gradio FLUX.1-schnell Space (plain HTTP, PRIMARY — no
+# token, no Colab) -> Hugging Face Inference API (kept as a
+# fallback; free image models are deprecated there as of Dec 2026)
+# -> Perchance (3D, last fallback) -> styled placeholder (LOGGED
+# LOUDLY, and the QC gate FAILS the run). NO stock, NO Pollinations,
+# NO real photos, ever. If every AI source fails, the scene gets a
+# text card — never a wrong image.
 def fetch_scene_image(idx, scene, prof, vertical, target_w, target_h,
                       regen=False):
     if idx == 0 and not regen:
@@ -1906,17 +2076,23 @@ def fetch_scene_image(idx, scene, prof, vertical, target_w, target_h,
     prompt = clean_image_prompt(scene.get("image_prompt", ""), prof, vertical)
     shape = "portrait" if vertical else "landscape"
     got, how = False, "none"
-    # HF first (official API — no Cloudflare/user-key failure mode);
-    # returns False immediately when disabled, so this costs nothing
-    # without a token.
-    if hf_image(prompt, raw, vertical=vertical):
+    # Gradio FLUX Space first (plain HTTP — no token, no Colab,
+    # works on GitHub CPU runners).
+    if gradio_space_image(prompt, raw, vertical=vertical,
+                          seed=1000 + idx * 13):
+        got, how = True, "gradio-flux"
+    # HF Inference API (official API — no Cloudflare/user-key
+    # failure mode); returns False immediately when disabled, so
+    # this costs nothing without a token. NOTE: free image models
+    # are deprecated on hf-inference as of Dec 2026, so this is
+    # now a fallback, not the primary.
+    if not got and hf_image(prompt, raw, vertical=vertical):
         got, how = True, "huggingface-3d"
     if not got and perchance_image(prompt, shape, raw):
         got, how = True, "perchance-3d"
         time.sleep(8)  # be gentle with the free generator
     if not got:
-        placeholder_image(raw, target_w, target_h,
-                          text=(scene.get("narration", "") or "")[:120])
+        placeholder_image(raw, target_w, target_h, scene_idx=idx)
         how = "PLACEHOLDER-NO-AI-IMAGE"
         if idx not in _PLACEHOLDER_SCENES:
             _PLACEHOLDER_SCENES.append(idx)
@@ -2147,6 +2323,112 @@ def _hex_to_ass(hexcol):
     r, g, b = hexcol[0:2], hexcol[2:4], hexcol[4:6]
     return f"&H00{b}{g}{r}"
 
+# ---------- caption width safety (Fix: live runs proved 8 words/line
+# OVERFLOWS the 1080px frame at Anton 84-88) ----------
+# Measured with PIL on the real Anton font (2026-12-08):
+#   Loss Leader size 84: "Sears poured $100 million into a website
+#   that" = 1518px (safe = 1040px) — over by 478px. Even the short
+#   "But shoppers vanished completely." = 1188px (over by 148px).
+#   Relationship size 88: "My mother-in-law sold my $500,000 house
+#   for $50,000" = 1927px (over by 887px).
+# libass does NOT wrap a Dialogue line — an over-wide line is CLIPPED
+# off both edges. So lines are now broken by MEASURED WIDTH, not by a
+# fixed word count: no caption line may exceed the safe width.
+_CAP_FONT_CACHE = {}
+
+def _cap_font(size):
+    """Anton at the profile caption size (DejaVu Bold fallback)."""
+    if size not in _CAP_FONT_CACHE:
+        try:
+            f = ImageFont.truetype(ANTON_TTF, size)
+        except Exception:
+            f = ImageFont.truetype(DEJAVU_TTF, size)
+        _CAP_FONT_CACHE[size] = f
+    return _CAP_FONT_CACHE[size]
+
+def _cap_max_width(prof):
+    """Safe caption width: frame width - ASS margins (20+20) - 32px
+    safety for the outline stroke (7-8px each side)."""
+    return int(prof["width"]) - 20 - 20 - 32
+
+def _break_words_by_width(words, font, max_w):
+    """Greedy-split a list of word dicts ({"text": ...}) into chunks
+    whose joined text fits max_w. At least one word per chunk."""
+    chunks, cur, cur_w = [], [], 0.0
+    for w in words:
+        t = w["text"]
+        ww = font.getlength(t)
+        add = ww if not cur else ww + font.getlength(" ")
+        if cur and cur_w + add > max_w:
+            chunks.append(cur)
+            cur, cur_w = [w], ww
+        else:
+            cur.append(w)
+            cur_w += add
+    if cur:
+        chunks.append(cur)
+    return chunks
+
+def _break_text_by_width(text, font, max_w):
+    """Same, for a plain string (fallback path with no timings)."""
+    words = text.split()
+    chunks, cur, cur_w = [], "", 0.0
+    for wd in words:
+        ww = font.getlength(wd)
+        add = ww if not cur else ww + font.getlength(" ")
+        if cur and cur_w + add > max_w:
+            chunks.append(cur)
+            cur, cur_w = wd, ww
+        else:
+            cur = (cur + " " + wd).strip()
+            cur_w += add
+    if cur:
+        chunks.append(cur)
+    return chunks
+
+def captions_fit_ass(ass_path, prof):
+    """QC helper: parse an ASS file and measure EVERY Cap / Callout /
+    CalloutSm dialogue line with the real font at its style size.
+    Returns (fits, bad_lines) — bad_lines are (style, text, width).
+    A line wider than the safe width would be clipped on screen."""
+    try:
+        txt = open(ass_path).read()
+    except Exception as e:
+        return False, [("read", str(e)[:80], 0)]
+    # style name -> fontsize (from the Style: lines)
+    sizes = {}
+    for ln in txt.splitlines():
+        if ln.startswith("Style: "):
+            parts = ln[len("Style: "):].split(",")
+            if len(parts) >= 3:
+                try:
+                    sizes[parts[0].strip()] = int(parts[2])
+                except Exception:
+                    pass
+    max_w = _cap_max_width(prof)
+    bad = []
+    for ln in txt.splitlines():
+        if not ln.startswith("Dialogue:"):
+            continue
+        parts = ln.split(",", 9)
+        if len(parts) < 10:
+            continue
+        style = parts[3].strip()
+        if style not in ("Cap", "Callout", "CalloutSm", "Ov"):
+            continue
+        plain = re.sub(r"\{[^}]*\}", "", parts[9]).strip()
+        if not plain:
+            continue
+        size = sizes.get(style, prof.get("caption_size", 84))
+        try:
+            f = _cap_font(size)
+        except Exception:
+            continue
+        w = f.getlength(plain)
+        if w > max_w:
+            bad.append((style, plain[:60], round(w)))
+    return (not bad), bad
+
 def build_ass(words, timings, script, prof, path):
     """Word-by-word karaoke captions (Shorts). Long-form gets NO burned
     captions (locked rule) — only text overlays, built separately."""
@@ -2186,12 +2468,23 @@ def build_ass(words, timings, script, prof, path):
         f"Style: Callout,Anton,130,{co_prim},&H00FFFFFF,&H00000000,"
         f"{co_back},1,0,0,0,100,100,0,0,{co_border},{co_outline},0,5,"
         f"20,20,0,1",
+        # CalloutSm: same impact word at 84pt, used when the word is
+        # too wide for 130pt (a long word must never clip either).
+        f"Style: CalloutSm,Anton,84,{co_prim},&H00FFFFFF,&H00000000,"
+        f"{co_back},1,0,0,0,100,100,0,0,{co_border},{co_outline},0,5,"
+        f"20,20,0,1",
         "",
         "[Events]",
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, "
         "MarginV, Effect, Text",
     ]
-    # group words into lines by scene, max 8 words per line
+    # Width-based line breaking (measured with the real Anton font):
+    # a fixed 8-words-per-line chunk OVERFLOWS the 1080px frame at
+    # Anton 84-88 (live runs proved it — captions clipped off both
+    # edges). Every chunk must fit the safe width.
+    cap_font = _cap_font(size)
+    max_w = _cap_max_width(prof)
+    # group words into lines by scene, broken by MEASURED width
     idx = 0
     callouts = []  # (start_s, word) — impact-word overlays, max 3/Short
     for si, sc in enumerate(script["scenes"]):
@@ -2203,14 +2496,12 @@ def build_ass(words, timings, script, prof, path):
             # covering the scene, so captions never silently vanish.
             s, e = timings[si]
             nar = sc.get("narration", "")
-            for lo in range(0, max(1, len(nar.split())), 8):
-                chunk_txt = " ".join(nar.split()[lo:lo + 8])
+            for chunk_txt in _break_text_by_width(nar, cap_font, max_w):
                 lines.append(
                     f"Dialogue: 0,{_ass_time(s + 0.25)},"
                     f"{_ass_time(e + 0.25)},Cap,,0,0,0,,{chunk_txt}")
             continue
-        for lo in range(0, len(ws), 8):
-            chunk = ws[lo:lo + 8]
+        for chunk in _break_words_by_width(ws, cap_font, max_w):
             start = chunk[0]["start"] + 0.25   # +0.25s lead-in offset
             end = chunk[-1]["end"] + 0.25 + 0.12
             parts = []
@@ -2233,12 +2524,23 @@ def build_ass(words, timings, script, prof, path):
                                      w["text"].replace("{", "")
                                      .replace("}", "").strip()))
     # ---- engagement callouts: big impact word on the emphasis beat ----
+    # Width-aware: a callout wider than the safe width at 130pt drops
+    # to the 84pt CalloutSm style; if it still doesn't fit, skip it
+    # (a clipped callout is worse than none).
+    f130 = _cap_font(130)
+    f84 = _cap_font(84)
     for (cs, cword) in callouts:
         txt = cword.upper()
         if not txt:
             continue
+        if f130.getlength(txt) <= max_w:
+            style = "Callout"
+        elif f84.getlength(txt) <= max_w:
+            style = "CalloutSm"
+        else:
+            continue
         lines.append(f"Dialogue: 0,{_ass_time(cs)},{_ass_time(cs + 0.7)},"
-                     f"Callout,,0,0,0,,{txt}")
+                     f"{style},,0,0,0,,{txt}")
     open(path, "w").write("\n".join(lines))
     return path
 
@@ -3386,10 +3688,16 @@ def run_chat_bot(prof):
     pack_path = f"{final_dir}/{slug}-{stamp}-upload-pack.txt"
     pack = write_upload_pack(SCRIPT, prof, final_mp4, thumb, pack_path)
     # ---- QC GATE (hard, same as the main path — no captions here,
-    # the chat text IS the visual; no CLIP check — avatars are fixed)
+    # the chat text IS the visual; no CLIP check — avatars are fixed;
+    # the voice-tail check is skipped — the debate card intentionally
+    # holds 2.5s in silence after the voice ends — but the
+    # requested-duration floor still applies, so a stub chat video
+    # fails instead of shipping)
     qc_ok, qc_reasons = qc_video(
         final_mp4, total_dur, thumb, pack_path, prof,
-        ass_path=None, voice_wav=OUT + "/audio/voice_proc.wav")
+        ass_path=None, voice_wav=OUT + "/audio/voice_proc.wav",
+        placeholder_scenes=[], requested_dur=DURATION_S,
+        check_voice_tail=False)
     if not qc_ok:
         log("!!! QC GATE FAILED — deleting outputs so no bad artifact "
             "ships. !!!")
@@ -3519,17 +3827,25 @@ def _ass_to_sec(ts):
         return 0.0
 
 def qc_video(mp4, expected_dur, thumb, pack, prof, ass_path=None,
-             voice_wav=None, clip_low_scenes=None, n_scenes=0):
+             voice_wav=None, clip_low_scenes=None, n_scenes=0,
+             placeholder_scenes=None, requested_dur=None,
+             check_voice_tail=True):
     """AUTOMATED QC GATE — hard checks before any artifact ships.
     Returns (ok, reasons). A FAIL means the caller must DELETE the
     outputs and raise, so the run shows FAILED instead of shipping a
     bad video. The user would rather have NO video than a bad one.
     Checks: file exists, clean decode, dimensions, fps, duration
-    (+/-2s), audio present + sane mean volume, voice lead-in (no
-    voice at t=0 — the 0.25s lead-in rule), captions (no jammed
-    words, >=80% coverage — Shorts only), no frozen frames, no long
-    black segments, thumb + pack exist, CLIP-low scenes (hard-fail
-    only if >40% of scenes are still low after retries)."""
+    (+/-2s vs the VOICE duration AND >=80% of the REQUESTED
+    duration — a 7.7s video for a 50s request FAILS), audio present
+    + sane mean volume, voice lead-in (no voice at t=0 — the 0.25s
+    lead-in rule), voice TAIL audible at the end + fading out (the
+    debate + tease must survive), captions (no jammed words, >=80%
+    coverage, and NO line wider than the frame — Shorts only), NO
+    placeholder images (any scene on a placeholder card FAILS —
+    the 2026-12-08 runs shipped placeholder-only video because the
+    gate never checked), no frozen frames, no long black segments,
+    thumb + pack exist, CLIP-low scenes (hard-fail only if >40% of
+    scenes are still low after retries)."""
     reasons = []
     ok = True
 
@@ -3555,6 +3871,23 @@ def qc_video(mp4, expected_dur, thumb, pack, prof, ass_path=None,
     dur = ffprobe_duration(mp4)
     check("duration within +/-2s", abs(dur - expected_dur) < 2.0,
           f"({dur:.1f}s vs expected {expected_dur:.1f}s)")
+    # --- requested-duration floor: the video must be at least 80%
+    # of the duration the run was asked for. A script/voice failure
+    # that yields a 7.7s video for a 50s request must FAIL here even
+    # though the video matches its (broken) voice length.
+    if requested_dur:
+        check("duration >=80% of requested",
+              dur >= 0.8 * requested_dur,
+              f"({dur:.1f}s vs requested {requested_dur:.0f}s)")
+    # --- placeholder images: ANY scene on the "AI IMAGE UNAVAILABLE"
+    # card is a hard fail. A placeholder-only video is not shippable,
+    # and the gate must say so (the 2026-12-08 runs PASSED with all
+    # scenes on placeholders because this check did not exist).
+    if placeholder_scenes:
+        check("no placeholder images", False,
+              f"(scenes {list(placeholder_scenes)} used placeholders)")
+    else:
+        check("no placeholder images", True)
     W, H = prof["width"], prof["height"]
     try:
         r = run(f'ffprobe -v error -select_streams v:0 '
@@ -3587,6 +3920,30 @@ def qc_video(mp4, expected_dur, thumb, pack, prof, ass_path=None,
               f"(max {max_v:.1f} dB)")
     except Exception as e:
         check("audio volume (probe failed)", False, str(e)[:100])
+    # --- voice tail: the debate + "Tomorrow..." tease must still be
+    # audible in the final second, and the ending must fade out
+    # (not cut off mid-word at full volume). A truncated voice tail
+    # (video ending before the voice) fails here. Skipped for the
+    # chat path (its debate card intentionally holds 2.5s in silence
+    # after the voice ends).
+    if dur > 2.0 and check_voice_tail:
+        try:
+            r = run(f'ffmpeg -v info -ss {max(0.0, dur - 1.0):.2f} '
+                    f'-i "{mp4}" -af volumedetect -f null -',
+                    check=False)
+            mx = re.search(r"max_volume:\s*(-?[\d.]+) dB", r.stderr)
+            tail_max = float(mx.group(1)) if mx else -99.0
+            check("voice tail audible in final 1s (max > -30 dB)",
+                  tail_max > -30.0, f"(max {tail_max:.1f} dB)")
+            r = run(f'ffmpeg -v info -ss {max(0.0, dur - 0.25):.2f} '
+                    f'-i "{mp4}" -af volumedetect -f null -',
+                    check=False)
+            mx = re.search(r"max_volume:\s*(-?[\d.]+) dB", r.stderr)
+            end_max = float(mx.group(1)) if mx else -99.0
+            check("ending fades out (last 0.25s max < -15 dB)",
+                  end_max < -15.0, f"(max {end_max:.1f} dB)")
+        except Exception as e:
+            check("voice tail (probe failed)", False, str(e)[:100])
     # --- voice lead-in: the VOICE track must be near-silent for the
     # first 0.2s (0.25s music-bed lead-in rule — first word never cut)
     if voice_wav and os.path.exists(voice_wav):
@@ -3634,6 +3991,13 @@ def qc_video(mp4, expected_dur, thumb, pack, prof, ass_path=None,
             check("captions cover >=80% of video",
                   dur > 0 and cov / dur >= 0.8,
                   f"({cov:.1f}s / {dur:.1f}s)")
+            # --- caption width: NO line may be wider than the frame.
+            # The live runs proved 8-word lines at Anton 84-88 clip
+            # off both edges; build_ass now breaks by width, and this
+            # check catches any line that still overflows.
+            fits, bad = captions_fit_ass(ass_path, prof)
+            check("captions fit frame width (no overflow)",
+                  fits, f"({bad[:2]})" if bad else "")
         except Exception as e:
             check("captions (check failed)", False, str(e)[:100])
     # --- frozen frames: 6 samples, consecutive frames must differ ---
@@ -3723,8 +4087,7 @@ def run_bot():
                     i, sc, prof, vertical, W, H))
             except Exception:
                 raw = f"{IMG_DIR}/raw_{i:02d}.jpg"
-                placeholder_image(raw, W, H,
-                                  text=(sc.get("narration", "") or "")[:120])
+                placeholder_image(raw, W, H, scene_idx=i)
                 cover_crop(raw, f"{IMG_DIR}/scene_{i:02d}.jpg", W, H)
                 img_files.append(f"{IMG_DIR}/scene_{i:02d}.jpg")
                 if i not in _PLACEHOLDER_SCENES:
@@ -3919,13 +4282,19 @@ def run_bot():
     # the check verifies video length ≈ voice length, so a truncated
     # voice tail (video ending before the voice) FAILS instead of
     # passing. After the xfade-tail fix above, video lands within
-    # ~0.3s of PROC_DUR.
+    # ~0.3s of PROC_DUR. requested_dur = the DURATION_S the run was
+    # asked for (30s / 50s): the video must also be >=80% of that,
+    # so a script failure that yields a 7.7s stub for a 50s request
+    # FAILS even though it matches its broken voice. Any placeholder
+    # scene is a hard fail (a placeholder-only video never ships).
     expected = PROC_DUR
     qc_ok, qc_reasons = qc_video(
         final_mp4, expected, thumb, pack_path, prof,
         ass_path=ass_path if prof["kind"] == "shorts" else None,
         voice_wav=OUT + "/audio/voice_proc.wav",
-        clip_low_scenes=clip_low, n_scenes=len(SCRIPT["scenes"]))
+        clip_low_scenes=clip_low, n_scenes=len(SCRIPT["scenes"]),
+        placeholder_scenes=list(_PLACEHOLDER_SCENES),
+        requested_dur=DURATION_S)
     mark("qc-gate", "PASS" if qc_ok else "FAIL",
          "; ".join(qc_reasons) if qc_reasons else "")
     _summary(qc_ok, qc_reasons)
