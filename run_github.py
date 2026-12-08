@@ -1091,6 +1091,147 @@ def self_test():
             os.environ.pop("HF_TOKEN", None)
     except Exception as e:
         check(f"gradio sim ({type(e).__name__}: {str(e)[:200]})", False)
+    # 11. Gradio content-filter retry (Fix 6, 2026-12-08): live run
+    # 48033802794 proved Gradio works 6/7 scenes, but Scene 5 died
+    # on "This request was blocked by our content filter" and the
+    # bot fell through to dead HF + dead Perchance -> placeholder.
+    # gradio_space_image() must now retry with a sanitized prompt,
+    # then a generic safe prompt, before giving up. Perchance must
+    # fast-fail (1 attempt, 20s key wait, 120s timeout). Static +
+    # stubbed functional tests — no network, no GPU.
+    try:
+        import types as _ty11
+        import tempfile as _tf11
+        tmp11 = _tf11.mkdtemp(prefix="gradio-fix6-")
+        os.makedirs(os.path.join(tmp11, "img"), exist_ok=True)
+        p2c11 = open(os.path.join(HERE, "src", "bot_part2.py")).read()
+        check("content-filter retry helpers exist",
+              "def _sanitize_prompt(" in p2c11
+              and "def _is_content_filter_error(" in p2c11
+              and "def _gradio_generate_once(" in p2c11
+              and "_GRADIO_GENERIC_PROMPT" in p2c11)
+        check("perchance fast-fails (1 attempt, 20s key wait, 120s "
+              "timeout)",
+              "PERCHANCE_ATTEMPTS = 1" in p2c11
+              and "PERCHANCE_KEY_WAIT_S = 20" in p2c11
+              and "def perchance_image(prompt, shape, out_path, "
+              "timeout=120):" in p2c11)
+        from PIL import Image as _Im11
+        import io as _io11
+
+        def _fake_img11(seed):
+            _im = _Im11.effect_noise((512, 896), seed).convert("RGB")
+            _b = _io11.BytesIO()
+            _im.save(_b, "JPEG", quality=90)
+            return _b.getvalue()
+        _file_url11 = ("https://black-forest-labs-flux-1-schnell"
+                       ".hf.space/gradio_api/file=/tmp/gradio/x/img.webp")
+        _sse_ok11 = [
+            'data: {"msg": "process_completed", "output": {"data": '
+            '[[{"url": "' + _file_url11 + '"}]]}, "success": true}',
+        ]
+        _sse_filter11 = [
+            'data: {"msg": "process_completed", "output": {"error": '
+            '"This request was blocked by our content filter."}, '
+            '"success": false}',
+        ]
+        _sse_quota11 = [
+            'data: {"msg": "process_completed", "output": {"error": '
+            '"You have exceeded your ZeroGPU quota."}, '
+            '"success": false}',
+        ]
+
+        class _Resp11:
+            def __init__(self, status=200, content=b"", lines=None):
+                self.status_code = status
+                self.content = content
+                self.headers = {"content-type": "image/jpeg"}
+                self._lines = lines or []
+
+            def iter_lines(self, decode_unicode=False):
+                for ln in self._lines:
+                    yield ln if decode_unicode else ln.encode()
+        # scenario-driven fake: one SSE payload per join call
+        _sc11 = {"scenarios": [], "posts": [], "n": 0, "img": b""}
+
+        def _fake_post11(url, headers=None, json=None, timeout=None):
+            _sc11["posts"].append((json or {}).get("data", [None])[0])
+            return _Resp11(200, b'{"event_id": "t"}')
+
+        def _fake_get11(url, headers=None, params=None, stream=False,
+                        timeout=None):
+            if "queue/data" in url:
+                _lines = _sc11["scenarios"][min(
+                    _sc11["n"], len(_sc11["scenarios"]) - 1)]
+                _sc11["n"] += 1
+                return _Resp11(200, lines=_lines)
+            return _Resp11(200, content=bytes(_sc11["img"]))
+        _fake_req11 = _ty11.ModuleType("requests")
+        _fake_req11.post = _fake_post11
+        _fake_req11.get = _fake_get11
+        _real_req11 = sys.modules.get("requests")
+        sys.modules["requests"] = _fake_req11
+        try:
+            os.environ.pop("HF_TOKEN", None)
+            ns11 = {"__name__": "gradio_fix6", "OUT": tmp11,
+                    "log": lambda m: None}
+            exec(compile(p2c11, "bot_part2.py", "exec"), ns11)
+            # sanitizer strips trigger words, leaves clean prompts
+            _s11 = ns11["_sanitize_prompt"](
+                "a failed platform disaster with blood")
+            check("sanitizer strips trigger words",
+                  "failed" not in _s11.lower()
+                  and "disaster" not in _s11.lower()
+                  and "blood" not in _s11.lower()
+                  and "empty office" in _s11.lower())
+            check("sanitizer leaves a clean prompt unchanged",
+                  ns11["_sanitize_prompt"]("a red coffee maker")
+                  == "a red coffee maker")
+            # filter on 1st join -> sanitized 2nd join succeeds
+            _sc11.update({"scenarios": [_sse_filter11, _sse_ok11],
+                          "posts": [], "n": 0,
+                          "img": _fake_img11(64)})
+            _out11 = os.path.join(tmp11, "retry.jpg")
+            _ok11 = ns11["gradio_space_image"](
+                "a failed platform disaster", _out11,
+                vertical=True, seed=42)
+            check("filter block -> sanitized retry succeeds (2 joins, "
+                  "2nd prompt sanitized)",
+                  _ok11 and len(_sc11["posts"]) == 2
+                  and "failed" not in _sc11["posts"][1].lower()
+                  and "disaster" not in _sc11["posts"][1].lower()
+                  and os.path.getsize(_out11) > 15000)
+            # filter on all 3 joins -> generic tried, then False
+            _sc11.update({"scenarios": [_sse_filter11, _sse_filter11,
+                                         _sse_filter11],
+                          "posts": [], "n": 0,
+                          "img": _fake_img11(65)})
+            _ok11b = ns11["gradio_space_image"](
+                "blood and disaster",
+                os.path.join(tmp11, "retry3.jpg"),
+                vertical=True, seed=42)
+            check("filter x3 -> generic safe prompt tried, then False",
+                  _ok11b is False and len(_sc11["posts"]) == 3
+                  and "3D animated movie style illustration"
+                  in _sc11["posts"][2])
+            # quota error -> NO retry (1 join only)
+            _sc11.update({"scenarios": [_sse_quota11],
+                          "posts": [], "n": 0,
+                          "img": _fake_img11(66)})
+            _ok11c = ns11["gradio_space_image"](
+                "a red coffee maker",
+                os.path.join(tmp11, "quota.jpg"),
+                vertical=True, seed=42)
+            check("quota error does NOT trigger a retry",
+                  _ok11c is False and len(_sc11["posts"]) == 1)
+        finally:
+            if _real_req11 is not None:
+                sys.modules["requests"] = _real_req11
+            else:
+                sys.modules.pop("requests", None)
+    except Exception as e:
+        check(f"gradio filter-retry sim "
+              f"({type(e).__name__}: {str(e)[:200]})", False)
     print(f"SELF-TEST: {'ALL PASS' if not fails else 'FAILED: ' + ', '.join(fails)}")
     return 0 if not fails else 1
 
