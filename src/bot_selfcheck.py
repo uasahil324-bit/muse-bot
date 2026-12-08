@@ -990,9 +990,18 @@ def check_video(mp4, prof, expected_dur, requested_dur=None,
         if diffs:
             med = float(np.median(diffs))
             n_static = sum(1 for d in diffs if d < 0.3)
+            # Chat: allow 2 static pairs (Dec 9, run 48139513777:
+            # Phone median 0.42 PASSED the 0.30 bar but 2/8 pairs
+            # landed in typing pauses between message pops and
+            # read static — the video WAS moving. A frozen video
+            # has median ~0.0 AND 8/8 static, so the median gate
+            # still catches it; the static gate only needs to
+            # catch a mostly-dead video, and 2 quiet sampled
+            # moments in a chat video are normal.)
+            _static_max = 2 if is_chat else 1
             check("movement (every part of the video moves — "
                   "max animation, no stills)",
-                  med > move_thr and n_static <= 1,
+                  med > move_thr and n_static <= _static_max,
                   f"(median pair diff {med:.2f}, "
                   f"static pairs {n_static}/{len(diffs)})")
         else:

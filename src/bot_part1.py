@@ -1494,6 +1494,22 @@ def generate_script(topic, prof, duration_s):
                 if _tw:
                     _tw[0]["twist"] = True
                 clean = _split_long_chat_messages(clean)
+                # WORD-COUNT FLOOR (Dec 9, run 48139513777): the
+                # replacement script after a topic swap was 66 words
+                # for a 30s request — the prompt says 80-120 but
+                # Groq came back short and nothing enforced it, so
+                # the voice was 24.5s and the video 22.1s (73% of
+                # 30s, below the 80% floor). Kokoro runs ~2.7 w/s
+                # and the timeline trims ~10%, so the video is
+                # ~words/3.0 seconds — 81 words => ~27s video.
+                # Below the floor: retry (up to 3 attempts total).
+                _total_words = sum(len(m["text"].split())
+                                   for m in clean)
+                _target_words = max(60, int(duration_s * 2.7))
+                if _total_words < _target_words:
+                    raise ValueError(
+                        f"too few words: {_total_words} < "
+                        f"{_target_words} for {duration_s}s")
                 script["messages"] = clean
                 script["scenes"] = [
                     {"narration": m["text"],
