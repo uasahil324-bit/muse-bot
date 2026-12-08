@@ -449,7 +449,8 @@ def self_test():
         _sp.run(f'ffmpeg -y -v error -f lavfi '
                 f'-i testsrc2=size=1080x1920:rate=30:duration=3 '
                 f'-f lavfi -i "sine=frequency=440:duration=3" '
-                f'-af volume=0.5 -shortest -c:v libx264 -pix_fmt yuv420p '
+                f'-af "volume=0.5,afade=t=out:st=2.5:d=0.5" -shortest '
+                f'-c:v libx264 -pix_fmt yuv420p '
                 f'-c:a aac "{good}"', shell=True, check=True)
         # ASS via the real build_ass (also proves callouts exist)
         nar = "hello world this is a test of the captions here now"
@@ -539,6 +540,91 @@ def self_test():
                                  ass_path=ass2, voice_wav=voice)
         check("QC gate FAILS jammed captions", not ok2,
               f"({reasons2})")
+        # --- bad video 3: placeholder-only (the 2026-12-08 Loss
+        #     Leader run PASSED with all 7 scenes on placeholders) ---
+        ok3, reasons3 = qc_video(good, 3.0, thumb, pack, prof,
+                                 ass_path=ass, voice_wav=voice,
+                                 placeholder_scenes=[0, 1, 2],
+                                 requested_dur=3)
+        check("QC gate FAILS a placeholder-only video", not ok3,
+              f"({reasons3})")
+        # --- bad video 4: 7.7s stub for a 50s request (the 2026-12-08
+        #     relationship run PASSED at 7.7s because the gate only
+        #     compared the video to its own broken voice length) ---
+        short7 = _mk("short7.mp4")
+        _sp.run(f'ffmpeg -y -v error -f lavfi '
+                f'-i testsrc2=size=1080x1920:rate=30:duration=7.7 '
+                f'-f lavfi -i "sine=frequency=440:duration=7.7" '
+                f'-af "volume=0.5,afade=t=out:st=7.2:d=0.5" -shortest '
+                f'-c:v libx264 -pix_fmt yuv420p '
+                f'-c:a aac "{short7}"', shell=True, check=True)
+        ok4, reasons4 = qc_video(short7, 7.9, thumb, pack, prof,
+                                 ass_path=None, voice_wav=None,
+                                 placeholder_scenes=[],
+                                 requested_dur=50)
+        check("QC gate FAILS a 7.7s video for a 50s request",
+              not ok4, f"({reasons4})")
+        # --- bad video 5: caption overflow (an over-wide Cap line
+        #     at Anton 84 — the old 8-word grouping produced these) ---
+        ass3 = _mk("overflow.ass")
+        open(ass3, "w").write(
+            "[Script Info]\nScriptType: v4.00+\nPlayResX: 1080\n"
+            "PlayResY: 1920\nScaledBorderAndShadow: yes\n\n"
+            "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, "
+            "PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
+            "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, "
+            "Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, "
+            "MarginL, MarginR, MarginV, Encoding\n"
+            "Style: Cap,Anton,84,&H00FFFFFF,&H001FFFD2,&H00000000,"
+            "&H00000000,1,0,0,0,100,100,0,0,1,7,0,8,20,20,220,1\n\n"
+            "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, "
+            "MarginR, MarginV, Effect, Text\n"
+            "Dialogue: 0,0:00:00.25,0:00:02.95,Cap,,0,0,0,,"
+            "Sears poured $100 million into a website that sold nothing.\n")
+        ok5, reasons5 = qc_video(good, 3.0, thumb, pack, prof,
+                                 ass_path=ass3, voice_wav=voice)
+        check("QC gate FAILS caption overflow", not ok5,
+              f"({reasons5})")
+        # --- bad video 6: voice tail cut off abruptly (no fade-out;
+        #     the debate + tease would be lost mid-word) ---
+        abrupt = _mk("abrupt.mp4")
+        _sp.run(f'ffmpeg -y -v error -f lavfi '
+                f'-i testsrc2=size=1080x1920:rate=30:duration=3 '
+                f'-f lavfi -i "sine=frequency=440:duration=3" '
+                f'-af volume=3.0 -shortest -c:v libx264 -pix_fmt yuv420p '
+                f'-c:a aac "{abrupt}"', shell=True, check=True)
+        ok6, reasons6 = qc_video(abrupt, 3.0, thumb, pack, prof,
+                                 ass_path=ass, voice_wav=voice)
+        check("QC gate FAILS an abrupt (unfaded) voice tail",
+              not ok6, f"({reasons6})")
+        # --- caption width: the real lines that clipped in the live
+        #     runs must now fit (width-based breaking, measured with
+        #     the real Anton font) ---
+        cap_fn = ns["captions_fit_ass"]
+        bad_lines = [
+            ("Sears poured $100 million into a website that sold "
+             "nothing. Why even try to keep it open?",
+             "The $100 million vanished into servers, ads, and "
+             "endless troubleshooting without any return."),
+            ("My mother-in-law sold my $500,000 house for $50,000 "
+             "while I was on my honeymoon.",
+             "Marketplace collapsed—reckless gamble or survival "
+             "move? Tomorrow, we reveal Walmart's comeback."),
+        ]
+        for li, (nar_ll, nar_rel) in enumerate(bad_lines):
+            for pname, psz, pnar in (("loss-leader", 84, nar_ll),
+                                     ("relationship", 88, nar_rel)):
+                p2 = dict(prof)
+                p2["caption_size"] = psz
+                w2 = [{"text": w, "start": i * 0.3, "end": (i + 1) * 0.3}
+                      for i, w in enumerate(pnar.split())]
+                a2 = _mk(f"fit{li}{pname}.ass")
+                ns["build_ass"](w2, [(0.0, 3.0)],
+                                {"scenes": [{"narration": pnar,
+                                             "emphasis": []}]}, p2, a2)
+                fits2, bad2 = cap_fn(a2, p2)
+                check(f"caption lines fit ({pname} #{li+1})",
+                      fits2, f"({bad2[:1]})" if bad2 else "")
     except Exception as e:
         check(f"QC sim ({type(e).__name__}: {str(e)[:200]})", False)
     # 7. Voice-tail fix: the xfade used to eat one transition overlap
@@ -758,7 +844,9 @@ def self_test():
                   and _calls8[0]["json"]["parameters"]
                   == {"width": 512, "height": 896}
                   and _calls8[0]["auth"] == "Bearer hf_test_token")
-            # --- HF on, landscape: 896x512; chain uses HF first ---
+            # --- HF on, landscape: 896x512; chain tries Gradio first,
+            # then HF (the stub has no requests.get, so Gradio fails
+            # and HF succeeds — the chain order is what matters) ---
             ns8b["_USED_IMAGE_HASHES"].clear()
             _calls8.clear()
             _prof8 = {"image_style": "3D Pixar style, dramatic lighting"}
@@ -766,10 +854,12 @@ def self_test():
                     "narration": "test narration here"}
             _res8 = ns8b["fetch_scene_image"](
                 0, _sc8, _prof8, False, 1920, 1080)
-            check("fetch_scene_image uses HF first (landscape 896x512)",
-                  os.path.exists(_res8) and len(_calls8) >= 1
-                  and "FLUX.1-schnell" in _calls8[0]["url"]
-                  and _calls8[0]["json"]["parameters"]
+            check("fetch_scene_image tries Gradio first, then HF "
+                  "(landscape 896x512)",
+                  os.path.exists(_res8) and len(_calls8) >= 2
+                  and "gradio_api/queue/join" in _calls8[0]["url"]
+                  and "FLUX.1-schnell" in _calls8[1]["url"]
+                  and _calls8[1]["json"]["parameters"]
                   == {"width": 896, "height": 512})
         finally:
             if _real_req is not None:
@@ -780,6 +870,227 @@ def self_test():
                 os.environ.pop(_k, None)
     except Exception as e:
         check(f"HF sim ({type(e).__name__}: {str(e)[:200]})", False)
+    # 9. Fail-loud + diagnostics (the 2026-12-08 lessons): a Groq
+    #    script failure must RAISE (never a stub video); an HF 403
+    #    permission error must name the token fix; a placeholder must
+    #    not draw the narration (that duplicated the captions).
+    try:
+        import types as _ty9
+        import tempfile as _tf9
+        tmp9 = _tf9.mkdtemp(prefix="failloud-sim-")
+        os.makedirs(os.path.join(tmp9, "img"), exist_ok=True)
+        # --- 9a. Groq fail-loud: stub groq_chat to always fail ---
+        p1 = open(os.path.join(HERE, "src", "bot_part1.py")).read()
+        p1defs = p1[:p1.index("PROFILE = get_profile(CHANNEL)")]
+        check("stub fallback scripts are gone (no _fallback_script)",
+              "def _fallback_script(" not in p1
+              and "def _fallback_chat_script(" not in p1)
+        check("generate_script raises after 3 failed attempts",
+              "raise RuntimeError(" in p1defs
+              and "aborting run" in p1defs)
+        ns9 = {"__name__": "failloud_sim", "OUT": tmp9,
+               "log": lambda m: None}
+        ns9["GROQ_API_KEY"] = "gsk_test_dummy"
+        exec(compile(p1defs, "bot_part1.py", "exec"), ns9)
+
+        def _always_fail(*a, **k):
+            raise RuntimeError(
+                "Groq 400: Failed to generate JSON. max completion "
+                "tokens reached before generating a valid document")
+        ns9["groq_chat"] = _always_fail
+        _rel9 = ns9["PROFILES"]["relationship-stories"]
+        _raised9 = False
+        try:
+            ns9["generate_script"]("test topic", _rel9, 50)
+        except RuntimeError as e:
+            _raised9 = "failed 3x" in str(e) and "stub" in str(e).lower()
+        check("Groq 3x failure raises (no stub video)", _raised9)
+        # --- 9b. HF 403 permission error names the token fix ---
+        p2b = open(os.path.join(HERE, "src", "bot_part2.py")).read()
+        _logs9 = []
+
+        class _Resp9:
+            def __init__(self):
+                self.status_code = 403
+                self.headers = {"content-type": "application/json"}
+                self.text = json.dumps({"error": "This authentication "
+                    "method does not have sufficient permissions to "
+                    "call Inference Providers on behalf of user X"})
+                self.content = self.text.encode()
+        _fake_req9 = _ty9.ModuleType("requests")
+        _fake_req9.post = lambda *a, **k: _Resp9()
+        _real_req9 = sys.modules.get("requests")
+        sys.modules["requests"] = _fake_req9
+        try:
+            os.environ["HF_TOKEN"] = "hf_test_token"
+            os.environ["HF_IMAGE_ENABLED"] = "1"
+            ns9b = {"__name__": "hf403_sim", "OUT": tmp9,
+                    "log": lambda m: _logs9.append(m)}
+            exec(compile(p2b, "bot_part2.py", "exec"), ns9b)
+            _ok9b = ns9b["hf_image"]("a house", os.path.join(
+                tmp9, "hf403.jpg"), vertical=True)
+            _joined9 = " ".join(_logs9)
+            check("HF 403 permission error names the token fix",
+                  _ok9b is False
+                  and "Inference Providers" in _joined9
+                  and "HF_TOKEN" in _joined9
+                  and "Access Tokens" in _joined9)
+            # --- 9c. placeholder draws a short label, not narration ---
+            _ph9 = os.path.join(tmp9, "ph.jpg")
+            ns9b["placeholder_image"](
+                _ph9, 1080, 1920,
+                text=("My mother-in-law sold my $500,000 house for "
+                      "$50,000 while I was on my honeymoon. ") * 2,
+                scene_idx=0)
+            from PIL import Image as _Im9
+            import numpy as _np9
+            _arr9 = _np9.asarray(_Im9.open(_ph9).convert("L"),
+                                 dtype=float)
+            # middle band (y 400-1400): the old card drew up to 6
+            # lines of white narration here (~4-6% bright pixels);
+            # the new card draws one short gold label (<2%).
+            _mid9 = _arr9[400:1400, :]
+            _bright9 = float((_mid9 > 200).mean())
+            check("placeholder draws a short label, not narration",
+                  os.path.exists(_ph9) and _bright9 < 0.02,
+                  f"(bright fraction in middle band: {_bright9:.4f})")
+        finally:
+            if _real_req9 is not None:
+                sys.modules["requests"] = _real_req9
+            else:
+                sys.modules.pop("requests", None)
+            for _k in ("HF_TOKEN", "HF_IMAGE_ENABLED"):
+                os.environ.pop(_k, None)
+    except Exception as e:
+        check(f"fail-loud sim ({type(e).__name__}: {str(e)[:200]})",
+              False)
+    # 10. Gradio Space image path (the 2026-12-08 image fix): the
+    # public FLUX.1-schnell Space is the PRIMARY image source (no
+    # token, no Colab); it sends HF_TOKEN as a Bearer token when
+    # set (authenticated users get more ZeroGPU quota). Local SD
+    # is gone (user will not open Colab). Static + stubbed
+    # functional tests — no network, no GPU.
+    try:
+        import types as _ty10
+        import tempfile as _tf10
+        tmp10 = _tf10.mkdtemp(prefix="gradio-sim-")
+        os.makedirs(os.path.join(tmp10, "img"), exist_ok=True)
+        p2c = open(os.path.join(HERE, "src", "bot_part2.py")).read()
+        check("gradio_space_image exists, local SD is gone",
+              "def gradio_space_image(" in p2c
+              and "def local_sd_image(" not in p2c
+              and "local_sd" not in p2c)
+        _fetch10 = p2c[p2c.index("def fetch_scene_image"):]
+        check("fetch order is Gradio -> HF -> Perchance",
+              _fetch10.index("gradio_space_image(prompt")
+              < _fetch10.index("hf_image(prompt")
+              < _fetch10.index("perchance_image(prompt"))
+        check("gradio sends HF_TOKEN as Bearer when set",
+              'headers["Authorization"] = f"Bearer {HF_TOKEN}"' in p2c)
+        # functional: stubbed requests — fake SSE stream + download
+        from PIL import Image as _Im10
+        import io as _io10
+        _fj10 = _Im10.effect_noise((512, 896), 64).convert("RGB")
+        _buf10 = _io10.BytesIO()
+        _fj10.save(_buf10, "JPEG", quality=90)
+        _fb10 = _buf10.getvalue()
+        assert len(_fb10) > 15000
+        _file_url10 = ("https://black-forest-labs-flux-1-schnell.hf.space"
+                       "/gradio_api/file=/tmp/gradio/x/image.webp")
+        _sse10 = [
+            'data: {"msg": "estimation", "rank": 0, "queue_size": 1}',
+            '',
+            'data: {"msg": "process_starts"}',
+            '',
+            'data: {"msg": "log", "log": "Waiting for a GPU to become available", "title": "ZeroGPU queue"}',
+            '',
+            'data: {"msg": "process_completed", "output": {"data": [[{"url": "'
+            + _file_url10 + '"}]]}, "success": true}',
+            '',
+            'data: {"msg": "close_stream"}',
+        ]
+
+        class _Resp10:
+            def __init__(self, status=200, content=b"", lines=None):
+                self.status_code = status
+                self.content = content
+                self.headers = {"content-type": "image/jpeg"}
+                self._lines = lines or []
+
+            def iter_lines(self, decode_unicode=False):
+                for ln in self._lines:
+                    yield ln if decode_unicode else ln.encode()
+        _calls10 = []
+
+        def _fake_post10(url, headers=None, json=None, timeout=None):
+            _calls10.append({"m": "POST", "url": url,
+                             "auth": (headers or {}).get("Authorization",
+                                                        "")})
+            return _Resp10(200, b'{"event_id": "test"}')
+
+        def _fake_get10(url, headers=None, params=None, stream=False,
+                        timeout=None):
+            _calls10.append({"m": "GET", "url": url,
+                             "auth": (headers or {}).get("Authorization",
+                                                        "")})
+            if "queue/data" in url:
+                return _Resp10(200, lines=_sse10)
+            return _Resp10(200, content=bytes(_fb10))
+        _fake_req10 = _ty10.ModuleType("requests")
+        _fake_req10.post = _fake_post10
+        _fake_req10.get = _fake_get10
+        _real_req10 = sys.modules.get("requests")
+        sys.modules["requests"] = _fake_req10
+        try:
+            os.environ["HF_TOKEN"] = "hf_test_token"
+            ns10 = {"__name__": "gradio_sim", "OUT": tmp10,
+                    "log": lambda m: None}
+            exec(compile(p2c, "bot_part2.py", "exec"), ns10)
+            _out10 = os.path.join(tmp10, "gradio.jpg")
+            _ok10 = ns10["gradio_space_image"](
+                "a red coffee maker", _out10, vertical=True, seed=42)
+            check("gradio_space_image returns a real image (stubbed "
+                  "SSE + download, Bearer token sent)",
+                  _ok10 and os.path.exists(_out10)
+                  and os.path.getsize(_out10) > 15000
+                  and _calls10[0]["url"].endswith("/gradio_api/queue/join")
+                  and _calls10[0]["auth"] == "Bearer hf_test_token")
+            # quota path: process_completed with an error -> False
+            _sse10q = [
+                'data: {"msg": "process_completed", "output": {"error": "You have exceeded your ZeroGPU quota (120s requested vs. 0s left)."}, "success": false}',
+            ]
+
+            def _fake_get10q(url, headers=None, params=None, stream=False,
+                             timeout=None):
+                if "queue/data" in url:
+                    return _Resp10(200, lines=_sse10q)
+                return _Resp10(200, content=b"")
+            _fake_req10.get = _fake_get10q
+            _ok10q = ns10["gradio_space_image"](
+                "a red coffee maker", os.path.join(tmp10, "q.jpg"),
+                vertical=True, seed=43)
+            check("gradio quota error returns False (no crash)",
+                  _ok10q is False)
+            # chain: with gradio stubbed to succeed, fetch uses it
+            _fake_req10.get = _fake_get10
+            _logs10 = []
+            ns10["log"] = lambda m: _logs10.append(m)
+            _prof10 = {"image_style": "3D Pixar style, dramatic lighting"}
+            _sc10 = {"image_prompt": "a red coffee maker",
+                     "narration": "test narration"}
+            _res10 = ns10["fetch_scene_image"](
+                0, _sc10, _prof10, True, 1080, 1920)
+            check("fetch_scene_image uses Gradio first (stubbed)",
+                  os.path.exists(_res10)
+                  and any("gradio-flux" in m for m in _logs10))
+        finally:
+            if _real_req10 is not None:
+                sys.modules["requests"] = _real_req10
+            else:
+                sys.modules.pop("requests", None)
+            os.environ.pop("HF_TOKEN", None)
+    except Exception as e:
+        check(f"gradio sim ({type(e).__name__}: {str(e)[:200]})", False)
     print(f"SELF-TEST: {'ALL PASS' if not fails else 'FAILED: ' + ', '.join(fails)}")
     return 0 if not fails else 1
 
