@@ -8,10 +8,30 @@ import os, json, re, time, math, random, subprocess, shlex, wave
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageEnhance, ImageFilter
 
-ANTON_TTF = os.path.expanduser("~/.fonts/Anton-Regular.ttf")
-DEJAVU_TTF = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
-DEJAVU_REG_TTF = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
-DEJAVU_SERIF_TTF = "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"
+def _find_font(*candidates):
+    for p in candidates:
+        if p and os.path.exists(p):
+            return p
+    return candidates[0]
+
+
+_TERMUX_TTF = os.path.join(os.environ.get("PREFIX", "/usr"), "share/fonts/TTF")
+ANTON_TTF = _find_font(
+    os.path.expanduser("~/.fonts/Anton-Regular.ttf"),
+    os.path.join(_TERMUX_TTF, "Anton-Regular.ttf"),
+)
+DEJAVU_TTF = _find_font(
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    os.path.join(_TERMUX_TTF, "DejaVuSans-Bold.ttf"),
+)
+DEJAVU_REG_TTF = _find_font(
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    os.path.join(_TERMUX_TTF, "DejaVuSans.ttf"),
+)
+DEJAVU_SERIF_TTF = _find_font(
+    "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf",
+    os.path.join(_TERMUX_TTF, "DejaVuSerif-Bold.ttf"),
+)
 
 def _ass_time(s):
     s = max(0.0, s)
@@ -41,11 +61,14 @@ _CAP_FONT_CACHE = {}
 def _cap_font(size):
     """Anton at the profile caption size (DejaVu Bold fallback)."""
     if size not in _CAP_FONT_CACHE:
-        try:
-            f = ImageFont.truetype(ANTON_TTF, size)
-        except Exception:
-            f = ImageFont.truetype(DEJAVU_TTF, size)
-        _CAP_FONT_CACHE[size] = f
+        f = None
+        for p in (ANTON_TTF, DEJAVU_TTF):
+            try:
+                f = ImageFont.truetype(p, size)
+                break
+            except Exception:
+                continue
+        _CAP_FONT_CACHE[size] = f or ImageFont.load_default()
     return _CAP_FONT_CACHE[size]
 
 _SERIF_FONT_CACHE = {}
@@ -53,11 +76,14 @@ _SERIF_FONT_CACHE = {}
 def _serif_font(size):
     """DejaVu Serif Bold (used for the POV bottom caption)."""
     if size not in _SERIF_FONT_CACHE:
-        try:
-            f = ImageFont.truetype(DEJAVU_SERIF_TTF, size)
-        except Exception:
-            f = ImageFont.truetype(DEJAVU_TTF, size)
-        _SERIF_FONT_CACHE[size] = f
+        f = None
+        for p in (DEJAVU_SERIF_TTF, DEJAVU_TTF):
+            try:
+                f = ImageFont.truetype(p, size)
+                break
+            except Exception:
+                continue
+        _SERIF_FONT_CACHE[size] = f or ImageFont.load_default()
     return _SERIF_FONT_CACHE[size]
 
 def _cap_max_width(prof):
@@ -567,10 +593,14 @@ def plan_shots(script, words, timings, prof):
                     shots.append(_mk_shot(
                         si, sc, cstart, w["end"] + 0.25, motions,
                         mi, last_motion, last_trans,
-                        # alternate full/detail crops so consecutive
-                        # shots from the SAME scene image don't look
-                        # identical (user, Dec 9: "repetitive frames").
-                        detail=(chunk_idx % 2 == 1),
+                        # ONE detail crop per scene, and only on the
+                        # SECOND shot — never the first (Problem B,
+                        # Dec 9 brief: every scene's FIRST shot is the
+                        # full wide establishing image; detail crops
+                        # are max 1 per scene and only later). The old
+                        # alternating crop put a detail on shots 2 AND
+                        # 4, so busy scenes repeated the same visual.
+                        detail=(chunk_idx == 1),
                         shake_times=_shake_times(chunk, cstart, emph),
                         pulse=(mi == 0), jumpcut=(chunk_idx > 0),
                         handheld=handheld, sfx_cycle=sfx_cycle))
@@ -583,7 +613,7 @@ def plan_shots(script, words, timings, prof):
                 shots.append(_mk_shot(
                     si, sc, cstart, chunk[-1]["end"] + 0.25, motions,
                     mi, last_motion, last_trans,
-                    detail=(chunk_idx % 2 == 1),
+                    detail=(chunk_idx == 1),
                     shake_times=_shake_times(chunk, cstart, emph),
                     pulse=(mi == 0), jumpcut=(chunk_idx > 0),
                     handheld=handheld, sfx_cycle=sfx_cycle))
@@ -593,8 +623,9 @@ def plan_shots(script, words, timings, prof):
                 last_trans = shots[-1]["transition"]
         else:
             # long-form: split the scene into ~max_shot_s chunks (a
-            # 50s scene becomes ~5x10s shots, alternating full/detail
-            # crops) — never hold one visual too long.
+            # 50s scene becomes ~5x10s shots) — never hold one visual
+            # too long. Max ONE detail crop per scene, on the second
+            # shot (Problem B rule); later shots stay full wide.
             dur = e0 - s0
             n = max(1, int(math.ceil(dur / prof["max_shot_s"])))
             for ci in range(n):
@@ -602,7 +633,7 @@ def plan_shots(script, words, timings, prof):
                 b = s0 + dur * (ci + 1) / n
                 shots.append(_mk_shot(si, sc, a, b, motions, mi,
                                       last_motion, last_trans,
-                                      detail=(ci % 2 == 1),
+                                      detail=(ci == 1),
                                       handheld=handheld))
                 mi += 1
                 last_motion = shots[-1]["motion"]

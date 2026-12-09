@@ -1074,6 +1074,7 @@ def self_test():
         # --- 9a. Groq fail-loud: stub groq_chat to always fail ---
         p1 = open(os.path.join(HERE, "src", "bot_part1.py")).read()
         p1defs = p1[:p1.index("PROFILE = get_profile(CHANNEL)")]
+        p1defs_test = p1defs.replace('OUT = "/content/mqbot"', f'OUT = {tmp9!r}')
         check("stub fallback scripts are gone (no _fallback_script)",
               "def _fallback_script(" not in p1
               and "def _fallback_chat_script(" not in p1)
@@ -1083,7 +1084,7 @@ def self_test():
         ns9 = {"__name__": "failloud_sim", "OUT": tmp9,
                "log": lambda m: None}
         ns9["GROQ_API_KEY"] = "gsk_test_dummy"
-        exec(compile(p1defs, "bot_part1.py", "exec"), ns9)
+        exec(compile(p1defs_test, "bot_part1.py", "exec"), ns9)
 
         def _always_fail(*a, **k):
             raise RuntimeError(
@@ -3226,6 +3227,107 @@ def self_test():
     except Exception as e:
         check(f"Dec 8 live-run fixes "
               f"({type(e).__name__}: {str(e)[:200]})", False)
+    # 22. Problem A (Dec 9 brief): Deepgram voiceover was FLAT — every
+    #     scene at one tempo. The fix varies energy per scene (hook
+    #     1.08x + 3 dB, twist 0.92x, last scene 1.05x, normal 1.0x)
+    #     with ffmpeg atempo + volume. Model and API call unchanged.
+    try:
+        _p1v = open(os.path.join(HERE, "src", "bot_part1.py")).read()
+        _dgv = _p1v[_p1v.find("DEEPGRAM_HOOK_SPEED ="):]
+        _dgv = _dgv[:_dgv.find("def _synth_deepgram(")]
+        _nsv = {}
+        exec(compile(_dgv, "bot_part1.py", "exec"), _nsv)
+        _fnv = _nsv["_deepgram_scene_energy"]
+        _hookv = _fnv(0, {}, 5)
+        _normv = _fnv(1, {}, 5)
+        _twistv = _fnv(2, {"twist": True}, 5)
+        _lastv = _fnv(4, {}, 5)
+        check("Deepgram per-scene energy (Problem A): hook 1.08x "
+              "+3 dB, twist 0.92x, last 1.05x, normal 1.0x",
+              abs(_hookv[0] - 1.08) < 1e-6
+              and abs(_hookv[1] - 3.0) < 1e-6
+              and abs(_twistv[0] - 0.92) < 1e-6 and _twistv[1] == 0.0
+              and abs(_lastv[0] - 1.05) < 1e-6
+              and _normv == (1.0, 0.0))
+        _sdv = _p1v[_p1v.find("def _synth_deepgram("):]
+        _sdv = _sdv[:_sdv.find("def _synth_kokoro(")]
+        check("Deepgram energy applied with ffmpeg atempo + volume "
+              "(model/API unchanged)",
+              "atempo={_sp:" in _sdv and "volume={_gain:" in _sdv
+              and '"https://api.deepgram.com/v1/speak"' in _sdv
+              and '"model": voice' in _sdv)
+    except Exception as e:
+        check(f"Deepgram per-scene energy ({type(e).__name__}: "
+              f"{str(e)[:160]})", False)
+    # 23. Problem B (Dec 9 brief): every scene's FIRST shot is the full
+    #     wide image; detail crops are max ONE per scene, only on a
+    #     later shot; a detail crop must never be mostly black (the old
+    #     index-based region could land on a dark corner).
+    try:
+        _p3b = open(os.path.join(HERE, "src", "bot_part3.py")).read()
+        _psb = _p3b[_p3b.find("def plan_shots("):]
+        _psb = _psb[:_psb.find("def _shake_times(")]
+        check("Problem B: detail crop only on shot 2 (max 1/scene, "
+              "first shot always full wide)",
+              "detail=(chunk_idx == 1)" in _psb
+              and "detail=(ci == 1)" in _psb
+              and "chunk_idx % 2" not in _psb
+              and "ci % 2" not in _psb)
+        from PIL import Image as _ImB, ImageEnhance as _EnB
+        _p2b = open(os.path.join(HERE, "src", "bot_part2.py")).read()
+        _dcb = _p2b[_p2b.find("def detail_crop("):]
+        _dcb = _dcb[:_dcb.find("# ---------- Perchance")]
+        _nsb = {"Image": _ImB, "ImageEnhance": _EnB}
+        exec(compile(_dcb, "bot_part2.py", "exec"), _nsb)
+        _, _rawb, _outb = (os.path.join(tmp9, "detail_raw.jpg"),
+                           os.path.join(tmp9, "detail_raw.jpg"),
+                           os.path.join(tmp9, "detail_out.jpg"))
+        _imb = _ImB.new("RGB", (600, 800), (10, 10, 10))
+        _pxb = _imb.load()
+        for _yy in range(400, 800):
+            for _xx in range(600):
+                _pxb[_xx, _yy] = (220, 200, 120)
+        _imb.save(_rawb)
+        _nsb["detail_crop"](_rawb, _outb, 300, 400, region="auto")
+        _lum = _ImB.open(_outb).convert("L").resize((24, 32))
+        _meanb = sum(_lum.getdata()) / float(24 * 32)
+        check("Problem B: detail crop avoids the black region "
+              "(auto picks the bright window)",
+              _meanb > 100.0, f"(mean luminance {_meanb:.0f})")
+    except Exception as e:
+        check(f"Problem B detail crops ({type(e).__name__}: "
+              f"{str(e)[:160]})", False)
+    # 24. Problem C (Dec 9 brief): Doctor Doom's GREEN HOOD was missing
+    #     in every frame. The hood + green cloak + silver armour must be
+    #     forced into every Doom image prompt (character description),
+    #     while the locked mask wording stays exactly the same.
+    try:
+        _p2c = open(os.path.join(HERE, "src", "bot_part2.py")).read()
+        _cpc = _p2c[_p2c.find("def clean_image_prompt("):]
+        _cpc = _cpc[:_cpc.find("def cover_crop(")]
+        _nsc = {}
+        exec(compile(_cpc, "bot_part2.py", "exec"), _nsc)
+        _doom = _nsc["clean_image_prompt"](
+            "Doctor Doom at Walmart", {"image_style": "3D comic"}, True)
+        _dl = _doom.lower()
+        check("Problem C: Doom prompt always has green hood + green "
+              "cloak + silver armour",
+              "green hood" in _dl and "green cloak" in _dl
+              and "silver armour" in _dl)
+        check("Problem C: Doom mask wording unchanged (locked metal "
+              "faceplate, not a white face)",
+              "angular gunmetal-silver steel faceplate" in _dl
+              and "glowing green eyes in narrow eye slits" in _dl
+              and "not a white face" in _dl
+              and "not a mannequin" in _dl)
+        _p1c = open(os.path.join(HERE, "src", "bot_part1.py")).read()
+        check("Problem C: script prompt describes the green hood + "
+              "cloak (not the old featureless mask)",
+              "GREEN HOOD and GREEN CLOAK over silver armour" in _p1c
+              and "Smooth featureless silver mask" not in _p1c)
+    except Exception as e:
+        check(f"Problem C Doom hood ({type(e).__name__}: "
+              f"{str(e)[:160]})", False)
     print(f"SELF-TEST: {'ALL PASS' if not fails else 'FAILED: ' + ', '.join(fails)}")
     return 0 if not fails else 1
 

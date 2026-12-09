@@ -152,10 +152,14 @@ PROFILES = {
         "question that makes people argue in comments + a 'Tomorrow, ...' "
         "tease naming the next absurd Short. NEVER say the word "
         "'subscribe' — use 'Don't miss it.' 6) Second person ('you'), "
-        "fast punchy lines, punch last in its line. 7) Doctor Doom's mask: "
-        "NEVER describe facial expressions — head angle, eye slits, posture "
-        "and gestures only. Smooth featureless silver mask, no mouth, no "
-        "teeth, no lips. 8) Visual jokes: setup and payoff are separate "
+        "fast punchy lines, punch last in its line. 7) Doctor Doom ALWAYS "
+        "wears his GREEN HOOD and GREEN CLOAK over silver armour, with an "
+        "angular gunmetal-silver steel faceplate (riveted, menacing, "
+        "metallic shine) and glowing green eyes in narrow slits — put "
+        "'green hood and green cloak' in EVERY Doom image prompt. NEVER "
+        "describe facial expressions — head angle, eye slits, posture and "
+        "gestures only. No mouth, no teeth, no lips, never a white face, "
+        "never smooth skin. 8) Visual jokes: setup and payoff are separate "
         "shots. 9) Continuity: same props, locations, proportions, designs "
         "in every shot. 10) Never photorealistic in image prompts — "
         "stylized 3D comic-book only. 11) No text/words/signage in images. "
@@ -1772,7 +1776,7 @@ SCRIPT_JSON_SPEC = """Return ONLY valid JSON, no markdown, no commentary:
  "hook_line": "first spoken line (the most absurd/shocking moment)",
  "scenes": [
    {"narration": "spoken line(s) for this scene",
-    "image_prompt": "detailed visual prompt for this scene that EXACTLY depicts what this scene's narration says — if the narration names a person/character, that character appears in the image; no generic visual that does not match the narration, no text in image. Put EVERYTHING in it: exact subject, action, DETAILED ENVIRONMENT AND BACKGROUND (a full rich scene — setting, props, atmosphere, depth — NEVER a simple portrait on a plain/empty background), lighting, mood, colours, composition, camera angle — long, specific and detailed, never short or generic",
+    "image_prompt": "detailed visual prompt for this scene that EXACTLY depicts what this scene's narration says — if the narration names a person/character, that character appears in the image; no generic visual that does not match the narration, no text in image. Put EVERYTHING in it: exact subject, action, setting, lighting, mood, colours, composition, camera angle — long, specific and detailed, never short or generic, with a DETAILED ENVIRONMENT AND BACKGROUND (a full rich scene with props, atmosphere, depth and layers — NEVER a simple portrait on a plain/empty background)",
     "emphasis": ["key", "words"],
     "transition": "fade|slide|whip|impact|push|pull",
     "sfx": "whoosh|pop|hit|tick|none",
@@ -2496,6 +2500,45 @@ def _synth_gtts(script, prof, out_mp3):
              for i, t in enumerate(toks)]
     return words, dur
 
+DEEPGRAM_HOOK_SPEED = 1.08   # hook: fast + loud (user, Dec 9)
+DEEPGRAM_HOOK_GAIN_DB = 3.0  # +3 dB: hook clearly louder than the rest
+DEEPGRAM_TWIST_SPEED = 0.92  # twist: slower, heavier delivery
+DEEPGRAM_LAST_SPEED = 1.05   # debate/tease: slightly faster
+
+
+def _deepgram_scene_energy(i, sc, n_scenes):
+    """Per-scene voice energy for Deepgram (Problem A, Dec 9 brief):
+    the Aura-2 voice sounded robotic because every scene was delivered
+    at one flat tempo. Hook = 1.08x + 3 dB (fast, loud), twist = 0.92x
+    (slow, weight), last scene = 1.05x (debate/tease energy), every
+    other scene = base 1.0x. Returns (speed, gain_db). Applied with
+    ffmpeg atempo + volume in _synth_deepgram — the Deepgram model and
+    API call stay exactly the same."""
+    if i == 0:
+        return DEEPGRAM_HOOK_SPEED, DEEPGRAM_HOOK_GAIN_DB
+    if sc.get("twist"):
+        return DEEPGRAM_TWIST_SPEED, 0.0
+    if n_scenes > 0 and i == n_scenes - 1:
+        return DEEPGRAM_LAST_SPEED, 0.0
+    return 1.0, 0.0
+
+
+def _audio_mean_db(path):
+    """Mean volume of an audio file (dB) via ffmpeg volumedetect —
+    used to verify the Deepgram energy fix objectively: the overall
+    mean must stay >= -25 dB and the hook must be louder than the
+    rest. Returns None if the measurement is unavailable."""
+    try:
+        r = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-i", path, "-af",
+             "volumedetect", "-f", "null", "-"],
+            capture_output=True, text=True)
+        m = re.search(r"mean_volume:\s*(-?[\d.]+) dB", r.stderr or "")
+        return float(m.group(1)) if m else None
+    except Exception:
+        return None
+
+
 def _synth_deepgram(script, prof, out_mp3):
     """PRIMARY voiceover: Deepgram Aura-2 TTS (API, natural human-like
     voice — user, Dec 9: 'Best Audio Krna ji natural lge suit kre niche
@@ -2514,6 +2557,7 @@ def _synth_deepgram(script, prof, out_mp3):
     tmpdir = os.path.join(os.path.dirname(out_mp3), "deepgram_chunks")
     os.makedirs(tmpdir, exist_ok=True)
     all_words, parts = [], []
+    scene_db = []
     offset = 0.0
     scenes = script.get("scenes") or []
     for i, sc in enumerate(scenes):
@@ -2536,9 +2580,31 @@ def _synth_deepgram(script, prof, out_mp3):
         except Exception as e:
             log(f"Deepgram scene {i} failed ({str(e)[:100]}) — skipping")
             continue
+        # PER-SCENE ENERGY (Problem A): apply atempo + volume with
+        # ffmpeg so the delivery is not flat. Every scene is normalised
+        # to the same PCM format first, so the final concat stays clean
+        # (no sample-rate jumps, no clicks at the joins).
+        _sp, _gain = _deepgram_scene_energy(i, sc, len(scenes))
+        _adj = os.path.join(tmpdir, f"scene_{i:02d}_energy.wav")
+        _rc = subprocess.run(
+            ["ffmpeg", "-y", "-v", "error", "-i", chunk,
+             "-filter:a", f"atempo={_sp:.3f},volume={_gain:.1f}dB",
+             "-ar", "24000", "-ac", "1", _adj],
+            capture_output=True)
+        if (_rc.returncode == 0 and os.path.exists(_adj)
+                and os.path.getsize(_adj) > 0):
+            chunk = _adj
+            log(f"Deepgram scene {i}: energy {_sp:.2f}x "
+                f"{_gain:+.1f} dB")
+        else:
+            log(f"Deepgram scene {i}: energy filter failed "
+                f"(rc={_rc.returncode}) — raw voice kept")
         d = ffprobe_duration(chunk)
         if not d or d <= 0:
             continue
+        _db = _audio_mean_db(chunk)
+        if _db is not None:
+            scene_db.append((i, _db))
         toks = nar.split()
         per = d / max(len(toks), 1)
         for j, tok in enumerate(toks):
@@ -2548,6 +2614,22 @@ def _synth_deepgram(script, prof, out_mp3):
         offset += d
     if not parts:
         raise RuntimeError("Deepgram produced no audio at all")
+    if scene_db:
+        _all_db = [db for _i, db in scene_db]
+        _mean_db = sum(_all_db) / len(_all_db)
+        _hook_db = scene_db[0][1]
+        _rest_db = [db for i, db in scene_db if i != 0]
+        _rest_mean = (sum(_rest_db) / len(_rest_db)
+                      if _rest_db else _hook_db)
+        log(f"Deepgram energy check: mean {_mean_db:.1f} dB "
+            f"(target >= -25), hook {_hook_db:.1f} dB vs rest "
+            f"{_rest_mean:.1f} dB")
+        if _mean_db < -25.0:
+            log("WARNING: Deepgram voice mean below -25 dB — "
+                "raise the voice gain before upload.")
+        if _rest_db and _hook_db <= _rest_mean:
+            log("WARNING: hook is not louder than the rest of the "
+                "voice — check the per-scene energy filter.")
     lst = os.path.join(tmpdir, "concat.txt")
     with open(lst, "w") as f:
         for p in parts:
@@ -3126,12 +3208,20 @@ def clean_image_prompt(prompt, prof, vertical):
         # smooth skin, NEVER a mannequin. No mouth/teeth/lips; narrow eye
         # slits only; head angle and posture tell the emotion, never a
         # facial expression.
-        p += (", iconic Doctor Doom metal mask: angular gunmetal-silver "
-              "steel faceplate, riveted, menacing, metallic shine, glowing "
-              "green eyes in narrow eye slits, NOT a white face, NOT smooth "
-              "skin, NOT a mannequin, no mouth, no teeth, no lips, head "
-              "angle and posture telling the emotion, never a facial "
-              "expression")
+        # Problem C (Dec 9 brief): the green hood was missing in every
+        # frame. The hood + cloak + silver armour are part of the
+        # CHARACTER DESCRIPTION (not just a style suffix), so they are
+        # forced into every Doom image prompt. Mask wording stays the
+        # locked one: angular gunmetal-silver steel faceplate, riveted,
+        # menacing, metallic shine, glowing green eyes in narrow slits.
+        p += (", iconic Doctor Doom ALWAYS wears his GREEN HOOD and GREEN "
+              "CLOAK over silver armour: green hood pulled over the head, "
+              "long green cloak draped over silver-armoured shoulders, "
+              "angular gunmetal-silver steel faceplate, riveted, menacing, "
+              "metallic shine, glowing green eyes in narrow eye slits, "
+              "NOT a white face, NOT smooth skin, NOT a mannequin, no "
+              "mouth, no teeth, no lips, head angle and posture telling "
+              "the emotion, never a facial expression")
     p += ", " + prof["image_style"]
     # DETAILED ENVIRONMENT (user, Dec 9: "visuals detailed, simple photo
     # nhi, background environment sab kuch ho"): every image must be a
@@ -3185,21 +3275,45 @@ def cover_crop(in_path, out_path, w, h):
     im.save(out_path, "JPEG", quality=88)
     return out_path
 
-def detail_crop(in_path, out_path, w, h, region="top"):
-    """A second, different crop of the same image (for long scenes)."""
+def detail_crop(in_path, out_path, w, h, region="auto"):
+    """A second, different crop of the same image (for later shots).
+
+    Problem B (Dec 9 brief): a detail crop must NEVER be mostly black.
+    The old code picked top/bottom/left/right from the scene index and
+    could land on a dark corner, shipping a nearly-black frame. `auto`
+    now scores every candidate window (top, bottom, left, right,
+    centre) and keeps the BRIGHTEST one, so the detail always shows
+    readable subject/environment instead of a black patch."""
     im = Image.open(in_path).convert("RGB")
     iw, ih = im.size
     scale = max(w / iw, h / ih) * 1.25
     nw, nh = int(iw * scale + 0.5), int(ih * scale + 0.5)
     im = im.resize((nw, nh), Image.LANCZOS)
     if region == "top":
-        x, y = (nw - w) // 2, 0
+        candidates = [((nw - w) // 2, 0)]
     elif region == "bottom":
-        x, y = (nw - w) // 2, nh - h
+        candidates = [((nw - w) // 2, nh - h)]
     elif region == "left":
-        x, y = 0, (nh - h) // 2
+        candidates = [(0, (nh - h) // 2)]
+    elif region == "right":
+        candidates = [(nw - w, (nh - h) // 2)]
     else:
-        x, y = nw - w, (nh - h) // 2
+        candidates = [
+            ((nw - w) // 2, 0),
+            ((nw - w) // 2, nh - h),
+            (0, (nh - h) // 2),
+            (nw - w, (nh - h) // 2),
+            ((nw - w) // 2, (nh - h) // 2),
+        ]
+    x, y = candidates[0]
+    if len(candidates) > 1:
+        best_lum = -1.0
+        for cx, cy in candidates:
+            tile = im.crop((cx, cy, cx + w, cy + h)).convert("L")
+            tile = tile.resize((24, 40))
+            lum = sum(tile.getdata()) / float(24 * 40)
+            if lum > best_lum:
+                best_lum, (x, y) = lum, (cx, cy)
     im = im.crop((x, y, x + w, y + h))
     im = ImageEnhance.Color(im).enhance(1.05)
     im.save(out_path, "JPEG", quality=88)
@@ -4084,8 +4198,7 @@ def fetch_scene_image(idx, scene, prof, vertical, target_w, target_h,
         _PLACEHOLDER_SCENES.remove(idx)
     cover_crop(raw, final, target_w, target_h)
     detail_crop(raw, f"{IMG_DIR}/scene_{idx:02d}_detail.jpg",
-                target_w, target_h,
-                region=["top", "bottom", "left", "right"][idx % 4])
+                target_w, target_h, region="auto")
     log(f"  Scene {idx}: image via {how}")
     return final
 
@@ -5716,10 +5829,30 @@ import os, json, re, time, math, random, subprocess, shlex, wave
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageEnhance, ImageFilter
 
-ANTON_TTF = os.path.expanduser("~/.fonts/Anton-Regular.ttf")
-DEJAVU_TTF = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
-DEJAVU_REG_TTF = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
-DEJAVU_SERIF_TTF = "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"
+def _find_font(*candidates):
+    for p in candidates:
+        if p and os.path.exists(p):
+            return p
+    return candidates[0]
+
+
+_TERMUX_TTF = os.path.join(os.environ.get("PREFIX", "/usr"), "share/fonts/TTF")
+ANTON_TTF = _find_font(
+    os.path.expanduser("~/.fonts/Anton-Regular.ttf"),
+    os.path.join(_TERMUX_TTF, "Anton-Regular.ttf"),
+)
+DEJAVU_TTF = _find_font(
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    os.path.join(_TERMUX_TTF, "DejaVuSans-Bold.ttf"),
+)
+DEJAVU_REG_TTF = _find_font(
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    os.path.join(_TERMUX_TTF, "DejaVuSans.ttf"),
+)
+DEJAVU_SERIF_TTF = _find_font(
+    "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf",
+    os.path.join(_TERMUX_TTF, "DejaVuSerif-Bold.ttf"),
+)
 
 def _ass_time(s):
     s = max(0.0, s)
@@ -5749,11 +5882,14 @@ _CAP_FONT_CACHE = {}
 def _cap_font(size):
     """Anton at the profile caption size (DejaVu Bold fallback)."""
     if size not in _CAP_FONT_CACHE:
-        try:
-            f = ImageFont.truetype(ANTON_TTF, size)
-        except Exception:
-            f = ImageFont.truetype(DEJAVU_TTF, size)
-        _CAP_FONT_CACHE[size] = f
+        f = None
+        for p in (ANTON_TTF, DEJAVU_TTF):
+            try:
+                f = ImageFont.truetype(p, size)
+                break
+            except Exception:
+                continue
+        _CAP_FONT_CACHE[size] = f or ImageFont.load_default()
     return _CAP_FONT_CACHE[size]
 
 _SERIF_FONT_CACHE = {}
@@ -5761,11 +5897,14 @@ _SERIF_FONT_CACHE = {}
 def _serif_font(size):
     """DejaVu Serif Bold (used for the POV bottom caption)."""
     if size not in _SERIF_FONT_CACHE:
-        try:
-            f = ImageFont.truetype(DEJAVU_SERIF_TTF, size)
-        except Exception:
-            f = ImageFont.truetype(DEJAVU_TTF, size)
-        _SERIF_FONT_CACHE[size] = f
+        f = None
+        for p in (DEJAVU_SERIF_TTF, DEJAVU_TTF):
+            try:
+                f = ImageFont.truetype(p, size)
+                break
+            except Exception:
+                continue
+        _SERIF_FONT_CACHE[size] = f or ImageFont.load_default()
     return _SERIF_FONT_CACHE[size]
 
 def _cap_max_width(prof):
@@ -6275,10 +6414,14 @@ def plan_shots(script, words, timings, prof):
                     shots.append(_mk_shot(
                         si, sc, cstart, w["end"] + 0.25, motions,
                         mi, last_motion, last_trans,
-                        # alternate full/detail crops so consecutive
-                        # shots from the SAME scene image don't look
-                        # identical (user, Dec 9: "repetitive frames").
-                        detail=(chunk_idx % 2 == 1),
+                        # ONE detail crop per scene, and only on the
+                        # SECOND shot — never the first (Problem B,
+                        # Dec 9 brief: every scene's FIRST shot is the
+                        # full wide establishing image; detail crops
+                        # are max 1 per scene and only later). The old
+                        # alternating crop put a detail on shots 2 AND
+                        # 4, so busy scenes repeated the same visual.
+                        detail=(chunk_idx == 1),
                         shake_times=_shake_times(chunk, cstart, emph),
                         pulse=(mi == 0), jumpcut=(chunk_idx > 0),
                         handheld=handheld, sfx_cycle=sfx_cycle))
@@ -6291,7 +6434,7 @@ def plan_shots(script, words, timings, prof):
                 shots.append(_mk_shot(
                     si, sc, cstart, chunk[-1]["end"] + 0.25, motions,
                     mi, last_motion, last_trans,
-                    detail=(chunk_idx % 2 == 1),
+                    detail=(chunk_idx == 1),
                     shake_times=_shake_times(chunk, cstart, emph),
                     pulse=(mi == 0), jumpcut=(chunk_idx > 0),
                     handheld=handheld, sfx_cycle=sfx_cycle))
@@ -6301,8 +6444,9 @@ def plan_shots(script, words, timings, prof):
                 last_trans = shots[-1]["transition"]
         else:
             # long-form: split the scene into ~max_shot_s chunks (a
-            # 50s scene becomes ~5x10s shots, alternating full/detail
-            # crops) — never hold one visual too long.
+            # 50s scene becomes ~5x10s shots) — never hold one visual
+            # too long. Max ONE detail crop per scene, on the second
+            # shot (Problem B rule); later shots stay full wide.
             dur = e0 - s0
             n = max(1, int(math.ceil(dur / prof["max_shot_s"])))
             for ci in range(n):
@@ -6310,7 +6454,7 @@ def plan_shots(script, words, timings, prof):
                 b = s0 + dur * (ci + 1) / n
                 shots.append(_mk_shot(si, sc, a, b, motions, mi,
                                       last_motion, last_trans,
-                                      detail=(ci % 2 == 1),
+                                      detail=(ci == 1),
                                       handheld=handheld))
                 mi += 1
                 last_motion = shots[-1]["motion"]

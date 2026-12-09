@@ -152,10 +152,14 @@ PROFILES = {
         "question that makes people argue in comments + a 'Tomorrow, ...' "
         "tease naming the next absurd Short. NEVER say the word "
         "'subscribe' — use 'Don't miss it.' 6) Second person ('you'), "
-        "fast punchy lines, punch last in its line. 7) Doctor Doom's mask: "
-        "NEVER describe facial expressions — head angle, eye slits, posture "
-        "and gestures only. Smooth featureless silver mask, no mouth, no "
-        "teeth, no lips. 8) Visual jokes: setup and payoff are separate "
+        "fast punchy lines, punch last in its line. 7) Doctor Doom ALWAYS "
+        "wears his GREEN HOOD and GREEN CLOAK over silver armour, with an "
+        "angular gunmetal-silver steel faceplate (riveted, menacing, "
+        "metallic shine) and glowing green eyes in narrow slits — put "
+        "'green hood and green cloak' in EVERY Doom image prompt. NEVER "
+        "describe facial expressions — head angle, eye slits, posture and "
+        "gestures only. No mouth, no teeth, no lips, never a white face, "
+        "never smooth skin. 8) Visual jokes: setup and payoff are separate "
         "shots. 9) Continuity: same props, locations, proportions, designs "
         "in every shot. 10) Never photorealistic in image prompts — "
         "stylized 3D comic-book only. 11) No text/words/signage in images. "
@@ -1772,7 +1776,7 @@ SCRIPT_JSON_SPEC = """Return ONLY valid JSON, no markdown, no commentary:
  "hook_line": "first spoken line (the most absurd/shocking moment)",
  "scenes": [
    {"narration": "spoken line(s) for this scene",
-    "image_prompt": "detailed visual prompt for this scene that EXACTLY depicts what this scene's narration says — if the narration names a person/character, that character appears in the image; no generic visual that does not match the narration, no text in image. Put EVERYTHING in it: exact subject, action, DETAILED ENVIRONMENT AND BACKGROUND (a full rich scene — setting, props, atmosphere, depth — NEVER a simple portrait on a plain/empty background), lighting, mood, colours, composition, camera angle — long, specific and detailed, never short or generic",
+    "image_prompt": "detailed visual prompt for this scene that EXACTLY depicts what this scene's narration says — if the narration names a person/character, that character appears in the image; no generic visual that does not match the narration, no text in image. Put EVERYTHING in it: exact subject, action, setting, lighting, mood, colours, composition, camera angle — long, specific and detailed, never short or generic, with a DETAILED ENVIRONMENT AND BACKGROUND (a full rich scene with props, atmosphere, depth and layers — NEVER a simple portrait on a plain/empty background)",
     "emphasis": ["key", "words"],
     "transition": "fade|slide|whip|impact|push|pull",
     "sfx": "whoosh|pop|hit|tick|none",
@@ -2496,6 +2500,45 @@ def _synth_gtts(script, prof, out_mp3):
              for i, t in enumerate(toks)]
     return words, dur
 
+DEEPGRAM_HOOK_SPEED = 1.08   # hook: fast + loud (user, Dec 9)
+DEEPGRAM_HOOK_GAIN_DB = 3.0  # +3 dB: hook clearly louder than the rest
+DEEPGRAM_TWIST_SPEED = 0.92  # twist: slower, heavier delivery
+DEEPGRAM_LAST_SPEED = 1.05   # debate/tease: slightly faster
+
+
+def _deepgram_scene_energy(i, sc, n_scenes):
+    """Per-scene voice energy for Deepgram (Problem A, Dec 9 brief):
+    the Aura-2 voice sounded robotic because every scene was delivered
+    at one flat tempo. Hook = 1.08x + 3 dB (fast, loud), twist = 0.92x
+    (slow, weight), last scene = 1.05x (debate/tease energy), every
+    other scene = base 1.0x. Returns (speed, gain_db). Applied with
+    ffmpeg atempo + volume in _synth_deepgram — the Deepgram model and
+    API call stay exactly the same."""
+    if i == 0:
+        return DEEPGRAM_HOOK_SPEED, DEEPGRAM_HOOK_GAIN_DB
+    if sc.get("twist"):
+        return DEEPGRAM_TWIST_SPEED, 0.0
+    if n_scenes > 0 and i == n_scenes - 1:
+        return DEEPGRAM_LAST_SPEED, 0.0
+    return 1.0, 0.0
+
+
+def _audio_mean_db(path):
+    """Mean volume of an audio file (dB) via ffmpeg volumedetect —
+    used to verify the Deepgram energy fix objectively: the overall
+    mean must stay >= -25 dB and the hook must be louder than the
+    rest. Returns None if the measurement is unavailable."""
+    try:
+        r = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-i", path, "-af",
+             "volumedetect", "-f", "null", "-"],
+            capture_output=True, text=True)
+        m = re.search(r"mean_volume:\s*(-?[\d.]+) dB", r.stderr or "")
+        return float(m.group(1)) if m else None
+    except Exception:
+        return None
+
+
 def _synth_deepgram(script, prof, out_mp3):
     """PRIMARY voiceover: Deepgram Aura-2 TTS (API, natural human-like
     voice — user, Dec 9: 'Best Audio Krna ji natural lge suit kre niche
@@ -2514,6 +2557,7 @@ def _synth_deepgram(script, prof, out_mp3):
     tmpdir = os.path.join(os.path.dirname(out_mp3), "deepgram_chunks")
     os.makedirs(tmpdir, exist_ok=True)
     all_words, parts = [], []
+    scene_db = []
     offset = 0.0
     scenes = script.get("scenes") or []
     for i, sc in enumerate(scenes):
@@ -2536,9 +2580,31 @@ def _synth_deepgram(script, prof, out_mp3):
         except Exception as e:
             log(f"Deepgram scene {i} failed ({str(e)[:100]}) — skipping")
             continue
+        # PER-SCENE ENERGY (Problem A): apply atempo + volume with
+        # ffmpeg so the delivery is not flat. Every scene is normalised
+        # to the same PCM format first, so the final concat stays clean
+        # (no sample-rate jumps, no clicks at the joins).
+        _sp, _gain = _deepgram_scene_energy(i, sc, len(scenes))
+        _adj = os.path.join(tmpdir, f"scene_{i:02d}_energy.wav")
+        _rc = subprocess.run(
+            ["ffmpeg", "-y", "-v", "error", "-i", chunk,
+             "-filter:a", f"atempo={_sp:.3f},volume={_gain:.1f}dB",
+             "-ar", "24000", "-ac", "1", _adj],
+            capture_output=True)
+        if (_rc.returncode == 0 and os.path.exists(_adj)
+                and os.path.getsize(_adj) > 0):
+            chunk = _adj
+            log(f"Deepgram scene {i}: energy {_sp:.2f}x "
+                f"{_gain:+.1f} dB")
+        else:
+            log(f"Deepgram scene {i}: energy filter failed "
+                f"(rc={_rc.returncode}) — raw voice kept")
         d = ffprobe_duration(chunk)
         if not d or d <= 0:
             continue
+        _db = _audio_mean_db(chunk)
+        if _db is not None:
+            scene_db.append((i, _db))
         toks = nar.split()
         per = d / max(len(toks), 1)
         for j, tok in enumerate(toks):
@@ -2548,6 +2614,22 @@ def _synth_deepgram(script, prof, out_mp3):
         offset += d
     if not parts:
         raise RuntimeError("Deepgram produced no audio at all")
+    if scene_db:
+        _all_db = [db for _i, db in scene_db]
+        _mean_db = sum(_all_db) / len(_all_db)
+        _hook_db = scene_db[0][1]
+        _rest_db = [db for i, db in scene_db if i != 0]
+        _rest_mean = (sum(_rest_db) / len(_rest_db)
+                      if _rest_db else _hook_db)
+        log(f"Deepgram energy check: mean {_mean_db:.1f} dB "
+            f"(target >= -25), hook {_hook_db:.1f} dB vs rest "
+            f"{_rest_mean:.1f} dB")
+        if _mean_db < -25.0:
+            log("WARNING: Deepgram voice mean below -25 dB — "
+                "raise the voice gain before upload.")
+        if _rest_db and _hook_db <= _rest_mean:
+            log("WARNING: hook is not louder than the rest of the "
+                "voice — check the per-scene energy filter.")
     lst = os.path.join(tmpdir, "concat.txt")
     with open(lst, "w") as f:
         for p in parts:
