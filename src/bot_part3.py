@@ -459,7 +459,12 @@ def build_overlays_ass(script, timings, prof, path):
 # (never repetitive zooming) and a different transition.
 # ============================================================
 MOTIONS_SHORTS = ["zin", "snap", "panl", "whip", "zout", "tilt",
-                  "panr", "diag", "hold", "zout", "snap", "panl"]
+                  "panr", "diag", "crash", "whip", "zout", "snap", "panl"]
+# NO "hold" in Shorts (user, Dec 9: "sbhi movements ekdm fast type,
+# modern editing sexy") — a still frame is boring; every Shorts shot
+# moves fast. "hold" stays only as the renderer's fallback for
+# unknown motions and for FV slow-burn (MOTIONS_FV has no hold either
+# — it uses zin/zout/panl, slow by design).
 # Motion variety (user, Dec 9: "same speed zoom in/out/side, ek hi
 # jaisi shake"): Shorts need FAST + VARIED motion, not one linear
 # 28% zoom. snap = fast punch-in (zoom done in 0.5s), whip = fast
@@ -527,6 +532,15 @@ def plan_shots(script, words, timings, prof):
         motions = MOTIONS_DIAGRAM
     else:
         motions = MOTIONS_SHORTS
+    # MOTION SHUFFLE (user, Dec 9: "movements eye catching, boring nhi,
+    # same nhi, side sidhe nhi"): the motion list cycled in FIXED order
+    # (zin, snap, panl, whip, zout, tilt, panr, diag, hold...) so EVERY
+    # video had the SAME motion sequence — predictable and boring. Shuffle
+    # per video so each video's movement order is fresh; _mk_shot still
+    # avoids repeating the last motion, so consecutive shots always differ.
+    _m = list(motions)
+    random.shuffle(_m)
+    motions = _m
     mi = 0
     last_motion = None
     last_trans = None
@@ -682,14 +696,19 @@ def render_shot(img, motion, dur, w, h, fps, out_path, slow=False,
     # continuous sinusoidal wobble on the window — the camera is a
     # phone held in a hand, so the frame never sits perfectly still.
     z = 0.16 if (slow and handheld) else (0.08 if slow else 0.28)
+    # FAST MODERN EDITING (user, Dec 9: "sbhi movements ekdm fast type,
+    # modern editing sexy"): Shorts motions complete FAST (0.5-0.6s)
+    # then hold — no slow linear drift. Slow (FV) keeps linear movement.
+    _f6 = f"min(1,on/(0.6*{fps}))" if not slow else f"on/{frames}"
+    _f5 = f"min(1,on/(0.5*{fps}))" if not slow else f"on/{frames}"
     if motion == "zin":
-        zs, xs, ys = f"1.0+{z}*on/{frames}", "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"
+        zs, xs, ys = f"1.0+{z}*{_f6}", "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"
     elif motion == "zout":
-        zs, xs, ys = f"{1 + z}-{z}*on/{frames}", "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"
+        zs, xs, ys = f"{1 + z}-{z}*{_f6}", "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"
     elif motion == "panl":
-        zs, xs, ys = f"{1 + z}", f"(iw-iw/zoom)*on/{frames}", "ih/2-(ih/zoom/2)"
+        zs, xs, ys = f"{1 + z}", f"(iw-iw/zoom)*{_f5}", "ih/2-(ih/zoom/2)"
     elif motion == "panr":
-        zs, xs, ys = f"{1 + z}", f"(iw-iw/zoom)*(1-on/{frames})", "ih/2-(ih/zoom/2)"
+        zs, xs, ys = f"{1 + z}", f"(iw-iw/zoom)*(1-{_f5})", "ih/2-(ih/zoom/2)"
     elif motion == "snap":
         # FAST PUNCH-IN: zoom completes in the first 0.5s, then holds.
         # Reads as a punch, not a slow drift (user, Dec 9: motion too
@@ -703,13 +722,19 @@ def render_shot(img, motion, dur, w, h, fps, out_path, slow=False,
         xs = f"(iw-iw/zoom)*min(1,on/(0.4*{fps}))"
         ys = "ih/2-(ih/zoom/2)"
     elif motion == "tilt":
-        # VERTICAL pan (top to bottom) — breaks the left/right monotony.
-        zs, xs, ys = f"{1 + z}", "iw/2-(iw/zoom/2)", f"(ih-ih/zoom)*on/{frames}"
+        # FAST VERTICAL SWEEP (user, Dec 9: eye-catching, not
+        # side-to-side): completes in the first 0.4s like whip, then holds.
+        zs, xs = f"{1 + z}", "iw/2-(iw/zoom/2)"
+        ys = f"(ih-ih/zoom)*min(1,on/(0.4*{fps}))"
     elif motion == "diag":
-        # DIAGONAL pan — x and y both travel, so the frame moves in 2D.
+        # DIAGONAL pan — fast (0.6s) for Shorts, linear for slow.
         zs = f"{1 + z}"
-        xs = f"(iw-iw/zoom)*on/{frames}"
-        ys = f"(ih-ih/zoom)*on/{frames}"
+        xs = f"(iw-iw/zoom)*{_f6}"
+        ys = f"(ih-ih/zoom)*{_f6}"
+    elif motion == "crash":
+        # CRASH ZOOM: very fast BIG punch-in (50% in 0.3s), then holds.
+        zs = f"1.0+0.50*min(1,on/(0.3*{fps}))"
+        xs, ys = "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"
     else:  # hold — almost still, tiny drift (deadpan hold where the joke needs it)
         zs, xs, ys = f"1.0+0.02*on/{frames}", "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"
     if handheld:
@@ -992,11 +1017,18 @@ def render_shot_pil(img, shot, dur, w, h, fps, out_path, slow=False,
             t = f / fps
             p = f / max(motion_frames - 1, 1)
             # --- base zoom + window position from motion ---
+            # FAST MODERN EDITING (user, Dec 9: "sbhi movements ekdm
+            # fast type, modern editing sexy"): EVERY Shorts motion
+            # completes FAST (0.5-0.6s) then holds — no slow linear
+            # drift across the whole shot. Slow (FV) keeps the linear
+            # full-shot movement (slow-burn is its niche).
+            _fp = (min(1.0, t / 0.6) if not slow else p)
+            _fp5 = (min(1.0, t / 0.5) if not slow else p)
             if motion == "zin":
-                z = 1.0 + z_base * p
+                z = 1.0 + z_base * _fp
                 left = top = None
             elif motion == "zout":
-                z = 1.0 + z_base * (1 - p)
+                z = 1.0 + z_base * (1 - _fp)
                 left = top = None
             elif motion == "panl":
                 z = 1.0 + z_base
@@ -1021,6 +1053,12 @@ def render_shot_pil(img, shot, dur, w, h, fps, out_path, slow=False,
             elif motion == "diag":
                 z = 1.0 + z_base
                 left = top = None
+            elif motion == "crash":
+                # CRASH ZOOM: very fast BIG punch-in (50% in 0.3s), then
+                # holds. The most eye-catching motion — a slam, not a drift.
+                # (user, Dec 9: movements eye-catching, not boring/same.)
+                z = 1.0 + 0.50 * min(1.0, t / 0.3)
+                left = top = None
             else:  # hold — almost still, tiny drift
                 z = 1.0 + 0.02 * p
                 left = top = None
@@ -1031,23 +1069,25 @@ def render_shot_pil(img, shot, dur, w, h, fps, out_path, slow=False,
                 z *= (1.0 + 0.12 * env)
             cw, ch = sw / z, sh / z
             if motion == "panl":
-                left = (sw - cw) * p
+                left = (sw - cw) * _fp5
                 top = (sh - ch) / 2
             elif motion == "panr":
-                left = (sw - cw) * (1 - p)
+                left = (sw - cw) * (1 - _fp5)
                 top = (sh - ch) / 2
             elif motion == "whip":
                 # fast sweep: pan completes in the first 0.4s, then holds.
                 left = (sw - cw) * min(1.0, t / 0.4)
                 top = (sh - ch) / 2
             elif motion == "tilt":
-                # vertical pan (top to bottom) — breaks left/right monotony.
+                # FAST VERTICAL SWEEP (user, Dec 9: eye-catching, not
+                # side-to-side, not boring): completes in the first 0.4s
+                # like whip, then holds. A vertical punch, not a slow drift.
                 left = (sw - cw) / 2
-                top = (sh - ch) * p
+                top = (sh - ch) * min(1.0, t / 0.4)
             elif motion == "diag":
-                # diagonal pan — x and y both travel.
-                left = (sw - cw) * p
-                top = (sh - ch) * p
+                # diagonal pan — fast (0.6s) for Shorts, linear for slow.
+                left = (sw - cw) * _fp
+                top = (sh - ch) * _fp
             else:
                 left = (sw - cw) / 2
                 top = (sh - ch) / 2
