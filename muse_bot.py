@@ -6675,14 +6675,29 @@ def render_shot_pil(img, shot, dur, w, h, fps, out_path, slow=False,
                 pw = t / 0.27
                 left -= ((1 - pw) ** 2) * 0.30 * cw
                 blur = 3.0 * (1 - pw)
-            # --- impact shake on emphasis beats (0.18s, decaying) ---
-            # Amplitude varies per beat (9-18px) so the shake doesn't
-            # feel identical every time (user, Dec 9: "ek hi jaisi shake").
+            # --- impact shake on emphasis beats (0.22s, decaying) ---
+            # ANIMATED SHAKE (user, Dec 9: "shakes bhi ho, animated,
+            # badiya type, 3D illustration ke saath sexy"): a DIRECTIONAL
+            # oscillating jolt (smooth fast sine, not random jitter) +
+            # a zoom kick, so it reads as a deliberate HIT. Amplitude
+            # 12-24px, decays over 0.22s. Random jitter felt like noise;
+            # a sine jolt + zoom kick feels like an impact.
             for ts in shake_times:
-                if ts <= t < ts + 0.18:
-                    amp = rng.uniform(9.0, 18.0) * (1 - (t - ts) / 0.18)
-                    left += rng.uniform(-amp, amp)
-                    top += rng.uniform(-amp, amp)
+                if ts <= t < ts + 0.22:
+                    _dt = t - ts
+                    _env = 1.0 - _dt / 0.22
+                    _amp = rng.uniform(12.0, 24.0) * _env
+                    _ph = _dt * 2 * math.pi * 14.0
+                    left += _amp * math.sin(_ph)
+                    top += _amp * 0.5 * math.cos(_ph)
+                    # zoom kick: shrink the crop window (zoom in) on the
+                    # hit, recentered so it punches toward the middle.
+                    _kick = 0.04 * _env
+                    _dcw, _dch = cw * _kick, ch * _kick
+                    cw -= _dcw
+                    ch -= _dch
+                    left += _dcw / 2
+                    top += _dch / 2
             # --- handheld wobble (POV raw footage): the camera is a
             # phone held in a hand — it never sits perfectly still.
             # Smooth breathing drift (sines at different periods) +
