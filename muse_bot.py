@@ -2998,10 +2998,20 @@ def _mark_used(url=None, path=None):
 def clean_image_prompt(prompt, prof, vertical):
     p = prompt.strip()
     if "Doom" in p or "Doctor Doom" in p:
-        # Doom mask rule: never describe facial expressions. Mask only.
-        p += (", smooth featureless silver mask faceplate, no mouth, "
-              "no teeth, no lips, narrow eye slits only, head angle and "
-              "posture telling the emotion, never a facial expression")
+        # Doom mask rule: the mask must read as DOOM's iconic METAL mask
+        # (user, Dec 9: "mask uska kaha h, lge to sahi") — the old wording
+        # ("smooth featureless silver mask") made Agnes render a WHITE
+        # mannequin face. Now: angular gunmetal-steel, riveted, menacing,
+        # metallic shine, glowing green eyes — NEVER a white face, NEVER
+        # smooth skin, NEVER a mannequin. No mouth/teeth/lips; narrow eye
+        # slits only; head angle and posture tell the emotion, never a
+        # facial expression.
+        p += (", iconic Doctor Doom metal mask: angular gunmetal-silver "
+              "steel faceplate, riveted, menacing, metallic shine, glowing "
+              "green eyes in narrow eye slits, NOT a white face, NOT smooth "
+              "skin, NOT a mannequin, no mouth, no teeth, no lips, head "
+              "angle and posture telling the emotion, never a facial "
+              "expression")
     p += ", " + prof["image_style"]
     # DETAILED ENVIRONMENT (user, Dec 9: "visuals detailed, simple photo
     # nhi, background environment sab kuch ho"): every image must be a
