@@ -845,6 +845,12 @@ def check_video(mp4, prof, expected_dur, requested_dur=None,
         check("duration >=80% of requested",
               dur >= 0.8 * requested_dur,
               f"({dur:.1f}s vs requested {requested_dur:.0f}s)")
+        # UPPER BOUND (Dec 9, user: match the Shorts niche length):
+        # a 30s request shipped a 54.5s video — the script ran long
+        # and nothing caught it. Over 120% of requested = fail loud.
+        check("duration <=120% of requested",
+              dur <= 1.2 * requested_dur,
+              f"({dur:.1f}s vs requested {requested_dur:.0f}s)")
     W, H = prof.get("width", 1080), prof.get("height", 1920)
     fps_want = prof.get("fps", 30)
     try:

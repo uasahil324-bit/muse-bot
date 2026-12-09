@@ -2092,6 +2092,12 @@ def generate_script(topic, prof, duration_s):
         # Per-profile sizing: most Shorts are ~30s / 165 wpm / 7 scenes.
         # "It Happened To Me" is 45-60s, ~110-130 words, 9-11 scenes.
         words = max(60, int(duration_s / 60 * prof.get("wpm", 165)))
+        # WORD CEILING (Dec 9): Groq overshoots the "about X words"
+        # target — a 30s WIO request came back ~147 words = 54.5s video
+        # (user: must match the Shorts niche length). The prompt states
+        # the hard max, and the post-gen check below fails loud if the
+        # model still overshoots (retry up to 3x, then the run fails).
+        max_words = int(duration_s * 3.2)
         nscenes = prof.get("n_scenes", 7)
         twist_note = (' Mark the big-twist scene with "twist": true '
                       'in its JSON (exactly one scene).'
@@ -2114,7 +2120,9 @@ def generate_script(topic, prof, duration_s):
                          if pov else "")
         hook_note = (f" {HOOK_FORMULA}" if (pov or fv_pov) else "")
         user = (f"Topic: {topic}\nTarget: a {duration_s}s vertical Short, "
-                f"about {words} spoken words total, {nscenes} scenes. "
+                f"about {words} spoken words total (NEVER more than "
+                f"{max_words} words — longer scripts make the video run "
+                f"over {duration_s}s and FAIL), {nscenes} scenes. "
                 f"First scene narration MUST be the hook line. Every "
                 f"scene ends with a mini-hook (open loop / question / "
                 f"twist) carrying the viewer to the next scene, and one "
@@ -2236,6 +2244,22 @@ def generate_script(topic, prof, duration_s):
                         sc.get("phone_mode") or "").strip().lower()
                         == "call" else "chat")
                     sc["caller"] = str(sc.get("caller") or "")[:20]
+            # WORD-COUNT CEILING (Dec 9, user: match the Shorts niche
+            # length): a 30s WIO request came back ~147 words = 54.5s
+            # video. The floor is duration_s*2.7; the ceiling is
+            # duration_s*3.2. Over it: fail loud so the script retries
+            # (up to 3x) instead of shipping an overlong video. Chat
+            # scripts have their own floor check above; long-form has
+            # no ceiling (it is meant to run long).
+            if kind == "shorts" and not prof.get("chat"):
+                _total_w = sum(
+                    len(str(sc.get("narration", "")).split())
+                    for sc in script.get("scenes", []))
+                _max_w = int(duration_s * 3.2)
+                if _total_w > _max_w:
+                    raise ValueError(
+                        f"too many words: {_total_w} > {_max_w} "
+                        f"for {duration_s}s")
             log(f"Script OK: {len(script['scenes'])} scenes, "
                 f"title: {script.get('title','')[:80]}")
             return script
@@ -5010,6 +5034,12 @@ def check_video(mp4, prof, expected_dur, requested_dur=None,
     if requested_dur:
         check("duration >=80% of requested",
               dur >= 0.8 * requested_dur,
+              f"({dur:.1f}s vs requested {requested_dur:.0f}s)")
+        # UPPER BOUND (Dec 9, user: match the Shorts niche length):
+        # a 30s request shipped a 54.5s video — the script ran long
+        # and nothing caught it. Over 120% of requested = fail loud.
+        check("duration <=120% of requested",
+              dur <= 1.2 * requested_dur,
               f"({dur:.1f}s vs requested {requested_dur:.0f}s)")
     W, H = prof.get("width", 1080), prof.get("height", 1920)
     fps_want = prof.get("fps", 30)
