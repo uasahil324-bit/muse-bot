@@ -310,6 +310,14 @@ PROFILES = {
     "max_shot_s": 12.0,           # if one scene runs longer, split its
                                    # visual (second crop / detail shot)
     "min_shot_s": 3.0,
+    "slow_pace": True,             # SLOW-BURN (user, Dec 9): FV Shorts are
+                                   # slow (3-5s shots), NOT frantic cuts.
+                                   # Exempts FV from the fast-pace check.
+    "sfx_cycle": ["drip", "creak", "stone", "heartbeat", "drone"],
+                                   # ATMOSPHERIC SFX ONLY (user, Dec 9):
+                                   # fast whoosh/pop SFX do NOT suit FV's
+                                   # slow dark vibe. Cuts get drip/creak/
+                                   # stone/heartbeat instead.
     "voice": "en-US-ChristopherNeural",
     "rate_pct": 0,                 # natural calm storytelling (vdc_5723-style)
     "hook_pitch": "+4%",
@@ -4733,7 +4741,15 @@ def check_shot_pace(shots, prof=None):
     med = float(np.median(durs)) if durs else 0.0
     mx = max(durs) if durs else 0.0
     is_long = bool((prof or {}).get("kind") == "longform")
-    med_lim, max_lim = (12.0, 14.0) if is_long else (3.0, 5.0)
+    slow = bool((prof or {}).get("slow_pace"))
+    if is_long:
+        med_lim, max_lim = 12.0, 14.0
+    elif slow:
+        # Forgotten Version: SLOW-BURN (user, Dec 9) — 3-5s shots, not
+        # frantic cuts. Median <= 5s, max <= 8s.
+        med_lim, max_lim = 5.0, 8.0
+    else:
+        med_lim, max_lim = 3.0, 5.0
     results.append(_res(
         "pace-plan (fast cuts, no lingering)",
         med <= med_lim and mx <= max_lim,
@@ -5963,7 +5979,13 @@ def build_overlays_ass(script, timings, prof, path):
 # Every shot gets DIFFERENT motion than the shot before it
 # (never repetitive zooming) and a different transition.
 # ============================================================
-MOTIONS_SHORTS = ["zin", "zout", "panl", "panr", "hold"]
+MOTIONS_SHORTS = ["zin", "snap", "panl", "whip", "zout", "tilt",
+                  "panr", "diag", "hold", "zout", "snap", "panl"]
+# Motion variety (user, Dec 9: "same speed zoom in/out/side, ek hi
+# jaisi shake"): Shorts need FAST + VARIED motion, not one linear
+# 28% zoom. snap = fast punch-in (zoom done in 0.5s), whip = fast
+# horizontal sweep (done in 0.4s), tilt = vertical pan, diag =
+# diagonal pan. zin/zout/panl/panr/hold stay as before.
 MOTIONS_DIAGRAM = ["zin", "zout", "panl", "panr"]  # Loss Leader
 # isometric diagrams: NO "hold" — the diagram must always be
 # travelling (layer reveals, zoom pulse, whip cuts). Fast + snappy
@@ -5993,7 +6015,20 @@ def _norm_word(w):
 
 def plan_shots(script, words, timings, prof):
     shots = []
+    # FV has pace_s=None (variable, long-form). In Shorts mode a pace of
+    # 0 means "cut after every 2 words" — 55 frantic cuts in 40s (user,
+    # Dec 9: FV is SLOW, fast SFX don't suit it). FV Shorts are
+    # SLOW-BURN (3-5s shots, profile min_shot_s=3.0). Use min_shot_s
+    # when pace_s is None, and never below 2.0s for Shorts.
     pace = prof.get("pace_s") or 0
+    if prof["kind"] == "shorts":
+        if pace <= 0:
+            pace = prof.get("min_shot_s") or 3.0
+        pace = max(pace, 2.0)
+    # Per-channel SFX cycle: FV gets atmospheric SFX only (drip/creak/
+    # stone/heartbeat/drone) — fast whoosh/pop do NOT suit its slow dark
+    # vibe (user, Dec 9). Other channels keep the punchy cycle.
+    sfx_cycle = prof.get("sfx_cycle") or SFX_CYCLE
     # POV raw-footage profiles (It Happened To Me / Forgotten
     # Version) get the handheld flag on EVERY shot — the camera is a
     # phone held in a hand, it never sits perfectly still. That
@@ -6001,7 +6036,11 @@ def plan_shots(script, words, timings, prof):
     # instead of stills (user direction, 2026-12-08: "still nhi lgne
     # chahiye footage lge asli ki pov se recorded h").
     handheld = bool(prof.get("pov_style") or prof.get("pov_hook"))
-    if prof["kind"] == "longform" and prof.get("pov_hook"):
+    if prof.get("slow_pace"):
+        # Forgotten Version: SLOW-BURN even in Shorts — no fast snap/
+        # whip, only calm zin/zout/panl (user, Dec 9: FV is slow).
+        motions = MOTIONS_FV
+    elif prof["kind"] == "longform" and prof.get("pov_hook"):
         motions = MOTIONS_FV_POV
     elif prof["kind"] == "longform":
         motions = MOTIONS_FV
@@ -6035,9 +6074,13 @@ def plan_shots(script, words, timings, prof):
                     shots.append(_mk_shot(
                         si, sc, cstart, w["end"] + 0.25, motions,
                         mi, last_motion, last_trans,
+                        # alternate full/detail crops so consecutive
+                        # shots from the SAME scene image don't look
+                        # identical (user, Dec 9: "repetitive frames").
+                        detail=(chunk_idx % 2 == 1),
                         shake_times=_shake_times(chunk, cstart, emph),
                         pulse=(mi == 0), jumpcut=(chunk_idx > 0),
-                        handheld=handheld))
+                        handheld=handheld, sfx_cycle=sfx_cycle))
                     mi += 1
                     chunk_idx += 1
                     last_motion = shots[-1]["motion"]
@@ -6047,9 +6090,10 @@ def plan_shots(script, words, timings, prof):
                 shots.append(_mk_shot(
                     si, sc, cstart, chunk[-1]["end"] + 0.25, motions,
                     mi, last_motion, last_trans,
+                    detail=(chunk_idx % 2 == 1),
                     shake_times=_shake_times(chunk, cstart, emph),
                     pulse=(mi == 0), jumpcut=(chunk_idx > 0),
-                    handheld=handheld))
+                    handheld=handheld, sfx_cycle=sfx_cycle))
                 mi += 1
                 chunk_idx += 1
                 last_motion = shots[-1]["motion"]
@@ -6109,7 +6153,7 @@ def _shake_times(chunk, cstart, emph):
 
 def _mk_shot(si, sc, start, end, motions, mi, last_motion, last_trans,
              detail=False, shake_times=None, pulse=False, jumpcut=False,
-             handheld=False):
+             handheld=False, sfx_cycle=None):
     motion = motions[mi % len(motions)]
     if motion == last_motion:
         motion = motions[(mi + 1) % len(motions)]
@@ -6124,7 +6168,10 @@ def _mk_shot(si, sc, start, end, motions, mi, last_motion, last_trans,
     sfx = (sc.get("sfx") or "").lower()
     if sfx not in ("whoosh", "pop", "hit", "tick",
                    "drip", "creak", "stone", "heartbeat", "drone", "ding"):
-        sfx = SFX_CYCLE[mi % len(SFX_CYCLE)]
+        # Per-channel cycle: FV gets atmospheric SFX (drip/creak/stone/
+        # heartbeat/drone), others get the punchy whoosh/pop cycle.
+        _cycle = sfx_cycle or SFX_CYCLE
+        sfx = _cycle[mi % len(_cycle)]
     return {"scene": si, "start": start, "end": end,
             "dur": max(0.5, end - start), "motion": motion,
             "transition": tr, "sfx": sfx, "detail": detail,
@@ -6164,6 +6211,26 @@ def render_shot(img, motion, dur, w, h, fps, out_path, slow=False,
         zs, xs, ys = f"{1 + z}", f"(iw-iw/zoom)*on/{frames}", "ih/2-(ih/zoom/2)"
     elif motion == "panr":
         zs, xs, ys = f"{1 + z}", f"(iw-iw/zoom)*(1-on/{frames})", "ih/2-(ih/zoom/2)"
+    elif motion == "snap":
+        # FAST PUNCH-IN: zoom completes in the first 0.5s, then holds.
+        # Reads as a punch, not a slow drift (user, Dec 9: motion too
+        # slow/monotonous). 40% zoom, done fast.
+        zs = f"1.0+0.40*min(1,on/(0.5*{fps}))"
+        xs, ys = "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"
+    elif motion == "whip":
+        # FAST WHIP-PAN: horizontal sweep completes in the first 0.4s,
+        # then holds. A whip, not a slow pan.
+        zs = f"{1 + z}"
+        xs = f"(iw-iw/zoom)*min(1,on/(0.4*{fps}))"
+        ys = "ih/2-(ih/zoom/2)"
+    elif motion == "tilt":
+        # VERTICAL pan (top to bottom) — breaks the left/right monotony.
+        zs, xs, ys = f"{1 + z}", "iw/2-(iw/zoom/2)", f"(ih-ih/zoom)*on/{frames}"
+    elif motion == "diag":
+        # DIAGONAL pan — x and y both travel, so the frame moves in 2D.
+        zs = f"{1 + z}"
+        xs = f"(iw-iw/zoom)*on/{frames}"
+        ys = f"(ih-ih/zoom)*on/{frames}"
     else:  # hold — almost still, tiny drift (deadpan hold where the joke needs it)
         zs, xs, ys = f"1.0+0.02*on/{frames}", "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"
     if handheld:

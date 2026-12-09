@@ -575,7 +575,15 @@ def check_shot_pace(shots, prof=None):
     med = float(np.median(durs)) if durs else 0.0
     mx = max(durs) if durs else 0.0
     is_long = bool((prof or {}).get("kind") == "longform")
-    med_lim, max_lim = (12.0, 14.0) if is_long else (3.0, 5.0)
+    slow = bool((prof or {}).get("slow_pace"))
+    if is_long:
+        med_lim, max_lim = 12.0, 14.0
+    elif slow:
+        # Forgotten Version: SLOW-BURN (user, Dec 9) — 3-5s shots, not
+        # frantic cuts. Median <= 5s, max <= 8s.
+        med_lim, max_lim = 5.0, 8.0
+    else:
+        med_lim, max_lim = 3.0, 5.0
     results.append(_res(
         "pace-plan (fast cuts, no lingering)",
         med <= med_lim and mx <= max_lim,

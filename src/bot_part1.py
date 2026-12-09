@@ -310,6 +310,14 @@ PROFILES = {
     "max_shot_s": 12.0,           # if one scene runs longer, split its
                                    # visual (second crop / detail shot)
     "min_shot_s": 3.0,
+    "slow_pace": True,             # SLOW-BURN (user, Dec 9): FV Shorts are
+                                   # slow (3-5s shots), NOT frantic cuts.
+                                   # Exempts FV from the fast-pace check.
+    "sfx_cycle": ["drip", "creak", "stone", "heartbeat", "drone"],
+                                   # ATMOSPHERIC SFX ONLY (user, Dec 9):
+                                   # fast whoosh/pop SFX do NOT suit FV's
+                                   # slow dark vibe. Cuts get drip/creak/
+                                   # stone/heartbeat instead.
     "voice": "en-US-ChristopherNeural",
     "rate_pct": 0,                 # natural calm storytelling (vdc_5723-style)
     "hook_pitch": "+4%",
