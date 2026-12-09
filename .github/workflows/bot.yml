@@ -259,6 +259,11 @@ jobs:
       # (no failure) and the bot runs with Agnes OFF (Cloudflare is
       # the source, exactly as before).
       AGNES_API_KEY: ${{ secrets.AGNES_API_KEY }}
+      # DEEPGRAM_API_KEY: Deepgram Aura-2 TTS (PRIMARY voiceover —
+      # natural human-like, per-scene, $200 free credit). If the secret
+      # does not exist, GitHub passes an empty string and the bot runs
+      # with Deepgram OFF (Edge -> Kokoro -> gTTS, exactly as before).
+      DEEPGRAM_API_KEY: ${{ secrets.DEEPGRAM_API_KEY }}
       CHANNEL: ${{ matrix.channel }}
       SLOT: ${{ matrix.slot }}
       TOPIC: ${{ needs.plan.outputs.topic }}

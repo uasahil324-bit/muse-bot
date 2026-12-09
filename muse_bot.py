@@ -114,6 +114,9 @@ PROFILES = {
     "voice": "en-US-ChristopherNeural",
     "rate_pct": 18,
     "kokoro_speed": 1.15,  # FAST fun energy (MAI_03-style pace)
+    "deepgram_voice": "aura-2-zeus-en",  # Deepgram Aura-2: powerful,
+    # commanding male voice — fits Doom/superhero, natural + emotional
+    # (user, Dec 9: best audio, natural, human touch, emotion)
     "hook_pitch": "+12%",
     "caption_font": "Anton",
     "caption_size": 96,
@@ -171,6 +174,8 @@ PROFILES = {
     "voice": "en-US-ChristopherNeural",
     "rate_pct": 8,
     "kokoro_speed": 1.05,  # documentary: clear, slightly brisk
+    "deepgram_voice": "aura-2-orion-en",  # Deepgram Aura-2: clear,
+    # authoritative male voice for business documentaries
     "hook_pitch": "+6%",
     "caption_font": "Anton",
     "caption_size": 84,
@@ -335,6 +340,8 @@ PROFILES = {
     "slow_pace": True,             # SLOW-BURN (user, Dec 9): FV Shorts are
                                    # slow (3-5s shots), NOT frantic cuts.
     "kokoro_speed": 0.95,  # SLOW calm mysterious storytelling
+    "deepgram_voice": "aura-2-arcas-en",  # Deepgram Aura-2: deeper,
+    # mysterious male voice for dark mythology storytelling
                                    # Exempts FV from the fast-pace check.
     "sfx_cycle": ["drip", "creak", "stone", "heartbeat", "drone"],
                                    # ATMOSPHERIC SFX ONLY (user, Dec 9):
@@ -871,6 +878,8 @@ PROFILES = {
                                    # script says narrator is male, the
                                    # male voice below is used instead.
     "kokoro_voice_male": "am_adam",  # verified real Kokoro-82M male
+    "deepgram_voice": "aura-2-thalia-en",  # Deepgram Aura-2: expressive
+    # female voice for relationship drama (US women 25-54 audience)
                                    # voice — used when the script's
                                    # narrator is male (story's "I" is
                                    # a man). Fallback: am_fenrir.
@@ -2487,6 +2496,77 @@ def _synth_gtts(script, prof, out_mp3):
              for i, t in enumerate(toks)]
     return words, dur
 
+def _synth_deepgram(script, prof, out_mp3):
+    """PRIMARY voiceover: Deepgram Aura-2 TTS (API, natural human-like
+    voice — user, Dec 9: 'Best Audio Krna ji natural lge suit kre niche
+    ke sath humanly touch ho emotion ho'). Per-scene calls so word
+    timings are exact per scene and the voice carries the scene's
+    emotion. Uses DEEPGRAM_API_KEY env (GitHub Secret). Voice comes
+    from the profile ('deepgram_voice', e.g. aura-2-zeus-en for WIO).
+    Raises RuntimeError if the key is missing or every scene fails —
+    the dispatcher then falls back to Edge -> Kokoro -> gTTS.
+    Returns (words, dur) with even-spaced per-scene word timings."""
+    import requests
+    key = os.environ.get("DEEPGRAM_API_KEY", "").strip()
+    if not key:
+        raise RuntimeError("DEEPGRAM_API_KEY not set")
+    voice = prof.get("deepgram_voice", "aura-2-zeus-en")
+    tmpdir = os.path.join(os.path.dirname(out_mp3), "deepgram_chunks")
+    os.makedirs(tmpdir, exist_ok=True)
+    all_words, parts = [], []
+    offset = 0.0
+    scenes = script.get("scenes") or []
+    for i, sc in enumerate(scenes):
+        nar = (sc.get("narration") or "").strip()
+        if not nar:
+            continue
+        chunk = os.path.join(tmpdir, f"scene_{i:02d}.mp3")
+        try:
+            r = requests.post(
+                "https://api.deepgram.com/v1/speak",
+                params={"model": voice, "encoding": "mp3"},
+                headers={"Authorization": f"Token {key}",
+                         "Content-Type": "application/json"},
+                json={"text": nar}, timeout=60)
+            if r.status_code != 200 or len(r.content) < 1000:
+                log(f"Deepgram scene {i}: HTTP {r.status_code} "
+                    f"({str(r.text)[:80]}) — skipping scene")
+                continue
+            open(chunk, "wb").write(r.content)
+        except Exception as e:
+            log(f"Deepgram scene {i} failed ({str(e)[:100]}) — skipping")
+            continue
+        d = ffprobe_duration(chunk)
+        if not d or d <= 0:
+            continue
+        toks = nar.split()
+        per = d / max(len(toks), 1)
+        for j, tok in enumerate(toks):
+            all_words.append({"text": tok, "start": offset + j * per,
+                              "end": offset + (j + 1) * per})
+        parts.append(chunk)
+        offset += d
+    if not parts:
+        raise RuntimeError("Deepgram produced no audio at all")
+    lst = os.path.join(tmpdir, "concat.txt")
+    with open(lst, "w") as f:
+        for p in parts:
+            f.write(f"file '{p}'\n")
+    r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat",
+                        "-safe", "0", "-i", lst, "-c", "copy", out_mp3])
+    if r.returncode != 0:
+        inputs = "".join(f' -i "{p}"' for p in parts)
+        filt = "".join(f"[{i}:a]" for i in range(len(parts)))
+        r2 = run(f'ffmpeg -y -v error {inputs} -filter_complex '
+                 f'"{filt}concat=n={len(parts)}:v=0:a=1[a]" -map "[a]" '
+                 f'"{out_mp3}"', check=False)
+        if r2.returncode != 0:
+            raise RuntimeError("Deepgram concat failed")
+    dur = ffprobe_duration(out_mp3)
+    log(f"Deepgram voice OK ({voice}): {len(all_words)} words, "
+        f"{dur:.1f}s ({len(parts)} scenes)")
+    return all_words, dur
+
 def _synth_kokoro(script, prof, out_mp3):
     """Middle fallback: Kokoro neural TTS (local model, no API key, no
     IP block — runs on Colab's CPU, so it works when Edge TTS is blocked
@@ -2756,6 +2836,22 @@ def synth_voice(script, prof, out_mp3):
                 "falling back to the standard chain...")
     ssml, scene_word_counts = build_ssml(script, prof)
     words = []
+    # 0) Deepgram Aura-2 TTS FIRST (PRIMARY — user, Dec 9: best audio,
+    #    natural, suits the niche, human touch, emotion). Natural
+    #    human-like voice, per-scene. Needs DEEPGRAM_API_KEY (GitHub
+    #    Secret, $200 free credit). If the key is missing or Deepgram
+    #    fails, fall through to Edge -> Kokoro -> gTTS.
+    if os.environ.get("DEEPGRAM_API_KEY", "").strip():
+        try:
+            words, _dg_dur = _synth_deepgram(script, prof, out_mp3)
+            if words:
+                log(f"Voice OK (Deepgram Aura-2): {len(words)} words, "
+                    f"{_dg_dur:.1f}s")
+                return words, _dg_dur
+        except Exception as e:
+            log(f"Deepgram voice failed ({str(e)[:120]}) — "
+                "falling back to Edge/Kokoro...")
+            words = []
     # 1) Full SSML, up to 3 attempts (Edge TTS is unofficial and can 403
     #    from Colab IPs — a retry often works).
     for attempt in range(3):
@@ -2810,8 +2906,9 @@ def synth_voice(script, prof, out_mp3):
             words = []
     if not words:
         raise RuntimeError(
-            "All voice engines failed (Edge TTS + Kokoro + gTTS). "
-            "Wait 2-3 minutes and re-run Part 1 only — do NOT re-run SETUP.")
+            "All voice engines failed (Deepgram + Edge TTS + Kokoro + "
+            "gTTS). Wait 2-3 minutes and re-run Part 1 only — do NOT "
+            "re-run SETUP.")
     dur = fallback_dur if fallback_dur else ffprobe_duration(out_mp3)
     log(f"Voice OK: {len(words)} words, {dur:.1f}s, "
         f"{os.path.getsize(out_mp3)//1024} KB")
