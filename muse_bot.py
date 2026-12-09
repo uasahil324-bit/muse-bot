@@ -6527,6 +6527,21 @@ def render_shot_pil(img, shot, dur, w, h, fps, out_path, slow=False,
                 z = 1.0 + z_base
                 left = None
                 top = None
+            elif motion == "snap":
+                # FAST PUNCH-IN: zoom completes in the first 0.5s,
+                # then holds. A punch, not a slow drift (user, Dec 9:
+                # motion too slow/monotonous). Must match render_shot.
+                z = 1.0 + 0.40 * min(1.0, t / 0.5)
+                left = top = None
+            elif motion == "whip":
+                z = 1.0 + z_base
+                left = top = None
+            elif motion == "tilt":
+                z = 1.0 + z_base
+                left = top = None
+            elif motion == "diag":
+                z = 1.0 + z_base
+                left = top = None
             else:  # hold — almost still, tiny drift
                 z = 1.0 + 0.02 * p
                 left = top = None
@@ -6542,6 +6557,18 @@ def render_shot_pil(img, shot, dur, w, h, fps, out_path, slow=False,
             elif motion == "panr":
                 left = (sw - cw) * (1 - p)
                 top = (sh - ch) / 2
+            elif motion == "whip":
+                # fast sweep: pan completes in the first 0.4s, then holds.
+                left = (sw - cw) * min(1.0, t / 0.4)
+                top = (sh - ch) / 2
+            elif motion == "tilt":
+                # vertical pan (top to bottom) — breaks left/right monotony.
+                left = (sw - cw) / 2
+                top = (sh - ch) * p
+            elif motion == "diag":
+                # diagonal pan — x and y both travel.
+                left = (sw - cw) * p
+                top = (sh - ch) * p
             else:
                 left = (sw - cw) / 2
                 top = (sh - ch) / 2
@@ -6552,9 +6579,11 @@ def render_shot_pil(img, shot, dur, w, h, fps, out_path, slow=False,
                 left -= ((1 - pw) ** 2) * 0.30 * cw
                 blur = 3.0 * (1 - pw)
             # --- impact shake on emphasis beats (0.18s, decaying) ---
+            # Amplitude varies per beat (9-18px) so the shake doesn't
+            # feel identical every time (user, Dec 9: "ek hi jaisi shake").
             for ts in shake_times:
                 if ts <= t < ts + 0.18:
-                    amp = 14.0 * (1 - (t - ts) / 0.18)
+                    amp = rng.uniform(9.0, 18.0) * (1 - (t - ts) / 0.18)
                     left += rng.uniform(-amp, amp)
                     top += rng.uniform(-amp, amp)
             # --- handheld wobble (POV raw footage): the camera is a
