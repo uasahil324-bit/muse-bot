@@ -993,6 +993,9 @@ def get_profile(channel):
                "forgotten-version": "the-forgotten-version",
                "chat-stories": "chat-stories", "chatstories": "chat-stories",
                "chat": "chat-stories",
+               "group-chat-tv": "chat-stories",
+               "groupchattv": "chat-stories",
+               "group-chat": "chat-stories",
                "relationship-stories": "relationship-stories",
                "relationshipstories": "relationship-stories",
                "relationship": "relationship-stories",
@@ -1450,6 +1453,201 @@ def _slot_pick(items):
     return random.choice(items)
 
 
+def _load_user_topics(channel):
+    """Sahil's own topic list (user_topics.json, next to topics.json).
+    He provides topics upfront so Shorts actually get made instead
+    of failing on auto-picked topics (Dec 9). Returns the list for
+    this channel (may be empty). Never raises."""
+    try:
+        import json as _json
+        import os as _os
+        _p = _os.path.join(_os.path.dirname(
+            _os.path.abspath(__file__)) if "__file__" in globals()
+            else ".", "user_topics.json")
+        if not _os.path.exists(_p):
+            _p = "user_topics.json"
+        with open(_p, encoding="utf-8") as _f:
+            _d = _json.load(_f)
+        _t = _d.get(channel) or []
+        return [str(x).strip() for x in _t if str(x).strip()]
+    except Exception:
+        return []
+
+
+# ============================================================
+# TOPIC SCORING — BREAKOUT GATE (spec: >= 40/100 to pass)
+# IMPORT-ORDER FIX (Dec 9 — Claude found it, verified live): this block
+# MUST be defined BEFORE pick_topic_auto is CALLED (bot_part1.py run
+# section). It used to live only in bot_selfcheck.py, which loads AFTER
+# part1 — so at call time score_topic did not exist, the NameError was
+# swallowed by try/except, every researched topic scored 0, and the bot
+# ALWAYS fell back to the weak bank. This block is defined TWICE
+# (here in bot_part1.py + src/bot_selfcheck.py) and the two copies MUST
+# stay identical: part1's copy serves the real run (defined before the
+# pick call), and selfcheck's copy serves the self-test sim (which execs
+# selfcheck standalone). If they diverge, the pick and the final check
+# score differently — the exact bug that killed the WIO run (pre-check
+# 45, final 30).
+# REGEX SCORING (Dec 9 — Claude): regexes handle hyphens and multi-word
+# names ("Spider-Man", "Captain America", "drive-thru") that word sets
+# split apart. Money stays +15 (spec value), NOT +30.
+# ============================================================
+_SHOCK_WORDS = {
+    "secret", "secrets", "hid", "hiding", "hidden", "stole", "stolen",
+    "banned", "exposed", "never", "crumbled", "collapsed", "scam",
+    "scammed", "betrayed", "betrayal", "sold", "fired", "ruined",
+    "destroyed", "lied", "lies", "cheated", "cheating", "arrested",
+    "fled", "empire", "billion", "million", "shocking", "insane",
+    "crazy", "impossible", "forbidden", "cursed", "haunted", "prison",
+    "court", "police", "revenge", "divorce", "affair", "caught",
+    "killed", "died", "dead", "broke", "broke.", "fled", "faked",
+    "fake", "fraud", "lost", "losing", "worst", "dark", "truth",
+    "untold", "nobody", "no one", "steals", "stealing", "stole",
+}
+_MONEY_RE = re.compile(
+    r"\$\s?[\d,]+|\d+\s?(billion|million|crore|lakh)|\d+\s?%"
+    r"|\d+\s?cents?|\d+[¢c]\b|\d{2,}\s?(views|subscribers|followers)")
+_VAGUE_WORDS = {"things", "stuff", "some", "maybe", "possibly",
+                "various", "interesting", "nice", "good", "great"}
+# Famous/powerful characters (regex: handles "Spider-Man", "Captain
+# America", "the Flash" as single matches — word sets split them).
+_FAMOUS_RE = re.compile(
+    r"\b(superman|batman|hulk|thor|yoda|loki|groot|deadpool|spider-?man|"
+    r"joker|thanos|doom|vader|darth|the flash|aquaman|wonder woman|"
+    r"captain america|iron man|doctor strange|magneto|x-men|wolverine|"
+    r"black panther|gandalf|voldemort|harry potter|zeus|odin|dracula|"
+    r"godzilla|king kong|santa|batgirl|mjolnir|goku|naruto|sherlock|"
+    r"bond|wick|frankenstein|medusa|hercules|strange|kratos|xavier|"
+    r"panther)\b", re.I)
+# Mundane everyday situations + problem words (a famous character HAVING
+# A PROBLEM is incongruous by itself — "Batman loses his keys", "Thanos
+# snaps and nothing happens"). Epic, non-funny uses ("Superman saves the
+# world") match no mundane word, so they correctly get no bonus.
+_MUNDANE_RE = re.compile(
+    r"\b(dmv|yoga|parking|ticket|keys?|airport|security|receipt|"
+    r"interview|apartment|drive-?\s?thru|dating|password|escalator|"
+    r"update|anger management|therapist|quits?|influencer|uber|return|"
+    r"line|fine|confiscated|wrong order|order|traffic|grocery|laundry|"
+    r"wi-?fi|subscription|landlord|rent|gym|haircut|job|class|"
+    r"social media|elevator|customer service|resume|taxes|bills|"
+    r"tangled|stuck|loses?|forgets?|waits?|runs out|backfires|nothing happens|"
+    r"babysitter|plumber|dentist|toilet|shower|kitchen|office|school|"
+    r"college|exam|salon|barber|wedding|divorce|revolving|door|alarm|"
+    r"charger|phone|netflix|doordash|starbucks|mcdonald|software|belt|"
+    r"cape|web|lasso|shield|flight|swing|growing|snaps|management|"
+    r"audition)\b", re.I)
+_TOPIC_STOPWORDS = {
+    "how", "what", "when", "where", "why", "with", "from", "that",
+    "this", "these", "those", "about", "into", "over", "under",
+    "after", "before", "built", "build", "makes", "make", "made",
+    "hides", "hide", "behind", "every", "your", "yours", "their",
+    "them", "then", "than", "there", "here", "will", "would",
+    "could", "should", "really", "very", "just", "like", "more",
+    "most", "much", "many", "much", "also", "only", "even", "still",
+    "life", "story", "stories", "video", "videos", "short",
+}
+BREAKOUT_PASS_SCORE = 40  # >= 40 = at least two strong signals
+# (e.g. money + shock, or familiar + punchy + hook-number)
+
+
+def _content_words(text):
+    words = re.findall(r"[a-z0-9]+", (text or "").lower())
+    return {w for w in words
+            if len(w) >= 4 and w not in _TOPIC_STOPWORDS}
+
+
+def _is_dupe(a, b):
+    na = re.sub(r"[^a-z0-9 ]", "", (a or "").lower()).strip()
+    nb = re.sub(r"[^a-z0-9 ]", "", (b or "").lower()).strip()
+    return bool(na) and (na == nb or na in nb or nb in na)
+
+
+def score_topic(topic, script=None, bank_topics=None):
+    """Score a topic 0-100 for breakout potential. Returns
+    (score, reasons). script (optional) lets the hook be scored
+    too; bank_topics (optional) is the familiarity reference."""
+    topic = topic or ""
+    low = topic.lower()
+    words = re.findall(r"[a-z0-9]+", low)
+    score = 0
+    reasons = []
+    if _MONEY_RE.search(topic):
+        score += 15
+        reasons.append("has money amount")
+    elif re.search(r"\d", topic):
+        score += 15
+        reasons.append("has a number")
+    if any(w in _SHOCK_WORDS for w in words):
+        score += 25
+        reasons.append("shocking contrast word")
+    _familiar = False
+    if bank_topics:
+        mine = _content_words(topic)
+        bank_words = set()
+        for bt in bank_topics:
+            bank_words |= _content_words(bt)
+        shared = mine & bank_words
+        if shared:
+            score += 20
+            _familiar = True
+            reasons.append("familiar (" + ", ".join(sorted(shared)[:3])
+                           + ")")
+    if not _familiar and _FAMOUS_RE.search(topic):
+        # spec: "familiar character/brand (+20)" — a famous character
+        # counts as familiar even with no bank overlap.
+        score += 20
+        reasons.append("familiar character")
+    if _FAMOUS_RE.search(topic) and _MUNDANE_RE.search(topic):
+        score += 25
+        reasons.append("incongruity (famous character + everyday problem)")
+    # hook: the first spoken line must lead with the shock
+    hook = ""
+    if script:
+        scenes = script.get("scenes") or []
+        if scenes:
+            hook = (scenes[0].get("narration") or "")
+        elif script.get("messages"):
+            hook = (script["messages"][0].get("text") or "")
+    if hook and (_MONEY_RE.search(hook)
+                or any(w in _SHOCK_WORDS
+                       for w in re.findall(r"[a-z0-9]+",
+                                           hook.lower()))):
+        score += 15
+        reasons.append("hook leads with shock/number")
+    n_words = len(topic.split())
+    if 4 <= n_words <= 14:
+        score += 10
+        reasons.append("punchy length")
+    if any(w in _VAGUE_WORDS for w in words):
+        score -= 15
+        reasons.append("vague wording")
+    if "you" in words or "your" in words:
+        score += 5
+        reasons.append("second-person (relatable)")
+    score = max(0, min(100, score))
+    if not reasons:
+        reasons.append("no breakout signals")
+    return score, reasons
+
+
+def pick_breakout_topic(bank_topics, used_list=None):
+    """Best unused bank topic by breakout score. Returns
+    (topic, score) or (None, 0). The candidate is scored WITHOUT
+    itself in the bank (else familiarity would be trivially true)."""
+    used_list = used_list or []
+    best = None
+    best_score = -1
+    for cand in (bank_topics or []):
+        if any(_is_dupe(cand, u) for u in used_list):
+            continue
+        others = [b for b in bank_topics if b != cand]
+        s, _ = score_topic(cand, script=None, bank_topics=others)
+        if s > best_score:
+            best, best_score = cand, s
+    if best is None:
+        return None, 0
+    return best, best_score
+
 def pick_topic_auto(channel, topic_key=None):
     """Research-first topic pick. Never raises.
     1) Groq researches 10 fresh candidates, filtered against used.
@@ -1462,6 +1660,18 @@ def pick_topic_auto(channel, topic_key=None):
     key = topic_key or channel
     used = _load_used_topics(channel)
     done = list(used.get(key, []))
+    # USER TOPICS FIRST (Dec 9 — Sahil provides topics upfront).
+    # His list beats research and the bank; a topic from his list
+    # counts as user-provided (never overridden, never failed on
+    # the breakout score).
+    _user = _load_user_topics(channel)
+    _fresh_user = [t for t in _user if not _topic_is_duplicate(t, done)]
+    if _fresh_user:
+        globals()["TOPIC_USER_PROVIDED"] = True
+        pick = _slot_pick(_fresh_user)
+        log(f"TOPIC (yours, from user_topics.json): {pick}")
+        _record_used_topic(used, key, pick)
+        return pick
     try:
         cands = research_topic(channel, done,
                                long_form=key.endswith(":long"))
@@ -2584,6 +2794,15 @@ def process_voice(raw_mp3, proc_wav, hook_end_s):
 # __RUN_PART1__
 # ---- RUN PART 1: script + voiceover ----
 PROFILE = get_profile(CHANNEL)
+# Normalize CHANNEL to the internal key (Dec 9 — Claude: a pretty name like
+# "it-happened-to-me" is accepted by get_profile but TOPIC_BANK.get(CHANNEL)
+# would silently fall back to the What IF Only bank, and "group-chat-tv"
+# was not in the aliases at all). All downstream lookups (TOPIC_BANK,
+# used_topics, TOPIC_KEY) must use the internal name.
+for _ck, _cv in PROFILES.items():
+    if _cv is PROFILE:
+        CHANNEL = _ck
+        break
 # LONG-FORM MODE — same channels, 1 long-form per channel per day max,
 # no new account. Triggered by LONG_FORM=1 env (GitHub workflow) or
 # DURATION_S >= 180 (notebook / manual). Capped at LONG_FORM_MAX_S
@@ -2625,8 +2844,14 @@ if not TOPIC.strip():
     # Auto-pick: Groq researches a fresh topic first (filtered against
     # everything already used); the built-in bank is only a fallback.
     # The pick is recorded immediately so the next run never repeats it.
+    TOPIC_USER_PROVIDED = False
     TOPIC = pick_topic_auto(CHANNEL, topic_key=TOPIC_KEY)
 else:
+    # USER-PROVIDED TOPIC (Dec 9 — user: "topics hum khud daal
+    # denge starting me"). The user chose this topic; the bot must
+    # NEVER override it with a bank topic and NEVER fail the run on
+    # the breakout score. The user is the judge of the topic.
+    TOPIC_USER_PROVIDED = True
     print(f"TOPIC (yours): {TOPIC}")
     # Record user-supplied topics too, so research avoids them later.
     try:

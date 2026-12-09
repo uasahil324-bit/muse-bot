@@ -993,6 +993,9 @@ def get_profile(channel):
                "forgotten-version": "the-forgotten-version",
                "chat-stories": "chat-stories", "chatstories": "chat-stories",
                "chat": "chat-stories",
+               "group-chat-tv": "chat-stories",
+               "groupchattv": "chat-stories",
+               "group-chat": "chat-stories",
                "relationship-stories": "relationship-stories",
                "relationshipstories": "relationship-stories",
                "relationship": "relationship-stories",
@@ -1450,6 +1453,201 @@ def _slot_pick(items):
     return random.choice(items)
 
 
+def _load_user_topics(channel):
+    """Sahil's own topic list (user_topics.json, next to topics.json).
+    He provides topics upfront so Shorts actually get made instead
+    of failing on auto-picked topics (Dec 9). Returns the list for
+    this channel (may be empty). Never raises."""
+    try:
+        import json as _json
+        import os as _os
+        _p = _os.path.join(_os.path.dirname(
+            _os.path.abspath(__file__)) if "__file__" in globals()
+            else ".", "user_topics.json")
+        if not _os.path.exists(_p):
+            _p = "user_topics.json"
+        with open(_p, encoding="utf-8") as _f:
+            _d = _json.load(_f)
+        _t = _d.get(channel) or []
+        return [str(x).strip() for x in _t if str(x).strip()]
+    except Exception:
+        return []
+
+
+# ============================================================
+# TOPIC SCORING — BREAKOUT GATE (spec: >= 40/100 to pass)
+# IMPORT-ORDER FIX (Dec 9 — Claude found it, verified live): this block
+# MUST be defined BEFORE pick_topic_auto is CALLED (bot_part1.py run
+# section). It used to live only in bot_selfcheck.py, which loads AFTER
+# part1 — so at call time score_topic did not exist, the NameError was
+# swallowed by try/except, every researched topic scored 0, and the bot
+# ALWAYS fell back to the weak bank. This block is defined TWICE
+# (here in bot_part1.py + src/bot_selfcheck.py) and the two copies MUST
+# stay identical: part1's copy serves the real run (defined before the
+# pick call), and selfcheck's copy serves the self-test sim (which execs
+# selfcheck standalone). If they diverge, the pick and the final check
+# score differently — the exact bug that killed the WIO run (pre-check
+# 45, final 30).
+# REGEX SCORING (Dec 9 — Claude): regexes handle hyphens and multi-word
+# names ("Spider-Man", "Captain America", "drive-thru") that word sets
+# split apart. Money stays +15 (spec value), NOT +30.
+# ============================================================
+_SHOCK_WORDS = {
+    "secret", "secrets", "hid", "hiding", "hidden", "stole", "stolen",
+    "banned", "exposed", "never", "crumbled", "collapsed", "scam",
+    "scammed", "betrayed", "betrayal", "sold", "fired", "ruined",
+    "destroyed", "lied", "lies", "cheated", "cheating", "arrested",
+    "fled", "empire", "billion", "million", "shocking", "insane",
+    "crazy", "impossible", "forbidden", "cursed", "haunted", "prison",
+    "court", "police", "revenge", "divorce", "affair", "caught",
+    "killed", "died", "dead", "broke", "broke.", "fled", "faked",
+    "fake", "fraud", "lost", "losing", "worst", "dark", "truth",
+    "untold", "nobody", "no one", "steals", "stealing", "stole",
+}
+_MONEY_RE = re.compile(
+    r"\$\s?[\d,]+|\d+\s?(billion|million|crore|lakh)|\d+\s?%"
+    r"|\d+\s?cents?|\d+[¢c]\b|\d{2,}\s?(views|subscribers|followers)")
+_VAGUE_WORDS = {"things", "stuff", "some", "maybe", "possibly",
+                "various", "interesting", "nice", "good", "great"}
+# Famous/powerful characters (regex: handles "Spider-Man", "Captain
+# America", "the Flash" as single matches — word sets split them).
+_FAMOUS_RE = re.compile(
+    r"\b(superman|batman|hulk|thor|yoda|loki|groot|deadpool|spider-?man|"
+    r"joker|thanos|doom|vader|darth|the flash|aquaman|wonder woman|"
+    r"captain america|iron man|doctor strange|magneto|x-men|wolverine|"
+    r"black panther|gandalf|voldemort|harry potter|zeus|odin|dracula|"
+    r"godzilla|king kong|santa|batgirl|mjolnir|goku|naruto|sherlock|"
+    r"bond|wick|frankenstein|medusa|hercules|strange|kratos|xavier|"
+    r"panther)\b", re.I)
+# Mundane everyday situations + problem words (a famous character HAVING
+# A PROBLEM is incongruous by itself — "Batman loses his keys", "Thanos
+# snaps and nothing happens"). Epic, non-funny uses ("Superman saves the
+# world") match no mundane word, so they correctly get no bonus.
+_MUNDANE_RE = re.compile(
+    r"\b(dmv|yoga|parking|ticket|keys?|airport|security|receipt|"
+    r"interview|apartment|drive-?\s?thru|dating|password|escalator|"
+    r"update|anger management|therapist|quits?|influencer|uber|return|"
+    r"line|fine|confiscated|wrong order|order|traffic|grocery|laundry|"
+    r"wi-?fi|subscription|landlord|rent|gym|haircut|job|class|"
+    r"social media|elevator|customer service|resume|taxes|bills|"
+    r"tangled|stuck|loses?|forgets?|waits?|runs out|backfires|nothing happens|"
+    r"babysitter|plumber|dentist|toilet|shower|kitchen|office|school|"
+    r"college|exam|salon|barber|wedding|divorce|revolving|door|alarm|"
+    r"charger|phone|netflix|doordash|starbucks|mcdonald|software|belt|"
+    r"cape|web|lasso|shield|flight|swing|growing|snaps|management|"
+    r"audition)\b", re.I)
+_TOPIC_STOPWORDS = {
+    "how", "what", "when", "where", "why", "with", "from", "that",
+    "this", "these", "those", "about", "into", "over", "under",
+    "after", "before", "built", "build", "makes", "make", "made",
+    "hides", "hide", "behind", "every", "your", "yours", "their",
+    "them", "then", "than", "there", "here", "will", "would",
+    "could", "should", "really", "very", "just", "like", "more",
+    "most", "much", "many", "much", "also", "only", "even", "still",
+    "life", "story", "stories", "video", "videos", "short",
+}
+BREAKOUT_PASS_SCORE = 40  # >= 40 = at least two strong signals
+# (e.g. money + shock, or familiar + punchy + hook-number)
+
+
+def _content_words(text):
+    words = re.findall(r"[a-z0-9]+", (text or "").lower())
+    return {w for w in words
+            if len(w) >= 4 and w not in _TOPIC_STOPWORDS}
+
+
+def _is_dupe(a, b):
+    na = re.sub(r"[^a-z0-9 ]", "", (a or "").lower()).strip()
+    nb = re.sub(r"[^a-z0-9 ]", "", (b or "").lower()).strip()
+    return bool(na) and (na == nb or na in nb or nb in na)
+
+
+def score_topic(topic, script=None, bank_topics=None):
+    """Score a topic 0-100 for breakout potential. Returns
+    (score, reasons). script (optional) lets the hook be scored
+    too; bank_topics (optional) is the familiarity reference."""
+    topic = topic or ""
+    low = topic.lower()
+    words = re.findall(r"[a-z0-9]+", low)
+    score = 0
+    reasons = []
+    if _MONEY_RE.search(topic):
+        score += 15
+        reasons.append("has money amount")
+    elif re.search(r"\d", topic):
+        score += 15
+        reasons.append("has a number")
+    if any(w in _SHOCK_WORDS for w in words):
+        score += 25
+        reasons.append("shocking contrast word")
+    _familiar = False
+    if bank_topics:
+        mine = _content_words(topic)
+        bank_words = set()
+        for bt in bank_topics:
+            bank_words |= _content_words(bt)
+        shared = mine & bank_words
+        if shared:
+            score += 20
+            _familiar = True
+            reasons.append("familiar (" + ", ".join(sorted(shared)[:3])
+                           + ")")
+    if not _familiar and _FAMOUS_RE.search(topic):
+        # spec: "familiar character/brand (+20)" — a famous character
+        # counts as familiar even with no bank overlap.
+        score += 20
+        reasons.append("familiar character")
+    if _FAMOUS_RE.search(topic) and _MUNDANE_RE.search(topic):
+        score += 25
+        reasons.append("incongruity (famous character + everyday problem)")
+    # hook: the first spoken line must lead with the shock
+    hook = ""
+    if script:
+        scenes = script.get("scenes") or []
+        if scenes:
+            hook = (scenes[0].get("narration") or "")
+        elif script.get("messages"):
+            hook = (script["messages"][0].get("text") or "")
+    if hook and (_MONEY_RE.search(hook)
+                or any(w in _SHOCK_WORDS
+                       for w in re.findall(r"[a-z0-9]+",
+                                           hook.lower()))):
+        score += 15
+        reasons.append("hook leads with shock/number")
+    n_words = len(topic.split())
+    if 4 <= n_words <= 14:
+        score += 10
+        reasons.append("punchy length")
+    if any(w in _VAGUE_WORDS for w in words):
+        score -= 15
+        reasons.append("vague wording")
+    if "you" in words or "your" in words:
+        score += 5
+        reasons.append("second-person (relatable)")
+    score = max(0, min(100, score))
+    if not reasons:
+        reasons.append("no breakout signals")
+    return score, reasons
+
+
+def pick_breakout_topic(bank_topics, used_list=None):
+    """Best unused bank topic by breakout score. Returns
+    (topic, score) or (None, 0). The candidate is scored WITHOUT
+    itself in the bank (else familiarity would be trivially true)."""
+    used_list = used_list or []
+    best = None
+    best_score = -1
+    for cand in (bank_topics or []):
+        if any(_is_dupe(cand, u) for u in used_list):
+            continue
+        others = [b for b in bank_topics if b != cand]
+        s, _ = score_topic(cand, script=None, bank_topics=others)
+        if s > best_score:
+            best, best_score = cand, s
+    if best is None:
+        return None, 0
+    return best, best_score
+
 def pick_topic_auto(channel, topic_key=None):
     """Research-first topic pick. Never raises.
     1) Groq researches 10 fresh candidates, filtered against used.
@@ -1462,6 +1660,18 @@ def pick_topic_auto(channel, topic_key=None):
     key = topic_key or channel
     used = _load_used_topics(channel)
     done = list(used.get(key, []))
+    # USER TOPICS FIRST (Dec 9 — Sahil provides topics upfront).
+    # His list beats research and the bank; a topic from his list
+    # counts as user-provided (never overridden, never failed on
+    # the breakout score).
+    _user = _load_user_topics(channel)
+    _fresh_user = [t for t in _user if not _topic_is_duplicate(t, done)]
+    if _fresh_user:
+        globals()["TOPIC_USER_PROVIDED"] = True
+        pick = _slot_pick(_fresh_user)
+        log(f"TOPIC (yours, from user_topics.json): {pick}")
+        _record_used_topic(used, key, pick)
+        return pick
     try:
         cands = research_topic(channel, done,
                                long_form=key.endswith(":long"))
@@ -2584,6 +2794,15 @@ def process_voice(raw_mp3, proc_wav, hook_end_s):
 # __RUN_PART1__
 # ---- RUN PART 1: script + voiceover ----
 PROFILE = get_profile(CHANNEL)
+# Normalize CHANNEL to the internal key (Dec 9 — Claude: a pretty name like
+# "it-happened-to-me" is accepted by get_profile but TOPIC_BANK.get(CHANNEL)
+# would silently fall back to the What IF Only bank, and "group-chat-tv"
+# was not in the aliases at all). All downstream lookups (TOPIC_BANK,
+# used_topics, TOPIC_KEY) must use the internal name.
+for _ck, _cv in PROFILES.items():
+    if _cv is PROFILE:
+        CHANNEL = _ck
+        break
 # LONG-FORM MODE — same channels, 1 long-form per channel per day max,
 # no new account. Triggered by LONG_FORM=1 env (GitHub workflow) or
 # DURATION_S >= 180 (notebook / manual). Capped at LONG_FORM_MAX_S
@@ -2625,8 +2844,14 @@ if not TOPIC.strip():
     # Auto-pick: Groq researches a fresh topic first (filtered against
     # everything already used); the built-in bank is only a fallback.
     # The pick is recorded immediately so the next run never repeats it.
+    TOPIC_USER_PROVIDED = False
     TOPIC = pick_topic_auto(CHANNEL, topic_key=TOPIC_KEY)
 else:
+    # USER-PROVIDED TOPIC (Dec 9 — user: "topics hum khud daal
+    # denge starting me"). The user chose this topic; the bot must
+    # NEVER override it with a bank topic and NEVER fail the run on
+    # the breakout score. The user is the judge of the topic.
+    TOPIC_USER_PROVIDED = True
     print(f"TOPIC (yours): {TOPIC}")
     # Record user-supplied topics too, so research avoids them later.
     try:
@@ -4021,6 +4246,7 @@ RETRY_RULES = {
     "ending-not-silent": ("remix_audio", 1),
     "format-is-intended": ("retry_render", 1),
     "header-no-overlap": ("retry_render", 1),
+    "phone-spotlight": ("retry_render", 1),
     "movement": ("retry_render", 1),
     "speaking-movement": ("retry_render", 1),
     "first-frame-hooky": ("retry_images", 1),
@@ -4205,6 +4431,24 @@ def _highband_rms(pcm, sr):
 # timing, thumbnail, and the audience — the bot controls the
 # ingredients, not the outcome.
 # ============================================================
+# ============================================================
+# TOPIC SCORING — BREAKOUT GATE (spec: >= 40/100 to pass)
+# IMPORT-ORDER FIX (Dec 9 — Claude found it, verified live): this block
+# MUST be defined BEFORE pick_topic_auto is CALLED (bot_part1.py run
+# section). It used to live only in bot_selfcheck.py, which loads AFTER
+# part1 — so at call time score_topic did not exist, the NameError was
+# swallowed by try/except, every researched topic scored 0, and the bot
+# ALWAYS fell back to the weak bank. This block is defined TWICE
+# (here in bot_part1.py + src/bot_selfcheck.py) and the two copies MUST
+# stay identical: part1's copy serves the real run (defined before the
+# pick call), and selfcheck's copy serves the self-test sim (which execs
+# selfcheck standalone). If they diverge, the pick and the final check
+# score differently — the exact bug that killed the WIO run (pre-check
+# 45, final 30).
+# REGEX SCORING (Dec 9 — Claude): regexes handle hyphens and multi-word
+# names ("Spider-Man", "Captain America", "drive-thru") that word sets
+# split apart. Money stays +15 (spec value), NOT +30.
+# ============================================================
 _SHOCK_WORDS = {
     "secret", "secrets", "hid", "hiding", "hidden", "stole", "stolen",
     "banned", "exposed", "never", "crumbled", "collapsed", "scam",
@@ -4222,6 +4466,33 @@ _MONEY_RE = re.compile(
     r"|\d+\s?cents?|\d+[¢c]\b|\d{2,}\s?(views|subscribers|followers)")
 _VAGUE_WORDS = {"things", "stuff", "some", "maybe", "possibly",
                 "various", "interesting", "nice", "good", "great"}
+# Famous/powerful characters (regex: handles "Spider-Man", "Captain
+# America", "the Flash" as single matches — word sets split them).
+_FAMOUS_RE = re.compile(
+    r"\b(superman|batman|hulk|thor|yoda|loki|groot|deadpool|spider-?man|"
+    r"joker|thanos|doom|vader|darth|the flash|aquaman|wonder woman|"
+    r"captain america|iron man|doctor strange|magneto|x-men|wolverine|"
+    r"black panther|gandalf|voldemort|harry potter|zeus|odin|dracula|"
+    r"godzilla|king kong|santa|batgirl|mjolnir|goku|naruto|sherlock|"
+    r"bond|wick|frankenstein|medusa|hercules|strange|kratos|xavier|"
+    r"panther)\b", re.I)
+# Mundane everyday situations + problem words (a famous character HAVING
+# A PROBLEM is incongruous by itself — "Batman loses his keys", "Thanos
+# snaps and nothing happens"). Epic, non-funny uses ("Superman saves the
+# world") match no mundane word, so they correctly get no bonus.
+_MUNDANE_RE = re.compile(
+    r"\b(dmv|yoga|parking|ticket|keys?|airport|security|receipt|"
+    r"interview|apartment|drive-?\s?thru|dating|password|escalator|"
+    r"update|anger management|therapist|quits?|influencer|uber|return|"
+    r"line|fine|confiscated|wrong order|order|traffic|grocery|laundry|"
+    r"wi-?fi|subscription|landlord|rent|gym|haircut|job|class|"
+    r"social media|elevator|customer service|resume|taxes|bills|"
+    r"tangled|stuck|loses?|forgets?|waits?|runs out|backfires|nothing happens|"
+    r"babysitter|plumber|dentist|toilet|shower|kitchen|office|school|"
+    r"college|exam|salon|barber|wedding|divorce|revolving|door|alarm|"
+    r"charger|phone|netflix|doordash|starbucks|mcdonald|software|belt|"
+    r"cape|web|lasso|shield|flight|swing|growing|snaps|management|"
+    r"audition)\b", re.I)
 _TOPIC_STOPWORDS = {
     "how", "what", "when", "where", "why", "with", "from", "that",
     "this", "these", "those", "about", "into", "over", "under",
@@ -4258,7 +4529,7 @@ def score_topic(topic, script=None, bank_topics=None):
     score = 0
     reasons = []
     if _MONEY_RE.search(topic):
-        score += 30
+        score += 15
         reasons.append("has money amount")
     elif re.search(r"\d", topic):
         score += 15
@@ -4266,6 +4537,7 @@ def score_topic(topic, script=None, bank_topics=None):
     if any(w in _SHOCK_WORDS for w in words):
         score += 25
         reasons.append("shocking contrast word")
+    _familiar = False
     if bank_topics:
         mine = _content_words(topic)
         bank_words = set()
@@ -4274,8 +4546,17 @@ def score_topic(topic, script=None, bank_topics=None):
         shared = mine & bank_words
         if shared:
             score += 20
+            _familiar = True
             reasons.append("familiar (" + ", ".join(sorted(shared)[:3])
                            + ")")
+    if not _familiar and _FAMOUS_RE.search(topic):
+        # spec: "familiar character/brand (+20)" — a famous character
+        # counts as familiar even with no bank overlap.
+        score += 20
+        reasons.append("familiar character")
+    if _FAMOUS_RE.search(topic) and _MUNDANE_RE.search(topic):
+        score += 25
+        reasons.append("incongruity (famous character + everyday problem)")
     # hook: the first spoken line must lead with the shock
     hook = ""
     if script:
@@ -4323,7 +4604,6 @@ def pick_breakout_topic(bank_topics, used_list=None):
     if best is None:
         return None, 0
     return best, best_score
-
 
 # ============================================================
 # SCENE PROMPTS + PACE — PERFECT PROMPTS, FAST PACE (user
@@ -4677,7 +4957,8 @@ def check_video(mp4, prof, expected_dur, requested_dur=None,
                 render_format=None, intended_format=None,
                 scene_images=None, script=None, timings=None,
                 sfx_events=None, pack_path=None, topic=None,
-                bank_topics=None, shot_timings=None):
+                bank_topics=None, shot_timings=None,
+                topic_user_provided=False):
     """The locked-reference checklist for one rendered video.
     sfx_events: list of (time_s, label) for KEY moments (hook,
     punchline/twist, reveal) where a pro editor puts SFX.
@@ -5040,6 +5321,44 @@ def check_video(mp4, prof, expected_dur, requested_dur=None,
         except Exception as e:
             check("header-no-overlap (check failed)", False,
                   str(e)[:80])
+    # --- phone SPOTLIGHT (HouseholdChaos reference, Dec 9 rebuild):
+    #     the phone format is ONE big AI 3D character + bubble beside
+    #     it — never the old small-tile layout and never a
+    #     participants strip. Verify on a mid-first-message frame:
+    #     the character box must be FILLED with rich 3D content
+    #     (not flat phone background) and the bubble box must have
+    #     content too. A flat/empty frame fails — the screen must
+    #     never be empty (user's #1 complaint).
+    if render_format == "phone":
+        try:
+            _t_sp = None
+            if timings and len(timings) >= 1:
+                _t_sp = (float(timings[0][0]) + float(timings[0][1])) / 2.0
+            else:
+                _t_sp = dur * 0.1
+            _rgb = _frame_rgb(mp4, max(0.1, min(dur - 0.2, _t_sp)),
+                              w=540, h=960)
+            if _rgb is not None:
+                # half-res geometry: char box (56,390)-(596,1400),
+                # bubble ~(616,780)-(1010,1010).
+                _cb = _rgb[195:700, 28:298].astype(float)
+                _bg = np.array([18.0, 18.0, 32.0])
+                _fill = float(np.mean(
+                    np.max(np.abs(_cb - _bg), axis=2) > 20.0))
+                _cstd = float(np.std(_cb.mean(axis=2)))
+                _bb = _rgb[400:500, 308:505].astype(float)
+                _bfill = float(np.mean(
+                    np.max(np.abs(_bb - _bg), axis=2) > 20.0))
+                check("phone-spotlight (BIG 3D character + bubble, "
+                      "no strip, screen full)",
+                      _fill > 0.3 and _cstd > 10.0 and _bfill > 0.3,
+                      f"(char fill {_fill:.0%}, std {_cstd:.1f}, "
+                      f"bubble fill {_bfill:.0%})")
+            else:
+                check("phone-spotlight (frame unreadable)", False, "")
+        except Exception as e:
+            check("phone-spotlight (check failed)", False,
+                  str(e)[:80])
     # --- captions / pill / quote-ban (POV + Forgotten Version) ---
     ass_text = ""
     if ass_path and os.path.exists(ass_path):
@@ -5105,9 +5424,17 @@ def check_video(mp4, prof, expected_dur, requested_dur=None,
     _topic = topic or script.get("title") or ""
     _tscore, _treasons = score_topic(_topic, script,
                                      bank_topics=bank_topics)
-    check("topic-breakout (familiar + shocking + relatable)",
-          _tscore >= BREAKOUT_PASS_SCORE,
-          f"({_tscore}/100: {'; '.join(_treasons)})")
+    if topic_user_provided:
+        # USER-PROVIDED TOPIC (Dec 9): the user chose it — log the
+        # score but NEVER fail the run on it. The user is the judge.
+        check("topic-breakout (familiar + shocking + relatable)",
+              True,
+              f"(user-provided topic, {_tscore}/100: "
+              f"{'; '.join(_treasons)})")
+    else:
+        check("topic-breakout (familiar + shocking + relatable)",
+              _tscore >= BREAKOUT_PASS_SCORE,
+              f"({_tscore}/100: {'; '.join(_treasons)})")
     # --- brand consistency: same style, same colours, same
     #     format, same branding — every channel, every time.
     _bok, _bres = check_brand(prof, script, mp4, ass_path, pack_path)
@@ -7983,60 +8310,442 @@ def _chat_avatar_rounded(path, size, radius=24):
     return out
 
 
-def render_phone_chat_video(script, prof, lines, slots, twist_idx):
-    """Render the phone-chat format. Returns (mp4, total_dur,
-    thumb_frame)."""
+# ---------- SPOTLIGHT (HouseholdChaos reference, Dec 9 rebuild) ----------
+# The Phone Chat format is a SPOTLIGHT: one BIG AI-generated 3D
+# scene per message (the character as a full 3D scene — environment
+# + effects: open fridge doors + mist, steam + lightning, wall
+# socket + bent cable, tears), with a speech bubble beside it and
+# a vertical waveform strip on the phone edge; every 2-3 messages
+# a CHAT RECAP (stacked rows: small image + bubble) catches the
+# viewer up. The flat fixed avatars CANNOT produce this — they are
+# product shots, not scenes. The participants strip is GONE (the
+# reference has none). Two hard rules (user, Dec 9): the screen
+# must NEVER be empty and must look FULLY 3D throughout (rich
+# background + sparkles + glow at all times, first frame already
+# full), and EVERYTHING must be ANIMATED constantly (bounce/bob
+# with the voice, scale pulse on punchlines, true scale pop-in on
+# bubbles, pulsing waveform, punch-in zoom, drifting particles).
+_SPOTLIGHT_RECAP_EVERY = 3    # recap after every 3rd message
+_SPOTLIGHT_RECAP_S = 1.6      # recap shot duration (seconds)
+_SPOTLIGHT_CHAR_BOX = (56, 390, 596, 1400)   # 540x1010, fills the phone
+_SPOTLIGHT_BUB_X = 616
+_SPOTLIGHT_BUB_W = 394
+_SPOTLIGHT_WAVE_COLORS = [(80, 160, 255), (255, 110, 165)]  # blue / pink
+_SPOTLIGHT_SUFFIX = (
+    "3D render, volumetric lighting, soft shadows, depth of field, "
+    "vibrant rim lighting, dark moody navy background, cinematic, "
+    "expressive, high detail, no text, no words, no letters, no UI, "
+    "no watermark")
+_SPOTLIGHT_BASE = {
+    "iPhone": "3D Pixar-style teal iPhone 18 Pro Max character with a "
+        "smug sly face on its glowing screen, triple cameras on the "
+        "back, white gloved hands, standing on a desk at night, "
+        "expressive smug face, character centered in frame",
+    "Toilet Brush": "3D Pixar-style orange-handled toilet brush "
+        "character with a grumpy face in its white bristles, standing "
+        "in a dark bathroom at night, expressive grumpy face, "
+        "character centered in frame",
+}
+_SPOTLIGHT_EFFECTS = {
+    "Charger": "bent cable, plugged into a wall socket, tears "
+        "streaming, shaking with exhaustion",
+    "Fridge": "both doors open showing colorful food shelves, cold "
+        "mist pouring out",
+    "Router": "blinking lights, one antenna drooping, tangled cables",
+    "Coffee": "steam rising, yellow lightning bolts crackling around it",
+    "Remote": "shaking with rage, buttons rattling",
+    "Hair Dryer": "blowing hot air, papers flying, hair flying everywhere",
+    "AirPods": "one earbud lost and panicking, sweat drops, the other hiding",
+    "iPhone": "glowing screen, triple cameras glinting, smug grin",
+    "Toilet Brush": "dripping water, soap bubbles, bathroom tiles",
+}
+_SPOTLIGHT_EMOTION_FACE = {
+    "angry": "angry furrowed brows, shouting open mouth",
+    "furious": "angry furrowed brows, shouting open mouth",
+    "sad": "sad crying face, tears streaming, droopy eyes",
+    "crying": "sad crying face, tears streaming, droopy eyes",
+    "dying": "sad crying face, tears streaming, droopy eyes",
+    "tired": "exhausted droopy tired eyes, dark under-eye bags",
+    "exhausted": "exhausted droopy tired eyes, dark under-eye bags",
+    "hyper": "wide jittery eyes, huge manic grin",
+    "manic": "wide jittery eyes, huge manic grin",
+    "excited": "wide jittery eyes, huge manic grin",
+    "anxious": "big worried eyes, panicked open mouth",
+    "worried": "big worried eyes, panicked open mouth",
+    "panick": "big worried eyes, panicked open mouth",
+    "smug": "smug sly smirk, raised eyebrow",
+    "sassy": "smug sly smirk, raised eyebrow",
+    "chill": "calm unbothered smile, half-closed eyes",
+    "calm": "calm unbothered smile, half-closed eyes",
+    "grumpy": "grumpy frown, annoyed eyes",
+    "dramatic": "dramatic open mouth, hands on face",
+    "default": "expressive face",
+}
+
+
+def _spotlight_prompt(name, emotion, text):
+    """One AI 3D scene prompt per message: character base (the
+    panel prompt, or a spotlight-only base for iPhone/Toilet
+    Brush) + the message's emotion as a face + the character's
+    signature effect + the 3D style suffix."""
+    base = (_SPOTLIGHT_BASE.get(name)
+            or _GRID_PANEL_PROMPTS.get(name)
+            or f"3D Pixar-style {name} character, expressive face, "
+               f"character centered in frame")
+    emo = (emotion or "").strip().lower()
+    face = _SPOTLIGHT_EMOTION_FACE["default"]
+    for k, v in _SPOTLIGHT_EMOTION_FACE.items():
+        if k != "default" and k in emo:
+            face = v
+            break
+    eff = _SPOTLIGHT_EFFECTS.get(name, "")
+    return f"{base}, {face}, {eff}, {_SPOTLIGHT_SUFFIX}"
+
+
+def _phone_fetch_spotlight(lines, prof):
+    """One AI-generated 3D scene image per chat message (the
+    SPOTLIGHT — the character as a full 3D scene, not the flat
+    fixed avatar). Same Agnes -> Cloudflare -> Gradio -> HF ->
+    Perchance chain as the grid panels. Any total failure writes
+    a placeholder and is recorded in _PLACEHOLDER_SCENES — the QC
+    gate fails the run (a placeholder in spotlight mode never
+    ships). Returns (images, placeholders): images maps line
+    index -> PNG path."""
+    global _PLACEHOLDER_SCENES
+    _PLACEHOLDER_SCENES = []
+    out_dir = os.path.join(OUT, "spotlight")
+    os.makedirs(out_dir, exist_ok=True)
+    msgs = SCRIPT.get("messages") or []
+    images = {}
+    for idx, ln in enumerate(lines):
+        name = ln["speaker"]
+        text = ln.get("text", "")
+        emo = ""
+        if idx < len(msgs):
+            emo = str(msgs[idx].get("emotion") or "")
+        prompt = _spotlight_prompt(name, emo, text)
+        if len(prompt.split()) < 12:
+            try:
+                _xp = expand_prompt(prompt, text, prof)
+            except Exception:
+                _xp = None
+            if _xp:
+                prompt = _xp
+        raw = os.path.join(out_dir, f"spot_{idx:02d}.png")
+        ok = False
+        try:
+            ok = agnes_image(prompt, raw, vertical=True)
+        except Exception as e:
+            log(f"Spotlight {idx} ({name}): agnes_image error: {e}")
+        if not ok:
+            try:
+                ok = cloudflare_image(prompt, raw, vertical=True,
+                                      seed=3000 + idx * 17)
+            except Exception as e:
+                log(f"Spotlight {idx} ({name}): cloudflare error: {e}")
+        if not ok:
+            try:
+                ok = gradio_space_image(prompt, raw, vertical=True,
+                                        seed=3000 + idx * 17)
+            except Exception as e:
+                log(f"Spotlight {idx} ({name}): gradio error: {e}")
+        if not ok:
+            try:
+                ok = hf_image(prompt, raw, vertical=True)
+            except Exception as e:
+                log(f"Spotlight {idx} ({name}): hf error: {e}")
+        if not ok:
+            try:
+                ok = perchance_image(prompt, "portrait", raw)
+            except Exception as e:
+                log(f"Spotlight {idx} ({name}): perchance error: {e}")
+        if not ok:
+            log(f"!!! Spotlight {idx} ({name}): ALL image sources "
+                f"failed — placeholder.")
+            placeholder_image(raw, 540, 1010, scene_idx=idx)
+            _PLACEHOLDER_SCENES.append(idx)
+        images[idx] = raw
+    return images, list(_PLACEHOLDER_SCENES)
+
+
+def _pop_scale(elapsed, dur=0.13):
+    """TRUE scale pop-in: 0% -> 105% -> 100% over `dur` seconds
+    (the reference bubble pop). Returns the scale factor."""
+    if elapsed <= 0:
+        return 0.0
+    f = min(1.0, elapsed / dur)
+    if f < 0.5:
+        return 2.1 * f
+    return 1.05 - 0.1 * (f - 0.5) / 0.5
+
+
+def _spot_waveform_vertical(layer, x, y, h, env, frac, color):
+    """Vertical audio waveform strip (the reference signature):
+    ~28 horizontal bars stacked vertically, heights from the voice
+    envelope, played portion bright, unplayed dim."""
+    if len(env) == 0:
+        return
+    nb = 28
+    idxs = np.linspace(0, len(env) - 1, nb).astype(int)
+    slot_h = h / nb
+    d = ImageDraw.Draw(layer, "RGBA")
+    for k, ei in enumerate(idxs):
+        v = float(env[min(ei, len(env) - 1)])
+        bw = max(4, int(4 + 20 * v))
+        by = y + int(k * slot_h) + 1
+        played = (k / nb) <= frac
+        col = color + (255,) if played else (120, 120, 140, 160)
+        cx = x + 13
+        d.rounded_rectangle([cx - bw // 2, by,
+                             cx + bw // 2, by + int(slot_h) - 3],
+                            radius=2, fill=col)
+
+
+def _spot_cover(im, w, h):
+    """Cover-fit an image into a (w, h) box (center crop)."""
+    iw, ih = im.size
+    sc = max(w / iw, h / ih)
+    im = im.resize((int(iw * sc + 0.5), int(ih * sc + 0.5)),
+                   Image.LANCZOS)
+    x0 = (im.size[0] - w) // 2
+    y0 = (im.size[1] - h) // 2
+    return im.crop((x0, y0, x0 + w, y0 + h))
+
+
+def render_phone_chat_video(script, prof, lines, slots, twist_idx,
+                            spot_images=None):
+    """Render the phone-chat format as a SPOTLIGHT video (the
+    HouseholdChaos reference, rebuilt Dec 9): ONE big AI-generated
+    3D scene per message (character + environment + effects) with a
+    speech bubble beside it and a vertical waveform strip on the
+    phone edge; a CHAT RECAP (stacked small-image + bubble rows)
+    after every 3 messages and at the end (with a 'Typing...'
+    cliffhanger). NO participants strip (the reference has none).
+    The screen is NEVER empty and FULLY 3D throughout: rich navy
+    background + glow + sparkles + drifting particles at all
+    times, first frame already full. EVERYTHING animates: the
+    character bounces/bobs with the voice envelope, scales up on
+    punchlines (punch-in zoom), shakes on anger; bubbles pop in
+    with a TRUE scale pop (0% -> 105% -> 100%); the waveform
+    pulses with the voice. Returns (mp4, total_dur, thumb_frame).
+    spot_images maps line index -> AI scene PNG (from
+    _phone_fetch_spotlight). Missing images FAIL LOUD — the old
+    flat-tile layout is gone and must never ship as the new
+    format."""
+    if not spot_images:
+        raise RuntimeError(
+            "SPOTLIGHT: no AI scene images — the flat-avatar phone "
+            "layout was replaced Dec 9; failing loud instead of "
+            "shipping the old format.")
+    for _i in range(len(lines)):
+        if _i not in spot_images or not os.path.exists(spot_images[_i]):
+            raise RuntimeError(
+                f"SPOTLIGHT: scene image missing for message {_i} — "
+                f"failing loud instead of shipping a broken video.")
     W, H, FPS = _GRID_W, _GRID_H, _GRID_FPS
-    BG = (11, 11, 22)
     PHONE = (40, 250, 1040, 1650)   # phone outer rect
-    MSG_TOP, MSG_BOT = 492, 1560    # message area inside the phone
-    MSG_X, MSG_W = 64, 952
-    CHAR_S = 220                    # BIG character tile
-    CHAR_GAP = 16
-    BUB_W = MSG_W - CHAR_S - CHAR_GAP
-    segs, total_dur = _grid_timeline(lines)
+    CB = _SPOTLIGHT_CHAR_BOX        # (x0, y0, x1, y1) character box
+    CHAR_W, CHAR_H = CB[2] - CB[0], CB[3] - CB[1]
+    BUB_X, BUB_W = _SPOTLIGHT_BUB_X, _SPOTLIGHT_BUB_W
+    segs, total_dur0 = _grid_timeline(lines)
     twist = _grid_twist_dict(segs, twist_idx)
     punchlines = [s["punch_t"] for s in segs]
+    n = len(segs)
+    # --- recap insertions: after every 3rd message (not the last)
+    #     + one final recap before the end card. Each recap shifts
+    #     all later voice times by RECAP_S. ---
+    mid_b = [i for i in range(n)
+             if i % _SPOTLIGHT_RECAP_EVERY == _SPOTLIGHT_RECAP_EVERY - 1
+             and i < n - 1]
+    n_recaps = len(mid_b) + 1
+    segs2 = []
+    for i, s in enumerate(segs):
+        shift = sum(1 for b in mid_b if b < i) * _SPOTLIGHT_RECAP_S
+        s2 = dict(s)
+        s2["voice_start"] += shift
+        s2["voice_end"] += shift
+        s2["typing_start"] += shift
+        s2["punch_t"] += shift
+        segs2.append(s2)
+    punchlines2 = [s["punch_t"] for s in segs2]
+    twist2 = _grid_twist_dict(segs2, twist_idx)
+    total_dur = total_dur0 + n_recaps * _SPOTLIGHT_RECAP_S
+    end_card_start = total_dur - _GRID_END_CARD_S
+    # --- contiguous shot list: spotlight per message, recap after
+    #     every 3rd message and at the end (final recap runs through
+    #     the end-card period). ---
+    shots = []
+    recap_start = {}
+    for b in mid_b:
+        recap_start[b] = segs2[b]["voice_end"] + _GRID_GAP_S
+    final_recap_start = segs2[-1]["voice_end"] + _GRID_GAP_S
+    for i, s in enumerate(segs2):
+        start = s["typing_start"] if i > 0 else 0.0
+        if i in recap_start:
+            shots.append({"kind": "spotlight", "idx": i, "start": start,
+                          "end": recap_start[i], "seg": s})
+            shots.append({"kind": "recap",
+                          "start": recap_start[i],
+                          "end": recap_start[i] + _SPOTLIGHT_RECAP_S,
+                          "msgs": list(range(0, i + 1)),
+                          "next": segs2[i + 1]["speaker"]})
+        elif i < n - 1:
+            shots.append({"kind": "spotlight", "idx": i, "start": start,
+                          "end": segs2[i + 1]["typing_start"], "seg": s})
+        else:
+            shots.append({"kind": "spotlight", "idx": i, "start": start,
+                          "end": final_recap_start, "seg": s})
+    shots.append({"kind": "recap", "start": final_recap_start,
+                  "end": total_dur, "msgs": list(range(n)),
+                  "next": segs2[0]["speaker"]})
+
+    def shot_at(t):
+        for sh in shots:
+            if sh["start"] <= t < sh["end"]:
+                return sh
+        return shots[-1]
+
     n_frames = int(total_dur * FPS)
     frames_dir = os.path.join(OUT, "phone_frames")
     os.makedirs(frames_dir, exist_ok=True)
 
-    # --- STATIC participants strip (user, Dec 9 — "starting me screen
-    # khali h adhi"): ALL speakers appear in the strip from FRAME 0,
-    # so the phone looks FULL from the very first second. The strip is
-    # the group-chat member list — in a real group chat you see all
-    # members from the start; only the MESSAGES appear as they speak.
-    # (Late entry still applies to MESSAGES, not to the strip.)
-    # Fixed cell positions (based on the final speaker count) so
-    # nobody shifts. Avatars pre-loaded once here, reused per frame. ---
-    phone_slots = []
-    first_speak = {}
-    for _s in segs:
-        _spk = _s["speaker"]
-        if _spk not in first_speak:
-            first_speak[_spk] = _s["voice_start"]
-        if _spk not in phone_slots:
-            phone_slots.append(_spk)
-    strip_avatars = {}
-    for _nm in phone_slots:
-        _col = _grid_hex2rgb(CHAT_CHARACTERS[_nm]["color"])
+    # --- per-message assets (pre-rendered once): cover-fit
+    #     character, glow behind it, speech bubble, recap thumb. ---
+    rng = random.Random(42)
+    char_fit = {}
+    char_glow = {}
+    bub_img = {}
+    bub_h = {}
+    bub_wave_top = {}
+    recap_thumb = {}
+    for i, s in enumerate(segs2):
+        spk = s["speaker"]
+        color = _grid_hex2rgb(CHAT_CHARACTERS[spk]["color"])
         try:
-            _p = _chat_avatar_path(_nm, os.path.join(OUT, "avatars"))
-            _circ = _chat_avatar_rounded(_p, 64, radius=32)
-        except Exception:
-            _circ = None
-        if _circ is None:
-            _circ = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
-            _cd = ImageDraw.Draw(_circ)
-            _cd.ellipse([2, 2, 62, 62], fill=_col + (255,))
-        strip_avatars[_nm] = _circ
+            im = Image.open(spot_images[i]).convert("RGB")
+        except Exception as e:
+            raise RuntimeError(
+                f"SPOTLIGHT: cannot load scene image for message {i} "
+                f"({e}) — failing loud.")
+        char_fit[i] = _spot_cover(im, CHAR_W, CHAR_H)
+        glow = Image.new("RGBA", (CHAR_W + 120, CHAR_H + 120),
+                         (0, 0, 0, 0))
+        gd = ImageDraw.Draw(glow)
+        gd.ellipse([30, 30, CHAR_W + 90, CHAR_H + 90],
+                   fill=color + (110,))
+        glow = glow.filter(ImageFilter.GaussianBlur(55))
+        char_glow[i] = glow
+        # bubble: shadow + tail + rounded rect + name + caps text +
+        # signature emoji. Canvas has a 20px tail margin on the left
+        # and 12px shadow margin at the bottom.
+        f_name = _grid_font(ANTON_TTF, 30)
+        f_txt = _grid_font(DEJAVU_TTF, 28)
+        probe = ImageDraw.Draw(Image.new("RGB", (10, 10)))
+        wrapped = _grid_wrap_text(probe, s["bubble"].strip(), f_txt,
+                                  BUB_W - 44)
+        if len(wrapped) > 4:
+            f_txt = _grid_font(DEJAVU_TTF, 24)
+            wrapped = _grid_wrap_text(probe, s["bubble"].strip(), f_txt,
+                                      BUB_W - 44)[:4]
+        wrapped = wrapped[:4]
+        txt_h = len(wrapped) * 36
+        bh = 16 + 34 + txt_h + 14 + 16
+        bub = Image.new("RGBA", (BUB_W + 20, bh + 12), (0, 0, 0, 0))
+        bd = ImageDraw.Draw(bub)
+        bd.rounded_rectangle([24, 6, 24 + BUB_W, 6 + bh], radius=28,
+                             fill=(0, 0, 0, 130))
+        bub = bub.filter(ImageFilter.GaussianBlur(4))
+        bd = ImageDraw.Draw(bub)
+        cy = int(bh * 0.35)
+        bd.polygon([(20, cy - 14), (2, cy), (20, cy + 14)],
+                   fill=(38, 38, 58, 255))
+        bd.rounded_rectangle([20, 0, 20 + BUB_W, bh], radius=28,
+                             fill=(38, 38, 58, 255),
+                             outline=(70, 70, 100, 255), width=2)
+        bd.text((42, 14), spk.upper(), font=f_name,
+                fill=color + (255,))
+        em = _emoji_image(_CHAT_CHAR_EMOJI.get(spk.lower(), "\U0001F602"),
+                          36)
+        if em is not None:
+            bub.paste(em, (20 + BUB_W - 22 - em.size[0], 12), em)
+        yy = 14 + 34
+        for ln in wrapped:
+            bd.text((42, yy), ln, font=f_txt,
+                    fill=(255, 255, 255, 255))
+            yy += 36
+        bub_img[i] = bub
+        bub_h[i] = bh
+        bub_wave_top[i] = 16 + 34 + txt_h + 14
+        # recap thumb: small rounded cover of the same scene image
+        th = _spot_cover(im, 130, 170)
+        mask = Image.new("L", (130, 170), 0)
+        ImageDraw.Draw(mask).rounded_rectangle([0, 0, 130, 170],
+                                              radius=16, fill=255)
+        out = Image.new("RGBA", (130, 170), (0, 0, 0, 0))
+        out.paste(th, (0, 0))
+        out.putalpha(mask)
+        recap_thumb[i] = out
 
-    # --- static base (title, pill, phone shell, caption, branding) ---
-    base = Image.new("RGB", (W, H), BG)
+    # --- recap bubbles (compact rows, pre-rendered once) ---
+    recap_bub = {}
+    recap_bub_h = {}
+    for i, s in enumerate(segs2):
+        spk = s["speaker"]
+        color = _grid_hex2rgb(CHAT_CHARACTERS[spk]["color"])
+        bw = 806
+        f_name = _grid_font(ANTON_TTF, 24)
+        f_txt = _grid_font(DEJAVU_TTF, 24)
+        probe = ImageDraw.Draw(Image.new("RGB", (10, 10)))
+        wrapped = _grid_wrap_text(probe, s["bubble"].strip(), f_txt,
+                                  bw - 44)[:2]
+        txt_h = len(wrapped) * 30
+        bh = 12 + 28 + txt_h + 12 + 20 + 12
+        bub = Image.new("RGBA", (bw, bh), (0, 0, 0, 0))
+        bd = ImageDraw.Draw(bub)
+        bd.rounded_rectangle([0, 0, bw, bh], radius=24,
+                             fill=(38, 38, 58, 255),
+                             outline=(70, 70, 100, 255), width=2)
+        bd.text((22, 10), spk.upper(), font=f_name,
+                fill=color + (255,))
+        yy = 10 + 28
+        for ln in wrapped:
+            bd.text((22, yy), ln, font=f_txt,
+                    fill=(255, 255, 255, 255))
+            yy += 30
+        recap_bub[i] = bub
+        recap_bub_h[i] = bh
+
+    # --- rich static base: NEVER a plain background. Vertical navy
+    #     gradient + gold top glow + purple bottom glow + static
+    #     sparkles + phone shell (with shadow) + status bar +
+    #     header + input bar + branding. The hook + pill stay above
+    #     the phone (the banger hook rule). NO participants strip,
+    #     NO bottom debate caption (the end card shows it — the old
+    #     double-debate bug). ---
+    base = Image.new("RGB", (W, H), (11, 11, 22))
+    _grad = np.zeros((H, W, 3), dtype=np.uint8)
+    for _c, (_a, _b) in enumerate(((11, 24), (11, 18), (22, 52))):
+        _grad[:, :, _c] = np.linspace(_a, _b, H, dtype=np.uint8)[:, None]
+    base = Image.fromarray(_grad, "RGB")
+    _glow_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    _gd = ImageDraw.Draw(_glow_layer)
+    _gd.ellipse([240, -260, 840, 420], fill=(255, 210, 31, 46))
+    _gd.ellipse([140, 1500, 940, 2100], fill=(140, 90, 255, 40))
+    _glow_layer = _glow_layer.filter(ImageFilter.GaussianBlur(110))
+    base = Image.alpha_composite(base.convert("RGBA"), _glow_layer)
+    d = ImageDraw.Draw(base)
+    for _k in range(46):
+        _sx = rng.randint(8, W - 8)
+        _sy = rng.randint(8, H - 8)
+        _sr = rng.choice((2, 2, 3, 3, 4))
+        _sc = rng.choice(((255, 255, 255), (255, 210, 31),
+                          (160, 200, 255)))
+        d.ellipse([_sx - _sr, _sy - _sr, _sx + _sr, _sy + _sr],
+                  fill=_sc + (rng.randint(50, 150),))
+    base = base.convert("RGB")
     d = ImageDraw.Draw(base)
     # HOOK ON TOP — the script's banger first line (not a generic
-    # title): it must hook viewers in 1 second. Falls back to the
-    # generic title only if the script has no hook line.
+    # title): it must hook viewers in 1 second.
     hook_raw = (script.get("hook_line") or
                 (segs[0]["bubble"] if segs else "") or
                 "IF HOUSEHOLD OBJECTS HAD A GROUP CHAT").strip().upper()
@@ -8054,30 +8763,45 @@ def render_phone_chat_video(script, prof, lines, slots, twist_idx):
         hy += int(_fs * 1.15)
     # pill: GROUP CHAT • 3:14 AM • N PARTICIPANTS (3 AM is the joke)
     f_pill = _grid_font(DEJAVU_TTF, 26)
-    pill = (f"\u25cf GROUP CHAT \u2022 3:14 AM \u2022 {len(phone_slots)} PARTICIPANTS")
+    pill = (f"\u25cf GROUP CHAT \u2022 3:14 AM \u2022 {len(slots)} PARTICIPANTS")
     tw = d.textlength(pill, font=f_pill)
     d.rounded_rectangle([(W - tw) / 2 - 18, 190, (W + tw) / 2 + 18,
                          232], radius=21, fill=(26, 26, 40),
                         outline=(255, 210, 31), width=2)
     d.text(((W - tw) / 2, 198), pill, font=f_pill,
            fill=(255, 255, 255))
-    # phone shell
+    # phone shell (shadow + rounded frame)
+    _sh = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    _sd = ImageDraw.Draw(_sh)
+    _sd.rounded_rectangle([44, 254, 1044, 1654], radius=36,
+                          fill=(0, 0, 0, 140))
+    _sh = _sh.filter(ImageFilter.GaussianBlur(10))
+    base = Image.alpha_composite(base.convert("RGBA"), _sh).convert("RGB")
+    d = ImageDraw.Draw(base)
     d.rounded_rectangle(PHONE, radius=36, fill=(18, 18, 32),
                         outline=(70, 70, 100), width=3)
     d.rounded_rectangle([480, 250, 600, 268], radius=9, fill=(0, 0, 0))
+    # status bar: 9:41 + battery (reference style)
     f_stat = _grid_font(DEJAVU_TTF, 24)
-    d.text((70, 262), "3:14", font=f_stat, fill=(255, 255, 255))
+    d.text((70, 262), "9:41", font=f_stat, fill=(255, 255, 255))
     d.rectangle([960, 266, 1010, 282], outline=(255, 255, 255), width=2)
     d.rectangle([963, 269, 1002, 279], fill=(120, 220, 120))
     d.rectangle([1012, 271, 1016, 277], fill=(255, 255, 255))
-    # phone header — the GROUP NAME (household objects suit it)
+    # phone header — HOUSEHOLD GROUP CHAT + house/skull emojis
     f_head = _grid_font(ANTON_TTF, 32)
     hd = "HOUSEHOLD GROUP CHAT"
-    d.text(((W - d.textlength(hd, font=f_head)) / 2, 300), hd,
-           font=f_head, fill=(255, 255, 255))
+    _hw = d.textlength(hd, font=f_head)
+    _hx = (W - _hw - 76) / 2
+    d.text((_hx, 296), hd, font=f_head, fill=(255, 255, 255))
+    _em_home = _emoji_image("\U0001F3E0", 32)
+    _em_skull = _emoji_image("\U0001F480", 32)
+    if _em_home is not None:
+        base.paste(_em_home, (int(_hx + _hw + 6), 296), _em_home)
+    if _em_skull is not None:
+        base.paste(_em_skull, (int(_hx + _hw + 42), 296), _em_skull)
     f_sub = _grid_font(DEJAVU_REG_TTF, 22)
     sub = f"{len(slots)} participants \u2022 online"
-    d.text(((W - d.textlength(sub, font=f_sub)) / 2, 340), sub,
+    d.text(((W - d.textlength(sub, font=f_sub)) / 2, 336), sub,
            font=f_sub, fill=(130, 220, 140))
     d.line([64, 362, 1016, 362], fill=(50, 50, 70), width=2)
     # input bar
@@ -8088,15 +8812,6 @@ def render_phone_chat_video(script, prof, lines, slots, twist_idx):
     d.ellipse([950, 1584, 1000, 1624], fill=(255, 210, 31))
     f_send = _grid_font(DEJAVU_TTF, 28)
     d.text((966, 1592), ">", font=f_send, fill=(18, 18, 32))
-    # bottom caption (the debate question — the engagement driver)
-    f_cap = _grid_font(DEJAVU_TTF, 32)
-    cap = str(script.get("debate_question") or "Who has it worst?").strip()
-    cap_lines = _grid_wrap_text(d, cap, f_cap, W - 80)
-    y = 1672
-    for ln in cap_lines[:2]:
-        d.text(((W - d.textlength(ln, font=f_cap)) / 2, y), ln,
-               font=f_cap, fill=(255, 255, 255))
-        y += 40
     # branding
     f_brand = _grid_font(ANTON_TTF, 40)
     bt = "GROUP CHAT TV"
@@ -8107,107 +8822,25 @@ def render_phone_chat_video(script, prof, lines, slots, twist_idx):
     d.text(((W - d.textlength(tg, font=f_tag)) / 2, 1832), tg,
            font=f_tag, fill=(160, 160, 180))
 
-    # --- BIG character tiles (fixed avatars, rounded squares) ---
-    chars = {}
-    chars_dim = {}
-    for name in slots:
-        try:
-            p = _chat_avatar_path(name, os.path.join(OUT, "avatars"))
-            tile = _chat_avatar_rounded(p, CHAR_S)
-        except Exception as e:
-            log(f"Phone chat: avatar for {name} failed ({e}) — "
-                f"using a coloured tile.")
-            tile = None
-        if tile is None:
-            tile = Image.new("RGBA", (CHAR_S, CHAR_S), (0, 0, 0, 0))
-            dd = ImageDraw.Draw(tile)
-            dd.rounded_rectangle([4, 4, CHAR_S - 4, CHAR_S - 4],
-                                 radius=24,
-                                 fill=_grid_hex2rgb(
-                                     CHAT_CHARACTERS[name]["color"]) + (255,))
-        chars[name] = tile
-        dim = tile.copy()
-        alpha = dim.split()[3].point(lambda v: int(v * 0.8))
-        dim.putalpha(alpha)
-        chars_dim[name] = dim
-
-    # --- participants strip DIVIDER only (the avatars are drawn
-    # per-frame, DYNAMIC — see the frame loop: a character appears
-    # when they JOIN, not from frame 0) ---
-    strip_d = ImageDraw.Draw(base, "RGBA")
-    strip_d.line([64, 478, 1016, 478], fill=(50, 50, 70, 255), width=2)
-
-    # --- message rows: BIG character + chat bubble (quoted text) ---
-    # Alternating sides (real chat app): even = character left,
-    # odd = character right. The bubble carries the sender NAME
-    # inside it, so the character can NEVER cover the name/text.
-    rows = []
-    for i, s in enumerate(segs):
-        spk = s["speaker"]
-        color = _grid_hex2rgb(CHAT_CHARACTERS[spk]["color"])
-        side = "left" if i % 2 == 0 else "right"
-        f_name = _grid_font(ANTON_TTF, 30)
-        f_txt = _grid_font(DEJAVU_TTF, 30)
-        quoted = '"' + s["bubble"].strip() + '"'
-        probe = ImageDraw.Draw(Image.new("RGB", (10, 10)))
-        wrapped = _grid_wrap_text(probe, quoted, f_txt, BUB_W - 44)
-        wrapped = wrapped[:3]
-        txt_h = len(wrapped) * 40
-        bub_h = 16 + 34 + txt_h + 14 + 34 + 16
-        row_h = max(CHAR_S, bub_h) + 12
-        bub = Image.new("RGBA", (BUB_W, bub_h), (0, 0, 0, 0))
-        bd = ImageDraw.Draw(bub)
-        bd.rounded_rectangle([0, 0, BUB_W, bub_h], radius=28,
-                             fill=(38, 38, 58, 255),
-                             outline=(70, 70, 100, 255), width=2)
-        bd.text((22, 14), spk.upper(), font=f_name, fill=color + (255,))
-        # character emoji, top-right of the bubble (never on text)
-        em = _emoji_image(_CHAT_CHAR_EMOJI.get(spk.lower(), "\U0001F602"),
-                          36)
-        if em is not None:
-            bub.paste(em, (BUB_W - 22 - em.size[0], 12), em)
-        yy = 14 + 34
-        for ln in wrapped:
-            bd.text((22, yy), ln, font=f_txt, fill=(255, 255, 255, 255))
-            yy += 40
-        if side == "left":
-            char_x, bub_x = 0, CHAR_S + CHAR_GAP
-        else:
-            bub_x, char_x = 0, BUB_W + CHAR_GAP
-        rows.append({"seg": s, "bub": bub, "bub_h": bub_h,
-                     "h": row_h, "color": color, "side": side,
-                     "char_x": char_x, "bub_x": bub_x,
-                     "wave_top": 16 + 34 + txt_h + 14})
-    # row layout + scroll keyframes (offset after each message arrives)
-    row_ys = []
-    y = 0
-    for r in rows:
-        row_ys.append(y)
-        y += r["h"] + 8
-    list_h = max(0, y - 8)
-    vis_h = MSG_BOT - MSG_TOP - 16
-    keyframes = [(0.0, 0)]
-    for i, s in enumerate(segs):
-        bottom = row_ys[i] + rows[i]["h"]
-        keyframes.append((s["voice_start"], max(0, bottom - vis_h)))
-
-    def scroll_offset(t):
-        """Auto-scroll: the offset eases to the newest keyframe's
-        target over 0.24s (the message slide-in)."""
-        prev_t, prev_off = 0.0, 0
-        for kt, koff in keyframes:
-            if kt <= t:
-                prev_t, prev_off = kt, koff
-            else:
-                break
-        if prev_t > 0 and t < prev_t + 0.24:
-            po = 0
-            for kt, koff in keyframes:
-                if kt < prev_t:
-                    po = koff
-            f = min(1.0, (t - prev_t) / 0.24)
-            return po + (prev_off - po) * f
-        return prev_off
+    # --- animated background particles (seeded, deterministic) ---
+    _sparks = []
+    for _k in range(14):
+        _sparks.append((rng.randint(60, W - 60), rng.randint(380, 1560),
+                        rng.uniform(0.8, 2.2), rng.uniform(0, 6.28),
+                        rng.choice(((255, 255, 255), (255, 210, 31),
+                                    (160, 200, 255)))))
+    _drift = []
+    for _k in range(6):
+        _drift.append((rng.randint(60, W - 60), rng.randint(380, 1560),
+                       rng.uniform(8, 18), rng.uniform(0, 6.28)))
+    _edge_emoji = []
+    for _glyph, _ex, _ey in (("\U0001F602", 1016, 600),
+                             ("\U0001F525", 4, 880),
+                             ("\U0001F480", 1016, 1180),
+                             ("\U0001F602", 4, 420)):
+        _im = _emoji_image(_glyph, 44)
+        if _im is not None:
+            _edge_emoji.append((_im, _ex, _ey))
 
     def draw_waveform(layer, x, y, w, env, frac, color, dim=False):
         """Voice-message waveform: bars from the envelope. frac =
@@ -8233,155 +8866,186 @@ def render_phone_chat_video(script, prof, lines, slots, twist_idx):
             d.rounded_rectangle([bx, by, bx + bw - 3, by + hh],
                                 radius=2, fill=col)
 
+    def draw_typing(layer, x, y, name, t):
+        """'{Name} is typing...' + 3 animated dots."""
+        d = ImageDraw.Draw(layer, "RGBA")
+        f_ty = _grid_font(DEJAVU_REG_TTF, 24)
+        d.text((x, y), f"{name} is typing...", font=f_ty,
+               fill=(180, 180, 200, 255))
+        _tw = d.textlength(f"{name} is typing...", font=f_ty)
+        for k in range(3):
+            ph = np.sin(2 * np.pi * (t * 4 + k * 0.33))
+            rr = 5 + int(2 * ph)
+            cx = int(x + _tw + 16 + k * 20)
+            cy = y + 12
+            d.ellipse([cx - rr, cy - rr, cx + rr, cy + rr],
+                      fill=(255, 255, 255, 200))
+
     end_card = _grid_end_card(SCRIPT.get("debate_question", ""),
                               SCRIPT.get("tease", ""))
-    end_card_start = total_dur - _GRID_END_CARD_S
-    # thumbnail: a SETTLED frame (2nd message fully shown) — never the
-    # pop-in moment, so no avatar ever covers the name/text in it.
-    if len(segs) >= 2:
-        thumb_t = segs[1]["voice_start"] + 1.0
+    # thumbnail: a SETTLED spotlight frame (2nd message mid-voice)
+    # — big character + full bubble, never the pop-in moment.
+    if len(segs2) >= 2:
+        thumb_t = segs2[1]["voice_start"] + min(
+            1.0, (segs2[1]["voice_end"] - segs2[1]["voice_start"]) / 2)
     else:
         thumb_t = total_dur * 0.4
     thumb_frame = None
+    _zoom_cache = {}
+
+    def char_at(i, zoom):
+        """Character image at a quantized zoom (cached per message)."""
+        q = round(zoom, 2)
+        key = (i, q)
+        if key in _zoom_cache:
+            return _zoom_cache[key]
+        base_im = char_fit[i]
+        if abs(q - 1.0) < 0.005:
+            out = base_im
+        else:
+            zw, zh = int(CHAR_W * q), int(CHAR_H * q)
+            big = base_im.resize((zw, zh), Image.LANCZOS)
+            x0 = (zw - CHAR_W) // 2
+            y0 = (zh - CHAR_H) // 2
+            out = big.crop((x0, y0, x0 + CHAR_W, y0 + CHAR_H))
+        _zoom_cache[key] = out
+        return out
 
     for fi in range(n_frames):
         t = fi / FPS
         frame = base.copy()
-        # --- STATIC participants strip: ALL speakers visible from
-        # FRAME 0 (user, Dec 9 — "starting me screen khali h adhi").
-        # Fixed cell positions (based on the final speaker count) so
-        # nobody shifts. ---
-        _sd = ImageDraw.Draw(frame, "RGBA")
-        _nps = max(1, len(phone_slots))
-        _cw = MSG_W / _nps
-        _fp = _grid_font(DEJAVU_TTF, 20)
-        for _ci, _nm in enumerate(phone_slots):
-            _cx = MSG_X + int(_cw * _ci + _cw / 2)
-            _col = _grid_hex2rgb(CHAT_CHARACTERS[_nm]["color"])
-            frame.paste(strip_avatars[_nm], (_cx - 32, 374),
-                        strip_avatars[_nm])
-            _sd.ellipse([_cx + 14, 420, _cx + 30, 436],
-                        fill=(60, 200, 90, 255),
-                        outline=(18, 18, 32, 255), width=2)
-            _up = _nm.upper()
-            _nw = _sd.textlength(_up, font=_fp)
-            _sd.text((_cx - _nw / 2, 444), _up, font=_fp,
-                     fill=_col + (255,))
-        # speaking line
-        speaking = None
-        for s in segs:
-            if s["voice_start"] <= t < s["voice_end"]:
-                speaking = s
-        # typing line (the next message, during its typing gap)
-        typing = None
-        for s in segs:
+        # --- animated background: twinkling sparkles + drifting
+        #     particles (the screen NEVER sits still) ---
+        _fd = ImageDraw.Draw(frame, "RGBA")
+        for (_sx, _sy, _sp, _ph, _sc) in _sparks:
+            _a = int(90 + 110 * max(0.0, np.sin(2 * np.pi * t / _sp + _ph)))
+            _r = 3
+            _fd.ellipse([_sx - _r, _sy - _r, _sx + _r, _sy + _r],
+                        fill=_sc + (_a,))
+        for (_dx, _dy, _ds, _ph) in _drift:
+            _yy = 380 + ((_dy - t * _ds - 380) % 1180)
+            _xx = _dx + int(8 * np.sin(2 * np.pi * t / 3.0 + _ph))
+            _fd.ellipse([_xx - 2, _yy - 2, _xx + 2, _yy + 2],
+                        fill=(255, 255, 255, 130))
+        # edge floating emojis (bobbing stickers)
+        for (_eim, _ex, _ey) in _edge_emoji:
+            _bob = int(6 * np.sin(2 * np.pi * t / 2.5 + _ex))
+            frame.paste(_eim, (_ex, _ey + _bob), _eim)
+        sh = shot_at(t)
+        if sh["kind"] == "spotlight":
+            i = sh["idx"]
+            s = sh["seg"]
+            spk = s["speaker"]
+            color = _grid_hex2rgb(CHAT_CHARACTERS[spk]["color"])
+            env = s["envelope"]
+            speaking = s["voice_start"] <= t < s["voice_end"]
+            if speaking:
+                ei = int((t - s["voice_start"]) / 0.05)
+                e = float(env[min(ei, len(env) - 1)]) if len(env) else 0.0
+            else:
+                e = 0.15
+            # character: punch-in zoom (drift + gaussian bump on the
+            # punchline) + bounce with the voice + shake on anger.
+            _pt = s["punch_t"]
+            _punch = 0.12 * float(np.exp(-((t - _pt) / 0.18) ** 2))
+            zoom = 1.0 + 0.03 * float(np.sin(2 * np.pi * t / 6.0)) + _punch
+            tile = char_at(i, zoom)
+            bob = -int(7 * e)
+            dx = 0
+            _emo = ""
+            _msgs = script.get("messages") or []
+            if i < len(_msgs):
+                _emo = str(_msgs[i].get("emotion") or "").lower()
+            if speaking and any(k in _emo for k in
+                                ("angr", "furious", "shout")):
+                dx = int(3 * np.sin(2 * np.pi * t * 13.0))
+            # glow behind the character
+            frame.paste(char_glow[i],
+                        (CB[0] - 60, CB[1] - 60 + bob), char_glow[i])
+            frame.paste(tile, (CB[0] + dx, CB[1] + bob))
+            # bubble: TRUE scale pop-in (shot 1 starts full — the
+            # first frame must already be FULL). Pop anchors at the
+            # bubble centre.
+            bh = bub_h[i]
+            bub_y = CB[1] + (CHAR_H - bh) // 2
+            if i == 0:
+                scale = 1.0
+            else:
+                scale = _pop_scale(t - sh["start"])
+            if scale > 0.01:
+                bub = bub_img[i]
+                if scale < 0.995:
+                    nw = max(1, int(bub.size[0] * scale))
+                    nh = max(1, int(bub.size[1] * scale))
+                    bub = bub.resize((nw, nh), Image.LANCZOS)
+                px = BUB_X - 20 + (bub_img[i].size[0] - bub.size[0]) // 2
+                py = bub_y + (bub_img[i].size[1] - bub.size[1]) // 2
+                frame.paste(bub, (px, py), bub)
+            # vertical waveform strip on the phone edge (side +
+            # colour alternate per message, reference style)
+            wcol = _SPOTLIGHT_WAVE_COLORS[i % 2]
+            wx = 1014 if i % 2 == 0 else 42
+            if speaking:
+                frac = (t - s["voice_start"]) / max(
+                    0.1, s["voice_end"] - s["voice_start"])
+            elif t < s["voice_start"]:
+                frac = 0.0
+            else:
+                frac = 1.0
+            _spot_waveform_vertical(frame, wx, 600, 600, env,
+                                    min(1.0, max(0.0, frac)), wcol)
+            # typing indicator during the typing gap before the voice
             if s["typing_start"] <= t < s["voice_start"]:
-                typing = s
-        off = scroll_offset(t)
-        layer = Image.new("RGBA", (MSG_W, MSG_BOT - MSG_TOP), (0, 0, 0, 0))
-        # rows
-        for i, r in enumerate(rows):
-            s = r["seg"]
-            if t < s["voice_start"]:
-                continue
-            ry = row_ys[i] - off
-            if ry + r["h"] < 0 or ry > MSG_BOT - MSG_TOP:
-                continue
-            # pop-in: slide up into place over 0.24s (no scaling, so
-            # nothing ever overlaps mid-animation)
-            pop = min(1.0, (t - s["voice_start"]) / 0.24)
-            slide = int((1.0 - pop) * 24)
-            ry += slide
-            is_spk = speaking is s
-            # bubble
-            layer.paste(r["bub"], (r["bub_x"], int(ry)), r["bub"])
-            # speaking glow border around the bubble
-            if is_spk:
-                env = s["envelope"]
-                ei = int((t - s["voice_start"]) / 0.05)
-                e = float(env[min(ei, len(env) - 1)]) if len(env) else 0.0
-                d = ImageDraw.Draw(layer, "RGBA")
-                d.rounded_rectangle(
-                    [r["bub_x"], int(ry), r["bub_x"] + BUB_W,
-                     int(ry) + r["bub_h"]], radius=28,
-                    outline=r["color"] + (int(110 + 110 * e),), width=3)
-            # character tile (BIG; bounces with the voice envelope
-            # when speaking, smaller + dimmed otherwise)
-            if is_spk:
-                env = s["envelope"]
-                ei = int((t - s["voice_start"]) / 0.05)
-                e = float(env[min(ei, len(env) - 1)]) if len(env) else 0.0
-                sz = int(CHAR_S * (1.0 + 0.10 * e))
-                bob = -int(5 * e)
-                tile = chars[s["speaker"]].resize((sz, sz), Image.LANCZOS)
-                cx = r["char_x"] + (CHAR_S - sz) // 2
-                layer.paste(tile, (cx, int(ry) + bob), tile)
-                # glow ring on the speaking character
-                d = ImageDraw.Draw(layer, "RGBA")
-                a = int(120 + 100 * e)
-                d.rounded_rectangle(
-                    [cx - 3, int(ry) + bob - 3, cx + sz + 3,
-                     int(ry) + bob + sz + 3], radius=27,
-                    outline=r["color"] + (a,), width=3)
-            else:
-                tile = chars_dim[s["speaker"]] if speaking is not None \
-                    else chars[s["speaker"]]
-                # idle breathing: the screen NEVER freezes — every
-                # visible character gently bobs even when not speaking
-                bob = int(3 * np.sin(2 * np.pi * t / 2.0 + i * 0.7))
-                layer.paste(tile, (r["char_x"], int(ry) + bob), tile)
-            # waveform (plays along while speaking)
-            frac = 1.0
-            if is_spk:
-                frac = (t - s["voice_start"]) / max(0.1, s["duration"])
-            draw_waveform(layer, r["bub_x"] + 22,
-                          int(ry) + r["wave_top"], BUB_W - 44,
-                          s["envelope"], frac, r["color"],
-                          dim=(not is_spk))
-        # typing indicator (at the end of the shown list)
-        if typing is not None:
-            shown = [r for r in rows if t >= r["seg"]["voice_start"]]
-            if shown:
-                last = shown[-1]
-                li = rows.index(last)
-                ty = row_ys[li] + last["h"] + 12 - off
-            else:
-                ty = 0 - off
-            ty = min(ty, (MSG_BOT - MSG_TOP) - 70)
-            ty = max(0, ty)
-            d = ImageDraw.Draw(layer, "RGBA")
-            tv = chars[typing["speaker"]].resize((56, 56), Image.LANCZOS)
-            layer.paste(tv, (8, int(ty) + 4), tv)
-            for k in range(3):
-                ph = np.sin(2 * np.pi * (t * 4 + k * 0.33))
-                rr = 6 + int(2 * ph)
-                cx = 90 + k * 22
-                cy = int(ty) + 32
-                d.ellipse([cx - rr, cy - rr, cx + rr, cy + rr],
-                          fill=(255, 255, 255, 200))
-            f_ty = _grid_font(DEJAVU_REG_TTF, 24)
-            d.text((160, int(ty) + 20), "Typing...", font=f_ty,
-                   fill=(180, 180, 200, 255))
-        frame.paste(layer, (MSG_X, MSG_TOP), layer)
-        # floating symbols (subtle, gently bobbing)
-        d = ImageDraw.Draw(frame, "RGBA")
-        f_sym = _grid_font(DEJAVU_TTF, 44)
-        for (sx, sy, glyph, col) in [
-                (10, 620, "\u2605", (255, 210, 31)),
-                (1032, 900, "\u26a1", (255, 210, 31)),
-                (10, 1180, "\u2665", (255, 110, 165))]:
-            bob = int(6 * np.sin(2 * np.pi * t / 2.5 + sx))
-            d.text((sx, sy + bob), glyph, font=f_sym, fill=col + (200,))
-        # floating color emojis (reference garnish — only if the font
-        # loaded; never a failure point)
-        em1 = _emoji_image("\U0001F602", 44)
-        em2 = _emoji_image("\U0001F525", 44)
-        if em1 is not None:
-            frame.paste(em1, (1024, 600 + int(6 * np.sin(2 * np.pi * t / 2.5))),
-                        em1)
-        if em2 is not None:
-            frame.paste(em2, (12, 880 + int(6 * np.sin(2 * np.pi * t / 2.5 + 3))),
-                        em2)
+                draw_typing(frame, 90, 1470, spk, t)
+        else:
+            # --- CHAT RECAP: last up to 5 messages, stacked rows
+            #     (small scene image + bubble, alternating sides),
+            #     rows pop in staggered; 'Typing...' cliffhanger at
+            #     the bottom; extra floating emojis outside the phone.
+            shown = sh["msgs"][-5:]
+            row_h = 190
+            y0 = 400
+            for j, mi in enumerate(shown):
+                s = segs2[mi]
+                spk = s["speaker"]
+                pop_t = sh["start"] + j * 0.15
+                scale = _pop_scale(t - pop_t)
+                if scale <= 0.01:
+                    continue
+                # idle breathing: a settled recap row NEVER sits still
+                # — every row gently bobs, so no 0.5s window is ever
+                # static (user: everything animated, constantly).
+                rbob = int(3 * np.sin(2 * np.pi * t / 2.0 + j * 0.7))
+                ry = y0 + j * row_h + rbob
+                side_left = (j % 2 == 0)
+                img_x = 64 if side_left else 886
+                bub_x = 64 + 130 + 16 if side_left else 64
+                # small scene image
+                th = recap_thumb[mi]
+                if scale < 0.995:
+                    nw = max(1, int(th.size[0] * scale))
+                    nh = max(1, int(th.size[1] * scale))
+                    th = th.resize((nw, nh), Image.LANCZOS)
+                tx = img_x + (130 - th.size[0]) // 2
+                ty = ry + (170 - th.size[1]) // 2
+                frame.paste(th, (tx, ty), th)
+                # bubble
+                bub = recap_bub[mi]
+                bh = recap_bub_h[mi]
+                if scale < 0.995:
+                    nw = max(1, int(bub.size[0] * scale))
+                    nh = max(1, int(bub.size[1] * scale))
+                    bub = bub.resize((nw, nh), Image.LANCZOS)
+                bx = bub_x + (806 - bub.size[0]) // 2
+                by = ry + (170 - bub.size[1]) // 2
+                frame.paste(bub, (bx, by), bub)
+                # tiny waveform under the recap bubble text
+                _frac = 1.0 if t > sh["start"] + j * 0.15 + 0.13 else 0.5
+                draw_waveform(frame, bx + 22, by + bh - 34, 300,
+                              s["envelope"], _frac,
+                              _grid_hex2rgb(CHAT_CHARACTERS[spk]["color"]),
+                              dim=True)
+            draw_typing(frame, 90, 1470, sh["next"], t)
         # end card (last 1.8s)
         if t >= end_card_start:
             ec = end_card.copy()
@@ -8402,7 +9066,7 @@ def render_phone_chat_video(script, prof, lines, slots, twist_idx):
         thumb_frame = os.path.join(frames_dir, "f00000.jpg")
 
     mix_wav = os.path.join(OUT, "audio", "phone_mix.wav")
-    _grid_mix_audio(lines, segs, total_dur, punchlines, twist, mix_wav)
+    _grid_mix_audio(lines, segs2, total_dur, punchlines2, twist2, mix_wav)
     out_mp4 = os.path.join(OUT, "phone.mp4")
     run(f"ffmpeg -y -v error -framerate {FPS} -i "
         f"{shlex.quote(frames_dir)}/f%05d.jpg -i {shlex.quote(mix_wav)} "
@@ -8577,12 +9241,12 @@ def run_grid_bot(prof):
 
 
 def run_phone_chat_bot(prof):
-    """Chat Stories as a PHONE CHAT (the @HouseholdChaos reference
-    format — the DEFAULT): phone mockup + fixed character avatars
-    inside the chat + name in colour + caps message + voice
-    waveform + typing indicator. No FLUX images needed (the fixed
-    avatars are the character images), so this format is IMMUNE
-    to the Gradio quota problem."""
+    """Chat Stories as a PHONE CHAT — the SPOTLIGHT format (the
+    @HouseholdChaos reference, rebuilt Dec 9): one AI-generated 3D
+    scene per message (Agnes -> Cloudflare -> Gradio -> HF ->
+    Perchance chain; a placeholder in spotlight mode FAILS the
+    run, never ships). The flat fixed avatars are GONE from this
+    format — they cannot produce full 3D scenes."""
     import shutil
     slug, stamp, final_dir, final_mp4, thumb, pack_path = \
         _grid_run_common(prof, "PHONE CHAT")
@@ -8590,12 +9254,13 @@ def run_phone_chat_bot(prof):
     if not msgs:
         raise RuntimeError("Chat script has no messages")
     lines, slots, twist_idx = _grid_cut_lines(SCRIPT, prof)
+    spot_images, placeholders = _phone_fetch_spotlight(lines, prof)
     phone_mp4, total_dur, thumb_frame = render_phone_chat_video(
-        SCRIPT, prof, lines, slots, twist_idx)
+        SCRIPT, prof, lines, slots, twist_idx, spot_images)
     shutil.copyfile(phone_mp4, final_mp4)
     make_phone_thumbnail(thumb_frame, thumb)
     return _grid_run_finish(prof, final_mp4, thumb, pack_path,
-                            total_dur, [], "PHONE CHAT")
+                            total_dur, placeholders, "PHONE CHAT")
 
 # ---------- Chat Stories dispatcher ----------
 # DEFAULT: PHONE CHAT (the @HouseholdChaos reference — the format
@@ -9133,7 +9798,8 @@ def run_bot():
     # can only maximize the ingredients (familiar topic, shocking
     # contrast, hook, retention, debate, tease).
     _bank = TOPIC_BANK.get(CHANNEL) or TOPIC_BANK["what-if-only"]
-    if prof.get("kind") == "shorts":
+    if prof.get("kind") == "shorts" and not globals().get(
+            "TOPIC_USER_PROVIDED", False):
         _used = _load_used_topics(CHANNEL)
         _done = list(_used.get(TOPIC_KEY, []))
         _tscore, _treasons = score_topic(TOPIC, SCRIPT,
@@ -9636,7 +10302,9 @@ def run_bot():
         timings=[(a + 0.25, b + 0.25) for a, b in (TIMINGS or [])],
         sfx_events=key_events, pack_path=pack_path,
         topic=TOPIC, bank_topics=_bank,
-        shot_timings=[(sh["start"], sh["end"]) for sh in shots])
+        shot_timings=[(sh["start"], sh["end"]) for sh in shots],
+        topic_user_provided=globals().get("TOPIC_USER_PROVIDED",
+                                          False))
     if not sc_ok:
         _failed = [r for r in sc_results if not r["passed"]]
         _fixes = sorted(set(r["fix"] for r in _failed if r.get("fixable")))
@@ -9688,7 +10356,9 @@ def run_bot():
                 sfx_events=key_events, pack_path=pack_path,
                 topic=TOPIC, bank_topics=_bank,
                 shot_timings=[(sh["start"], sh["end"])
-                              for sh in shots])
+                              for sh in shots],
+                topic_user_provided=globals().get(
+                    "TOPIC_USER_PROVIDED", False))
         if not sc_ok:
             log("!!! SELF-CHECK FAILED after repair — deleting "
                 "outputs so no bad artifact ships. !!!")

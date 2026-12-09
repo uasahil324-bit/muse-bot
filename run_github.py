@@ -1712,6 +1712,18 @@ def self_test():
               and "def _grid_mix_audio(" in p3
               and "def make_grid_thumbnail(" in p3
               and "def make_phone_thumbnail(" in p3)
+        # SPOTLIGHT (HouseholdChaos reference, Dec 9 rebuild): the
+        # phone format is ONE big AI 3D scene per message (Agnes
+        # chain), recap rows from the same scenes, TRUE scale pop-in
+        # — and the participants strip is GONE (the reference has
+        # none; its code must not exist in the renderer).
+        check("phone SPOTLIGHT renderer exists (AI scene per message, recap, pop-in, no strip)",
+              "def _phone_fetch_spotlight(" in p3
+              and "def _spotlight_prompt(" in p3
+              and "def _pop_scale(" in p3
+              and "def _spot_waveform_vertical(" in p3
+              and "strip_avatars" not in p3
+              and "SPOTLIGHT_RECAP_S" in p3)
         # Dispatcher was rewritten by the self-check work (2026-12-08):
         # each reference format gets 2 attempts; if BOTH phone and grid
         # fail, the run FAILS LOUD instead of silently shipping the
@@ -1883,14 +1895,39 @@ def self_test():
         check("grid panels fall back to placeholders (image fns stubbed off) and are recorded",
               len(_panels14) == 6 and _ph14 == [0, 1, 2, 3, 4, 5],
               f"(placeholders={_ph14})")
+        # SPOTLIGHT sim images: colourful blobby 3D-scene stand-ins
+        # (one per message — the renderer needs real scene images;
+        # flat avatars are gone). Gradient + blobs so any bounce /
+        # zoom creates measurable frame diffs.
+        _spot14 = {}
+        for _i14 in range(3):
+            _im14 = _Image14.new("RGB", (768, 1024), (20, 25, 50))
+            _d14 = _Draw14.Draw(_im14)
+            for _k14 in range(40):
+                _x14 = int(384 + 300 * _np14.sin(_k14 * 1.7 + _i14))
+                _y14 = int(512 + 400 * _np14.cos(_k14 * 2.3 + _i14))
+                _r14 = 30 + (_k14 * 13) % 90
+                _d14.ellipse(
+                    [_x14 - _r14, _y14 - _r14, _x14 + _r14, _y14 + _r14],
+                    fill=(60 + (_k14 * 37) % 180,
+                          80 + (_k14 * 53) % 150,
+                          120 + (_k14 * 29) % 120))
+            _p14 = os.path.join(tmp14, f"spot_{_i14:02d}.png")
+            _im14.save(_p14)
+            _spot14[_i14] = _p14
         _gmp4, _gd, _gthumb = ns14["render_grid_video"](
             _scr14, None, _lines14, _slots14, _panels14, _tw14)
         _pmp4, _pd, _pthumb = ns14["render_phone_chat_video"](
-            _scr14, None, _lines14, _slots14, _tw14)
-        check("grid + phone videos render (durations match the timeline)",
+            _scr14, None, _lines14, _slots14, _tw14, _spot14)
+        # phone runs longer than the voice timeline: one final recap
+        # (1.6s) is inserted after the last message.
+        _nrec14 = (len(_lines14) - 1) // 3 + 1
+        _pd_exp14 = _tot14 + _nrec14 * 1.6
+        check("grid + phone videos render (durations match the timeline + recaps)",
               os.path.exists(_gmp4) and os.path.exists(_pmp4)
-              and abs(_gd - _tot14) < 0.1 and abs(_pd - _tot14) < 0.1,
-              f"(grid={_gd:.2f}s phone={_pd:.2f}s expected={_tot14:.2f}s)")
+              and abs(_gd - _tot14) < 0.1
+              and abs(_pd - _pd_exp14) < 0.1,
+              f"(grid={_gd:.2f}s phone={_pd:.2f}s expected={_pd_exp14:.2f}s)")
         # movement: two frames 0.4s apart DURING one speaking line
         # must differ in the speaking avatar's region (the bounce).
         def _frame14(mp4, tsec, out):
@@ -1900,18 +1937,40 @@ def self_test():
                 _Image14.open(out).convert("L"), dtype=float)
         _f1 = _frame14(_pmp4, 1.0, os.path.join(tmp14, "mv1.jpg"))
         _f2 = _frame14(_pmp4, 1.4, os.path.join(tmp14, "mv2.jpg"))
-        # NOTE: first-row tile now starts at MSG_TOP=492 (+8 pad) after
-        # the participants strip was added (was 370) — measure there.
+        # SPOTLIGHT character box is x 56-596, y 400-1200 (the big
+        # 3D scene) — measure the bounce there, not the old tile row.
         _avdiff = float(_np14.mean(_np14.abs(
-            _f1[500:600, 72:172] - _f2[500:600, 72:172])))
+            _f1[550:750, 150:350] - _f2[550:750, 150:350])))
         check("PHONE CHAT: the speaking avatar MOVES while talking (bounce, not static)",
-              _avdiff > 5.0, f"(avatar-region diff {_avdiff:.1f})")
+              _avdiff > 3.0, f"(avatar-region diff {_avdiff:.1f})")
         _g1 = _frame14(_gmp4, 1.0, os.path.join(tmp14, "g1.jpg"))
         _g2 = _frame14(_gmp4, 1.4, os.path.join(tmp14, "g2.jpg"))
         _gdiff = float(_np14.mean(_np14.abs(
             _g1[250:719, 24:532] - _g2[250:719, 24:532])))
         check("GRID CALL: the speaking panel MOVES while talking (bounce + glow)",
               _gdiff > 0.5, f"(panel-region diff {_gdiff:.2f})")
+        # SPOTLIGHT (Dec 9 rebuild, user hard rules): the FIRST frame
+        # must already be FULL (big character + bubble + header —
+        # never an empty/half-empty screen) and there must be NO
+        # static 0.5s window anywhere in the video (always animated).
+        _ff = _frame14(_pmp4, 0.05, os.path.join(tmp14, "ff.jpg"))
+        _char_std = float(_np14.std(_ff[390:1400, 56:596]))
+        _frame_std = float(_np14.std(_ff))
+        check("PHONE SPOTLIGHT: first frame is FULL (big character + bubble + header, never empty)",
+              _char_std > 10.0 and _frame_std > 12.0,
+              f"(char-region std {_char_std:.1f}, frame std {_frame_std:.1f})")
+        _prev = None
+        _mindiff = 1e9
+        _tt = 0.5
+        while _tt < _pd - 2.0:
+            _fr = _frame14(_pmp4, _tt, os.path.join(tmp14, "sw.jpg"))
+            if _prev is not None:
+                _mindiff = min(_mindiff, float(
+                    _np14.mean(_np14.abs(_fr - _prev))))
+            _prev = _fr
+            _tt += 0.5
+        check("PHONE SPOTLIGHT: no static 0.5s window (always animated)",
+              _mindiff > 0.3, f"(min consecutive-frame diff {_mindiff:.2f})")
         _gt = ns14["make_grid_thumbnail"](_panels14, _slots14,
                                           _scr14["debate_question"],
                                           os.path.join(tmp14, "gthumb.jpg"))

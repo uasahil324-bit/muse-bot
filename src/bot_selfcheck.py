@@ -88,6 +88,7 @@ RETRY_RULES = {
     "ending-not-silent": ("remix_audio", 1),
     "format-is-intended": ("retry_render", 1),
     "header-no-overlap": ("retry_render", 1),
+    "phone-spotlight": ("retry_render", 1),
     "movement": ("retry_render", 1),
     "speaking-movement": ("retry_render", 1),
     "first-frame-hooky": ("retry_images", 1),
@@ -272,6 +273,24 @@ def _highband_rms(pcm, sr):
 # timing, thumbnail, and the audience — the bot controls the
 # ingredients, not the outcome.
 # ============================================================
+# ============================================================
+# TOPIC SCORING — BREAKOUT GATE (spec: >= 40/100 to pass)
+# IMPORT-ORDER FIX (Dec 9 — Claude found it, verified live): this block
+# MUST be defined BEFORE pick_topic_auto is CALLED (bot_part1.py run
+# section). It used to live only in bot_selfcheck.py, which loads AFTER
+# part1 — so at call time score_topic did not exist, the NameError was
+# swallowed by try/except, every researched topic scored 0, and the bot
+# ALWAYS fell back to the weak bank. This block is defined TWICE
+# (here in bot_part1.py + src/bot_selfcheck.py) and the two copies MUST
+# stay identical: part1's copy serves the real run (defined before the
+# pick call), and selfcheck's copy serves the self-test sim (which execs
+# selfcheck standalone). If they diverge, the pick and the final check
+# score differently — the exact bug that killed the WIO run (pre-check
+# 45, final 30).
+# REGEX SCORING (Dec 9 — Claude): regexes handle hyphens and multi-word
+# names ("Spider-Man", "Captain America", "drive-thru") that word sets
+# split apart. Money stays +15 (spec value), NOT +30.
+# ============================================================
 _SHOCK_WORDS = {
     "secret", "secrets", "hid", "hiding", "hidden", "stole", "stolen",
     "banned", "exposed", "never", "crumbled", "collapsed", "scam",
@@ -289,6 +308,33 @@ _MONEY_RE = re.compile(
     r"|\d+\s?cents?|\d+[¢c]\b|\d{2,}\s?(views|subscribers|followers)")
 _VAGUE_WORDS = {"things", "stuff", "some", "maybe", "possibly",
                 "various", "interesting", "nice", "good", "great"}
+# Famous/powerful characters (regex: handles "Spider-Man", "Captain
+# America", "the Flash" as single matches — word sets split them).
+_FAMOUS_RE = re.compile(
+    r"\b(superman|batman|hulk|thor|yoda|loki|groot|deadpool|spider-?man|"
+    r"joker|thanos|doom|vader|darth|the flash|aquaman|wonder woman|"
+    r"captain america|iron man|doctor strange|magneto|x-men|wolverine|"
+    r"black panther|gandalf|voldemort|harry potter|zeus|odin|dracula|"
+    r"godzilla|king kong|santa|batgirl|mjolnir|goku|naruto|sherlock|"
+    r"bond|wick|frankenstein|medusa|hercules|strange|kratos|xavier|"
+    r"panther)\b", re.I)
+# Mundane everyday situations + problem words (a famous character HAVING
+# A PROBLEM is incongruous by itself — "Batman loses his keys", "Thanos
+# snaps and nothing happens"). Epic, non-funny uses ("Superman saves the
+# world") match no mundane word, so they correctly get no bonus.
+_MUNDANE_RE = re.compile(
+    r"\b(dmv|yoga|parking|ticket|keys?|airport|security|receipt|"
+    r"interview|apartment|drive-?\s?thru|dating|password|escalator|"
+    r"update|anger management|therapist|quits?|influencer|uber|return|"
+    r"line|fine|confiscated|wrong order|order|traffic|grocery|laundry|"
+    r"wi-?fi|subscription|landlord|rent|gym|haircut|job|class|"
+    r"social media|elevator|customer service|resume|taxes|bills|"
+    r"tangled|stuck|loses?|forgets?|waits?|runs out|backfires|nothing happens|"
+    r"babysitter|plumber|dentist|toilet|shower|kitchen|office|school|"
+    r"college|exam|salon|barber|wedding|divorce|revolving|door|alarm|"
+    r"charger|phone|netflix|doordash|starbucks|mcdonald|software|belt|"
+    r"cape|web|lasso|shield|flight|swing|growing|snaps|management|"
+    r"audition)\b", re.I)
 _TOPIC_STOPWORDS = {
     "how", "what", "when", "where", "why", "with", "from", "that",
     "this", "these", "those", "about", "into", "over", "under",
@@ -325,7 +371,7 @@ def score_topic(topic, script=None, bank_topics=None):
     score = 0
     reasons = []
     if _MONEY_RE.search(topic):
-        score += 30
+        score += 15
         reasons.append("has money amount")
     elif re.search(r"\d", topic):
         score += 15
@@ -333,6 +379,7 @@ def score_topic(topic, script=None, bank_topics=None):
     if any(w in _SHOCK_WORDS for w in words):
         score += 25
         reasons.append("shocking contrast word")
+    _familiar = False
     if bank_topics:
         mine = _content_words(topic)
         bank_words = set()
@@ -341,8 +388,17 @@ def score_topic(topic, script=None, bank_topics=None):
         shared = mine & bank_words
         if shared:
             score += 20
+            _familiar = True
             reasons.append("familiar (" + ", ".join(sorted(shared)[:3])
                            + ")")
+    if not _familiar and _FAMOUS_RE.search(topic):
+        # spec: "familiar character/brand (+20)" — a famous character
+        # counts as familiar even with no bank overlap.
+        score += 20
+        reasons.append("familiar character")
+    if _FAMOUS_RE.search(topic) and _MUNDANE_RE.search(topic):
+        score += 25
+        reasons.append("incongruity (famous character + everyday problem)")
     # hook: the first spoken line must lead with the shock
     hook = ""
     if script:
@@ -390,7 +446,6 @@ def pick_breakout_topic(bank_topics, used_list=None):
     if best is None:
         return None, 0
     return best, best_score
-
 
 # ============================================================
 # SCENE PROMPTS + PACE — PERFECT PROMPTS, FAST PACE (user
@@ -744,7 +799,8 @@ def check_video(mp4, prof, expected_dur, requested_dur=None,
                 render_format=None, intended_format=None,
                 scene_images=None, script=None, timings=None,
                 sfx_events=None, pack_path=None, topic=None,
-                bank_topics=None, shot_timings=None):
+                bank_topics=None, shot_timings=None,
+                topic_user_provided=False):
     """The locked-reference checklist for one rendered video.
     sfx_events: list of (time_s, label) for KEY moments (hook,
     punchline/twist, reveal) where a pro editor puts SFX.
@@ -1107,6 +1163,44 @@ def check_video(mp4, prof, expected_dur, requested_dur=None,
         except Exception as e:
             check("header-no-overlap (check failed)", False,
                   str(e)[:80])
+    # --- phone SPOTLIGHT (HouseholdChaos reference, Dec 9 rebuild):
+    #     the phone format is ONE big AI 3D character + bubble beside
+    #     it — never the old small-tile layout and never a
+    #     participants strip. Verify on a mid-first-message frame:
+    #     the character box must be FILLED with rich 3D content
+    #     (not flat phone background) and the bubble box must have
+    #     content too. A flat/empty frame fails — the screen must
+    #     never be empty (user's #1 complaint).
+    if render_format == "phone":
+        try:
+            _t_sp = None
+            if timings and len(timings) >= 1:
+                _t_sp = (float(timings[0][0]) + float(timings[0][1])) / 2.0
+            else:
+                _t_sp = dur * 0.1
+            _rgb = _frame_rgb(mp4, max(0.1, min(dur - 0.2, _t_sp)),
+                              w=540, h=960)
+            if _rgb is not None:
+                # half-res geometry: char box (56,390)-(596,1400),
+                # bubble ~(616,780)-(1010,1010).
+                _cb = _rgb[195:700, 28:298].astype(float)
+                _bg = np.array([18.0, 18.0, 32.0])
+                _fill = float(np.mean(
+                    np.max(np.abs(_cb - _bg), axis=2) > 20.0))
+                _cstd = float(np.std(_cb.mean(axis=2)))
+                _bb = _rgb[400:500, 308:505].astype(float)
+                _bfill = float(np.mean(
+                    np.max(np.abs(_bb - _bg), axis=2) > 20.0))
+                check("phone-spotlight (BIG 3D character + bubble, "
+                      "no strip, screen full)",
+                      _fill > 0.3 and _cstd > 10.0 and _bfill > 0.3,
+                      f"(char fill {_fill:.0%}, std {_cstd:.1f}, "
+                      f"bubble fill {_bfill:.0%})")
+            else:
+                check("phone-spotlight (frame unreadable)", False, "")
+        except Exception as e:
+            check("phone-spotlight (check failed)", False,
+                  str(e)[:80])
     # --- captions / pill / quote-ban (POV + Forgotten Version) ---
     ass_text = ""
     if ass_path and os.path.exists(ass_path):
@@ -1172,9 +1266,17 @@ def check_video(mp4, prof, expected_dur, requested_dur=None,
     _topic = topic or script.get("title") or ""
     _tscore, _treasons = score_topic(_topic, script,
                                      bank_topics=bank_topics)
-    check("topic-breakout (familiar + shocking + relatable)",
-          _tscore >= BREAKOUT_PASS_SCORE,
-          f"({_tscore}/100: {'; '.join(_treasons)})")
+    if topic_user_provided:
+        # USER-PROVIDED TOPIC (Dec 9): the user chose it — log the
+        # score but NEVER fail the run on it. The user is the judge.
+        check("topic-breakout (familiar + shocking + relatable)",
+              True,
+              f"(user-provided topic, {_tscore}/100: "
+              f"{'; '.join(_treasons)})")
+    else:
+        check("topic-breakout (familiar + shocking + relatable)",
+              _tscore >= BREAKOUT_PASS_SCORE,
+              f"({_tscore}/100: {'; '.join(_treasons)})")
     # --- brand consistency: same style, same colours, same
     #     format, same branding — every channel, every time.
     _bok, _bres = check_brand(prof, script, mp4, ass_path, pack_path)
