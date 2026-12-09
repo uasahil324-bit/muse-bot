@@ -86,10 +86,12 @@ artifact is written. Hard checks:
   load (no torch/transformers/model), the vision check is SKIPPED
   gracefully and logged — never fails the run for a missing optional
   check. CLIP-low is a hard fail only if >40% of scenes are low.
-- **On FAIL: outputs are DELETED and `run_bot` raises RuntimeError** —
-  the GitHub run shows failed and the artifact step is skipped (it has
-  no `if: always()`), so a bad video is never shipped. The user would
-  rather have no video than a bad one.
+- **On FAIL: outputs are KEPT and `run_bot` raises RuntimeError** —
+  the video, thumbnail, upload pack and QC report (every failed check
+  with its measured numbers) stay in `output/`. The artifact step runs
+  with `if: always()`, so Sahil can download and watch the video, then
+  make the final call. The run still shows failed (never silently
+  shipped).
 
 ## 4. Engagement callouts (part 3)
 

@@ -45,7 +45,7 @@ INTRO_MD = """# 🎬 Muse-Quality Bot — YouTube Automation (Free)
 - One fresh 3D illustration per scene (Perchance only — no stock photos, no Pollinations, ever). If Perchance fails, a styled placeholder card is used and logged LOUDLY.
 - AI 2D animation (AnimateDiff, free): the hook + first key scenes move for real (2s animated loops from the scene image); the rest use PIL energy motion. If animation fails, the whole video still builds — it never breaks the run.
 - PIL energy motion (Shorts): impact shakes on emphasis words, whip-pan slide-ins, jump-cut scale jumps, hook zoom pulse — plus varied transitions (fade/slide/whip/impact), varied SFX on every cut, ducked background music
-- Automated QC gate: decode/dimensions/duration, audio present + sane volume, voice lead-in, caption spacing + coverage, no frozen frames, CLIP image-relevance check (regenerates low scorers). A video that fails the gate is DELETED and the run fails loudly — never shipped.
+- Automated QC gate: decode/dimensions/duration, audio present + sane volume, voice lead-in, caption spacing + coverage, no frozen frames, CLIP image-relevance check (regenerates low scorers). A video that fails the gate is KEPT with its thumbnail, upload pack and a QC report (every failed check with its numbers) so you can watch it and decide — the run fails loudly but nothing is deleted.
 - Word-by-word karaoke captions (Shorts), watermark only if you set one, thumbnail, upload pack, QC checks
 """
 

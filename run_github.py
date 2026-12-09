@@ -708,6 +708,37 @@ def self_test():
                                  ass_path=None, voice_wav=None)
         check("QC gate FAILS a frozen silent video", not ok1,
               f"({reasons1})")
+        # --- QC FAIL must KEEP the artifacts + report for the human
+        #     judge (Sahil) instead of deleting them. ---
+        rep1 = ns["qc_report_path"](bad1)
+        kept1 = ns["preserve_qc_failure_outputs"](
+            bad1, thumb, pack, rep1, reasons1)
+        rep_txt = open(rep1).read() if os.path.exists(rep1) else ""
+        check("QC failure keeps outputs (video/thumb/pack/report) "
+              "instead of deleting them",
+              os.path.exists(bad1) and os.path.exists(thumb)
+              and os.path.exists(pack) and os.path.exists(rep1)
+              and kept1.get("video") == bad1
+              and kept1.get("qc_report") == rep1
+              and kept1.get("qc_ok") is False,
+              f"(video {os.path.exists(bad1)}, thumb "
+              f"{os.path.exists(thumb)}, pack {os.path.exists(pack)}, "
+              f"report {os.path.exists(rep1)})")
+        check("QC report lists every failed check with its numbers",
+              "RESULT: FAIL — KEPT FOR REVIEW" in rep_txt
+              and "FAILED CHECKS" in rep_txt
+              and all(r in rep_txt for r in reasons1)
+              and "median frame diff" in rep_txt
+              and "dB" in rep_txt,
+              f"({reasons1})")
+        _wf_art = open(os.path.join(
+            HERE, ".github", "workflows", "bot.yml")).read()
+        _up = _wf_art[_wf_art.index(
+            "Upload video + thumbnail + upload pack + QC report"):]
+        _up = _up[:_up.index("retention-days")]
+        check("workflow uploads the kept artifacts even when the "
+              "QC run fails",
+              "if: always()" in _up and "path: output/" in _up)
         # --- bad video 2: jammed captions ---
         ass2 = _mk("jammed.ass")
         open(ass2, "w").write(

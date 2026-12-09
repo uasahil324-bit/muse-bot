@@ -4065,14 +4065,16 @@ def _grid_run_finish(prof, final_mp4, thumb, pack_path, total_dur,
         placeholder_scenes=placeholders, requested_dur=DURATION_S,
         check_voice_tail=False)
     if not qc_ok:
-        log(f"!!! {fmt_label} QC GATE FAILED — deleting outputs so no "
-            f"bad artifact ships. !!!")
-        for f in (final_mp4, thumb, pack_path):
-            try:
-                os.remove(f)
-            except Exception:
-                pass
-        raise RuntimeError("QC GATE FAILED: " + "; ".join(qc_reasons))
+        _report = qc_report_path(final_mp4)
+        log(f"!!! {fmt_label} QC GATE FAILED — keeping the video, "
+            f"thumbnail and upload pack for review (nothing deleted). "
+            f"QC report: {_report} !!!")
+        preserve_qc_failure_outputs(final_mp4, thumb, pack_path,
+                                    _report, qc_reasons)
+        raise RuntimeError(
+            "QC GATE FAILED: " + "; ".join(qc_reasons)
+            + f" — artifacts kept for review: {final_mp4} | "
+            f"QC report: {_report}")
     print("\n================ UPLOAD PACK ================\n" + pack)
     print(f"\nVIDEO:  {final_mp4}")
     print(f"THUMB:  {thumb}")
@@ -4275,14 +4277,16 @@ def run_chat_bot_bubbles(prof):
         placeholder_scenes=[], requested_dur=DURATION_S,
         check_voice_tail=False)
     if not qc_ok:
-        log("!!! QC GATE FAILED — deleting outputs so no bad artifact "
-            "ships. !!!")
-        for f in (final_mp4, thumb, pack_path):
-            try:
-                os.remove(f)
-            except Exception:
-                pass
-        raise RuntimeError("QC GATE FAILED: " + "; ".join(qc_reasons))
+        _report = qc_report_path(final_mp4)
+        log("!!! QC GATE FAILED — keeping the video, thumbnail and "
+            "upload pack for review (nothing deleted). QC report: "
+            f"{_report} !!!")
+        preserve_qc_failure_outputs(final_mp4, thumb, pack_path,
+                                    _report, qc_reasons)
+        raise RuntimeError(
+            "QC GATE FAILED: " + "; ".join(qc_reasons)
+            + f" — artifacts kept for review: {final_mp4} | "
+            f"QC report: {_report}")
     print("\n================ UPLOAD PACK ================\n" + pack)
     print(f"\nVIDEO:  {final_mp4}")
     print(f"THUMB:  {thumb}")
@@ -4554,14 +4558,45 @@ def _ass_to_sec(ts):
     except Exception:
         return 0.0
 
+def qc_report_path(mp4):
+    """Path of the QC report written next to the video."""
+    return os.path.splitext(mp4)[0] + "-qc-report.txt"
+
+
+def preserve_qc_failure_outputs(mp4, thumb, pack, report, reasons):
+    """A QC FAIL never deletes artifacts: Sahil (the final judge)
+    watches the video and decides. The video, thumbnail, upload pack
+    and QC report stay together in the output folder so the GitHub
+    workflow uploads them as one artifact for review. Returns a
+    RESULT-shaped dict with qc_ok=False."""
+    kept = {"video": mp4, "thumb": thumb, "pack": pack,
+            "report": report}
+    print("\n--- QC ARTIFACTS KEPT FOR REVIEW (NOT DELETED) ---")
+    missing = []
+    for key, path in kept.items():
+        exists = bool(path) and os.path.exists(path)
+        size = (f"{os.path.getsize(path) // 1024} KB"
+                if exists else "MISSING")
+        print(f"  {key}: {path or '(none)'} ({size})")
+        if not exists:
+            missing.append(key)
+    if missing:
+        log(f"!!! QC review artifact(s) missing: {missing} — "
+            "the QC gate never deletes outputs. !!!")
+    return {"video": mp4, "thumb": thumb, "pack": pack,
+            "qc_report": report, "qc_ok": False,
+            "qc_reasons": list(reasons or [])}
+
+
 def qc_video(mp4, expected_dur, thumb, pack, prof, ass_path=None,
              voice_wav=None, clip_low_scenes=None, n_scenes=0,
              placeholder_scenes=None, requested_dur=None,
              check_voice_tail=True):
     """AUTOMATED QC GATE — hard checks before any artifact ships.
-    Returns (ok, reasons). A FAIL means the caller must DELETE the
-    outputs and raise, so the run shows FAILED instead of shipping a
-    bad video. The user would rather have NO video than a bad one.
+    Returns (ok, reasons). Every check (with its measured numbers) is
+    also written to <video>-qc-report.txt. A FAIL means the caller
+    must KEEP the video + thumbnail + upload pack + QC report and
+    raise, so Sahil can watch the video and make the final call.
     Checks: file exists, clean decode, dimensions, fps, duration
     (+/-2s vs the VOICE duration AND >=80% of the REQUESTED
     duration — a 7.7s video for a 50s request FAILS), audio present
@@ -4575,11 +4610,52 @@ def qc_video(mp4, expected_dur, thumb, pack, prof, ass_path=None,
     thumb + pack exist, CLIP-low scenes (hard-fail only if >40% of
     scenes are still low after retries)."""
     reasons = []
+    results = []
     ok = True
+    report_path = qc_report_path(mp4) if mp4 else ""
+
+    def _write_report():
+        """Write the full QC report next to the video. The FAILED
+        section names every failed check with its measured numbers,
+        so the human judge can see exactly why the gate failed."""
+        if not report_path:
+            return
+        failed = [r for r in results if not r["passed"]]
+        lines = [
+            "MUSE BOT — QC REPORT",
+            f"RESULT: {'PASS' if ok else 'FAIL — KEPT FOR REVIEW'}",
+            f"VIDEO: {mp4}",
+            f"THUMBNAIL: {thumb}",
+            f"UPLOAD PACK: {pack}",
+            "",
+            f"FAILED CHECKS ({len(failed)}):",
+        ]
+        if failed:
+            for i, r in enumerate(failed, 1):
+                detail = r["detail"] or "(no measurement)"
+                lines.append(f"{i}. {r['name']} {detail}".rstrip())
+        else:
+            lines.append("  none — every check passed")
+        lines.append("")
+        lines.append(f"ALL CHECKS ({len(results)}):")
+        for r in results:
+            lines.append(("  [%s] %s %s" % (
+                "PASS" if r["passed"] else "FAIL",
+                r["name"], r["detail"])).rstrip())
+        try:
+            os.makedirs(os.path.dirname(os.path.abspath(report_path)),
+                        exist_ok=True)
+            with open(report_path, "w", encoding="utf-8") as f:
+                f.write("\n".join(lines) + "\n")
+            print(f"QC report: {report_path}")
+        except Exception as e:
+            print(f"  !!! could not write QC report: {str(e)[:120]} !!!")
 
     def check(name, cond, detail=""):
         nonlocal ok
         print(f"  [{'PASS' if cond else 'FAIL'}] {name} {detail}")
+        results.append({"name": name, "passed": bool(cond),
+                        "detail": detail})
         if not cond:
             ok = False
             reasons.append(name)
@@ -4588,13 +4664,14 @@ def qc_video(mp4, expected_dur, thumb, pack, prof, ass_path=None,
     if not os.path.exists(mp4):
         check("file exists", False)
         print("QC GATE RESULT: FAIL (no video file)")
+        _write_report()
         return False, reasons
     check("file exists", True,
           f"({os.path.getsize(mp4) // 1024 // 1024} MB)")
     # --- clean decode ---
     r = run(f'ffmpeg -v error -i "{mp4}" -f null -', check=False)
     check("decodes cleanly", r.returncode == 0,
-          (r.stderr or "")[:120].strip())
+          f"(exit {r.returncode}) {(r.stderr or '')[:120].strip()}")
     # --- streams: duration / dims / fps / audio ---
     dur = ffprobe_duration(mp4)
     check("duration within +/-2s", abs(dur - expected_dur) < 2.0,
@@ -4640,8 +4717,9 @@ def qc_video(mp4, expected_dur, thumb, pack, prof, ass_path=None,
     r = run(f'ffprobe -v error -show_entries stream=codec_type '
             f'-of csv=p=0 "{mp4}"', check=False)
     streams = r.stdout.strip().split("\n") if r.stdout else []
-    check("video stream", "video" in streams)
-    check("audio stream", "audio" in streams)
+    stream_detail = f"(streams: {', '.join(s for s in streams if s) or 'none'})"
+    check("video stream", "video" in streams, stream_detail)
+    check("audio stream", "audio" in streams, stream_detail)
     # --- audio: sane mean volume ---
     try:
         r = run(f'ffmpeg -v info -i "{mp4}" -af volumedetect '
@@ -4781,7 +4859,9 @@ def qc_video(mp4, expected_dur, thumb, pack, prof, ass_path=None,
               f"black {_black:.0%})")
     except Exception as e:
         check("thumbnail quality (read failed)", False, str(e)[:100])
-    check("upload pack exists", os.path.exists(pack))
+    check("upload pack exists", os.path.exists(pack),
+          (f"({os.path.getsize(pack) // 1024} KB)"
+           if os.path.exists(pack) else "(missing)"))
     # --- seamless loop (Shorts): last frame must match the first
     # scene's wide frame (the 0.45s loop-back shot). Compare the
     # lower 70% of the frame so top hook/end text cannot skew it.
@@ -4826,6 +4906,7 @@ def qc_video(mp4, expected_dur, thumb, pack, prof, ass_path=None,
               frac_low <= 0.4,
               f"({clip_low_scenes} still low)")
     print(f"QC GATE RESULT: {'PASS' if ok else 'FAIL — DO NOT SHIP'}")
+    _write_report()
     return ok, reasons
 
 
@@ -5549,7 +5630,8 @@ def run_bot():
         mark("selfcheck", "PASS (repaired)")
     else:
         mark("selfcheck", "PASS")
-    # ---- QC GATE (hard): fail = delete outputs + raise, never ship ----
+    # ---- QC GATE (hard): fail = keep outputs + QC report + raise,
+    # so the human judge can review the video before deciding ----
     # expected = PROC_DUR = the PROCESSED VOICE duration (+0.25s
     # lead-in). This is deliberately NOT the video's own duration:
     # the check verifies video length ≈ voice length, so a truncated
@@ -5574,14 +5656,16 @@ def run_bot():
          "; ".join(qc_reasons) if qc_reasons else "")
     _summary(qc_ok, qc_reasons)
     if not qc_ok:
-        log("!!! QC GATE FAILED — deleting outputs so no bad artifact "
-            "ships. Fix the cause and re-run. !!!")
-        for f in (final_mp4, thumb, pack_path):
-            try:
-                os.remove(f)
-            except Exception:
-                pass
-        raise RuntimeError("QC GATE FAILED: " + "; ".join(qc_reasons))
+        _report = qc_report_path(final_mp4)
+        log("!!! QC GATE FAILED — keeping the video, thumbnail and "
+            "upload pack for review (nothing deleted). Sahil watches "
+            f"the video and decides. QC report: {_report} !!!")
+        preserve_qc_failure_outputs(final_mp4, thumb, pack_path,
+                                    _report, qc_reasons)
+        raise RuntimeError(
+            "QC GATE FAILED: " + "; ".join(qc_reasons)
+            + f" — artifacts kept for review: {final_mp4} | "
+            f"QC report: {_report}")
     print("\n================ UPLOAD PACK ================\n" + pack)
     print(f"\nVIDEO:  {final_mp4}")
     print(f"THUMB:  {thumb}")

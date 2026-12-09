@@ -162,9 +162,11 @@ files — so public is safe.)
      above) or is spelled wrong. Secret name must be exactly
      `GROQ_API_KEY`.
    - **Perchance / Edge TTS blocked** → normal on datacenter IPs;
-     the bot retries Perchance, then uses styled placeholder cards
-     and the QC gate FAILS the run (no bad artifact) — check the log
-     for the exact failure. Voice falls back to Kokoro/gTTS.
+     the bot retries Perchance, then uses styled placeholder cards.
+     The QC gate FAILS the run but KEEPS the video, thumbnail,
+     upload pack and QC report as the run's artifact, so you can
+     watch it and decide — check the report for every failed check
+     with its numbers. Voice falls back to Kokoro/gTTS.
    - **Run timed out** → long-form (480s+) is too slow for GitHub
      CPU runners; keep DURATION_S at 30-45 (Shorts only).
    - **Run timed out** → long-form (480s+) is too slow for GitHub
