@@ -86,6 +86,7 @@ RETRY_RULES = {
     "music-low-under-voice": ("remix_audio", 1),
     "sfx-at-key-moments": ("remix_audio_boosted", 1),
     "ending-not-silent": ("remix_audio", 1),
+    "ending-fades-out": ("remix_audio", 1),
     "format-is-intended": ("retry_render", 1),
     "header-no-overlap": ("retry_render", 1),
     "phone-spotlight": ("retry_render", 1),
@@ -911,13 +912,17 @@ def check_video(mp4, prof, expected_dur, requested_dur=None,
     if requested_dur:
         check("duration >=80% of requested",
               dur >= 0.8 * requested_dur,
-              f"({dur:.1f}s vs requested {requested_dur:.0f}s)")
+              f"({dur:.1f}s, floor {0.8 * requested_dur:.1f}s vs "
+              f"requested {requested_dur:.1f}s)")
         # UPPER BOUND (Dec 9, user: match the Shorts niche length):
         # a 30s request shipped a 54.5s video — the script ran long
         # and nothing caught it. Over 120% of requested = fail loud.
+        # (run 48347996514 then shipped 37.5s: the limit printed with
+        # the REAL ceiling and 1 decimal so the log is unambiguous.)
         check("duration <=120% of requested",
               dur <= 1.2 * requested_dur,
-              f"({dur:.1f}s vs requested {requested_dur:.0f}s)")
+              f"({dur:.1f}s, ceiling {1.2 * requested_dur:.1f}s vs "
+              f"requested {requested_dur:.1f}s)")
     W, H = prof.get("width", 1080), prof.get("height", 1920)
     fps_want = prof.get("fps", 30)
     try:
@@ -1124,12 +1129,14 @@ def check_video(mp4, prof, expected_dur, requested_dur=None,
     move_thr = 0.30 if is_chat else 0.8
     try:
         diffs = []
+        pair_times = []
         for frac in (0.08, 0.20, 0.32, 0.44, 0.56, 0.68, 0.80, 0.92):
             t0 = dur * frac
             a = _frame_gray(mp4, t0)
             b = _frame_gray(mp4, min(dur - 0.05, t0 + 0.4))
             if a is not None and b is not None:
                 diffs.append(float(np.mean(np.abs(a - b))))
+                pair_times.append((t0, min(dur - 0.05, t0 + 0.4)))
         if diffs:
             med = float(np.median(diffs))
             n_static = sum(1 for d in diffs if d < 0.3)
@@ -1142,11 +1149,18 @@ def check_video(mp4, prof, expected_dur, requested_dur=None,
             # catch a mostly-dead video, and 2 quiet sampled
             # moments in a chat video are normal.)
             _static_max = 2 if is_chat else 1
+            _static_detail = ""
+            if n_static:
+                _static_detail = ", static at " + ", ".join(
+                    f"{pair_times[i][0]:.1f}s-{pair_times[i][1]:.1f}s "
+                    f"(diff {diffs[i]:.2f})"
+                    for i, d in enumerate(diffs) if d < 0.3)
             check("movement (every part of the video moves — "
                   "max animation, no stills)",
                   med > move_thr and n_static <= _static_max,
                   f"(median pair diff {med:.2f}, "
-                  f"static pairs {n_static}/{len(diffs)})")
+                  f"static pairs {n_static}/{len(diffs)}"
+                  f"{_static_detail})")
         else:
             check("movement (frames unreadable)", False, "")
     except Exception as e:

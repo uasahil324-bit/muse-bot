@@ -2772,10 +2772,11 @@ def self_test():
               and "pick_breakout_topic(_bank, _done)" in _p3_17
               and "SelfCheckError" in _p3_17)
         check("wiring: mix_audio has the self-fix knobs (SFX "
-              "boost / music gain)",
-              "def mix_audio(voice_wav, music_wav, sfx_events, "
-              "total_dur, out_path,\n              sfx_boost=1.0, "
-              "music_gain=0.10):" in _p3_17)
+              "boost / music gain / end fade)",
+              "def mix_audio(" in _p3_17
+              and "sfx_boost=1.0" in _p3_17
+              and "music_gain=0.10" in _p3_17
+              and "end_fade_start=0.45" in _p3_17)
         _mb17 = open(os.path.join(HERE, "muse_bot.py")).read()
         check("wiring: self-check module is spliced into "
               "muse_bot.py (before Part 3 runs)",
@@ -3400,7 +3401,7 @@ def self_test():
               '"loop_back": True' in _psr
               and 'prof["kind"] == "shorts" and out' in _psr
               and 'loop_back = bool(shot.get("loop_back"))' in _p3r
-              and "if loop_back else" in _p3r)
+              and "if loop_back or slow:" in _p3r)
         check("seamless-loop QC extracts frames from the video and "
               "never fails on a missing helper file",
               "-sseof -0.15" in _p3r
@@ -3416,9 +3417,10 @@ def self_test():
                   os.path.join(HERE, "src", "bot_selfcheck.py")).read()
               and "caption-position-varies" in open(
                   os.path.join(HERE, "src", "bot_selfcheck.py")).read())
-        check("music fades out over the last 0.35s (clean loop "
-              "restart, no click)",
-              "afade=t=out:st={_fo:.3f}:d=0.35[aout]" in _p3r)
+        check("music fades out finishing 0.25s before the end "
+              "(clean loop restart, no click, last 0.25s silent)",
+              "afade=t=out:st={_fo:.3f}:d={_efd:.3f}[aout]" in _p3r
+              and "end_fade_start=0.45" in _p3r)
         check("3 SFX variants per kind (never the same whoosh on "
               "every cut)",
               "for v in range(3):" in _p3r
@@ -3580,6 +3582,252 @@ def self_test():
               and "AUDIENCE: Not made for kids" in _pt25)
     except Exception as e:
         check(f"Dec 9 remaining-brief fixes ({type(e).__name__}: "
+              f"{str(e)[:200]})", False)
+    # =============================================================
+    # LIVE CHRISTMAS REGRESSIONS (run 48347996514). Every failure the
+    # live run shipped gets a test that would have caught it:
+    # duration (37.5s for a 30s request), ending fade (-12.0 dB in the
+    # last 0.25s), movement (2/8 static pairs), and the useless repair
+    # pass (identical QC numbers before/after).
+    # =============================================================
+    try:
+        import subprocess as _spX
+        import tempfile as _tfX
+        import numpy as _npX
+        from PIL import Image as _ImX
+        _tmpX = _tfX.mkdtemp(prefix="live-christmas-")
+
+        def _runX(cmd, check=True):
+            r = _spX.run(cmd, shell=True, capture_output=True,
+                         text=True)
+            if check and r.returncode != 0:
+                raise RuntimeError(f"CMD FAILED: {cmd}\n{r.stderr}")
+            return r
+
+        def _durX(path):
+            r = _runX(f'ffprobe -v error -show_entries format=duration '
+                      f'-of default=noprint_wrappers=1:nokey=1 '
+                      f'"{path}"', check=False)
+            try:
+                return float(r.stdout.strip())
+            except Exception:
+                return 0.0
+
+        def _maxdb(path, ss, t):
+            r = _runX(f'ffmpeg -v info -ss {ss} -t {t} -i "{path}" '
+                      f'-af volumedetect -f null -', check=False)
+            m = re.search(r"max_volume:\s*(-?[\d.]+) dB", r.stderr)
+            return float(m.group(1)) if m else -999.0
+
+        # ---- 1. DURATION CEILING (script cap + voice fit) ----
+        _p1X = open(os.path.join(HERE, "src", "bot_part1.py")).read()
+        _p1X = _p1X[:_p1X.index("# __RUN_PART1__")]
+        _p1X = _p1X.replace('OUT = "/content/mqbot"',
+                            f'OUT = "{_tmpX}"')
+        _nsX1 = {"__name__": "part1_live"}
+        _nsX1["log"] = lambda m: None
+        _nsX1["run"] = _runX
+        exec(compile(_p1X, "bot_part1.py", "exec"), _nsX1)
+        _fitX = _nsX1["fit_voice_to_duration"]
+        _profX = {"kind": "shorts", "seamless_loop": True}
+        _wordsX = [{"text": str(i), "start": i * 0.28,
+                    "end": (i + 1) * 0.28} for i in range(130)]
+        _rawX = os.path.join(_tmpX, "voice_37_5.mp3")
+        _runX(f'ffmpeg -y -v error -f lavfi -i '
+              f'"sine=frequency=440:duration=37.5" '
+              f'-c:a libmp3lame "{_rawX}"')
+        _pX, _wX, _dX, _fX = _fitX(_rawX, _profX, 30.0,
+                                   [dict(w) for w in _wordsX])
+        _videoX = _dX + 0.45 + 0.25
+        check("duration: 37.5s voice in a 30s request is fitted "
+              "inside the 36s ceiling (live 48347996514)",
+              _fX > 1.0 and _videoX <= 36.0,
+              f"({_dX:.1f}s voice + tail {_videoX:.1f}s vs 36.0s, "
+              f"{_fX:.2f}x)")
+        check("duration: fitted word timings scale with the tempo "
+              "and stay inside the audio",
+              _wX[-1]["end"] <= _dX + 0.15,
+              f"(last word {_wX[-1]['end']:.1f}s vs audio {_dX:.1f}s)")
+        _rawFitX = os.path.join(_tmpX, "voice_short.mp3")
+        _runX(f'ffmpeg -y -v error -f lavfi -i '
+              f'"sine=frequency=440:duration=3" '
+              f'-c:a libmp3lame "{_rawFitX}"')
+        _pX2, _wX2, _dX2, _fX2 = _fitX(
+            _rawFitX, _profX, 30.0, [dict(w) for w in _wordsX])
+        check("duration: a voice that already fits is left "
+              "untouched (no needless chipmunk)",
+              abs(_fX2 - 1.0) < 1e-9 and abs(_dX2 - 3.0) < 0.2,
+              f"({_dX2:.1f}s, {_fX2:.2f}x)")
+        _rawBadX = os.path.join(_tmpX, "voice_10s.mp3")
+        _runX(f'ffmpeg -y -v error -f lavfi -i '
+              f'"sine=frequency=440:duration=10" '
+              f'-c:a libmp3lame "{_rawBadX}"')
+        try:
+            _fitX(_rawBadX, _profX, 4.0, [dict(w) for w in _wordsX])
+            check("duration: impossible voice fit fails loud (never "
+                  "ships chipmunk/overlong)", False)
+        except RuntimeError as _eX:
+            check("duration: impossible voice fit fails loud (never "
+                  "ships chipmunk/overlong)",
+                  "DURATION CEILING FAILED" in str(_eX),
+                  f"({str(_eX)[:60]})")
+        check("duration: script word ceiling is 2.9/s (30s -> 87 "
+              "words, was 96 = 37.5s)",
+              _nsX1.get("SHORTS_MAX_WORDS_PER_SEC") == 2.9
+              and "int(duration_s * SHORTS_MAX_WORDS_PER_SEC)"
+              in _p1X
+              and int(30 * _nsX1["SHORTS_MAX_WORDS_PER_SEC"]) <= 90)
+
+        # ---- 2. ENDING FADE (last 0.25s must be < -15 dB) ----
+        _p3X = open(os.path.join(HERE, "src", "bot_part3.py")).read()
+        _p3X = _p3X.replace("RESULT = run_bot()", "# RESULT stripped")
+        _nsX3 = {"__name__": "part3_live", "OUT": _tmpX}
+        _nsX3["log"] = lambda m: None
+        _nsX3["run"] = _runX
+        _nsX3["ffprobe_duration"] = _durX
+        exec(compile(_p3X, "bot_part3.py", "exec"), _nsX3)
+        _mixX = _nsX3["mix_audio"]
+        _vX = os.path.join(_tmpX, "voice.wav")
+        _mX = os.path.join(_tmpX, "music.wav")
+        _runX(f'ffmpeg -y -v error -f lavfi -i '
+              f'"sine=frequency=300:duration=3" '
+              f'-af "volume=0.8" "{_vX}"')
+        _runX(f'ffmpeg -y -v error -f lavfi -i '
+              f'"sine=frequency=120:duration=3" '
+              f'-af "volume=0.2" "{_mX}"')
+        _mixOutX = os.path.join(_tmpX, "mix.m4a")
+        _mixX(_vX, _mX, [], 3.0, _mixOutX)
+        _last25X = _maxdb(_mixOutX, 2.75, 0.25)
+        _last1X = _maxdb(_mixOutX, 2.0, 1.0)
+        check("ending fade: last 0.25s is < -15 dB and the final 1s "
+              "is still audible (live 48347996514: -12.0 dB)",
+              _last25X < -15.0 and _last1X > -30.0,
+              f"(last 0.25s {_last25X:.1f} dB, last 1s "
+              f"{_last1X:.1f} dB vs -15.0 dB)")
+        _mixRepX = os.path.join(_tmpX, "mix_repair.m4a")
+        _mixX(_vX, _mX, [], 3.0, _mixRepX, end_fade_start=0.55,
+              end_fade_dur=0.30)
+        _rep25X = _maxdb(_mixRepX, 2.75, 0.25)
+        check("ending fade: repair mixer (0.55s start / 0.30s fade) "
+              "also leaves the last 0.25s silent",
+              _rep25X < -15.0, f"({_rep25X:.1f} dB vs -15.0 dB)")
+
+        # ---- 3. MOVEMENT (no static 0.4s pairs anywhere) ----
+        import random as _rndX
+        _imX = _ImX.new("RGB", (540, 960))
+        _pxX = _imX.load()
+        _rX = _rndX.Random(7)
+        for _yyX in range(0, 960, 12):
+            for _xxX in range(0, 540, 12):
+                _cX = (_rX.randint(0, 255), _rX.randint(0, 255),
+                       _rX.randint(0, 255))
+                for _dyX in range(12):
+                    for _dxX in range(12):
+                        _pxX[_xxX + _dxX, _yyX + _dyX] = _cX
+        _imgX = os.path.join(_tmpX, "noise.jpg")
+        _imX.save(_imgX, quality=90)
+        _renderX = _nsX3["render_shot_pil"]
+        _concatX = _nsX3["concat_xfade"]
+        _motX = ["zin", "snap", "whip", "crash", "tilt", "zout",
+                 "hold"]
+        _filesX, _rdursX = [], []
+        for _iX, _mX2 in enumerate(_motX):
+            _shX = {"scene": 0, "start": _iX * 2.0, "dur": 1.8,
+                    "motion": _mX2, "transition": "fade",
+                    "sfx": "none",
+                    "freeze_s": (0.7 if _mX2 in ("zin", "snap", "crash")
+                                 else 0.0),
+                    "loop_back": False}
+            _fpX = os.path.join(_tmpX, f"mv_{_iX}.mp4")
+            _renderX(_imgX, _shX, 1.8, 540, 960, 30, _fpX)
+            _filesX.append(_fpX)
+            _rdursX.append(_durX(_fpX))
+        _mvX = os.path.join(_tmpX, "mv.mp4")
+        _concatX(_filesX, ["fade"] * 6, _rdursX, _mvX)
+        _mvdX = _durX(_mvX)
+
+        def _fgX(mp4, t):
+            _pX3 = os.path.join(_tmpX, "fg.jpg")
+            if os.path.exists(_pX3):
+                os.remove(_pX3)
+            _runX(f'ffmpeg -y -v error -ss {t:.2f} -i "{mp4}" '
+                  f'-frames:v 1 -vf "scale=160:90" "{_pX3}"',
+                  check=False)
+            if not os.path.exists(_pX3):
+                return None
+            return _npX.asarray(_ImX.open(_pX3).convert("L"),
+                                dtype=float)
+        _diffsX = []
+        for _fracX in (0.08, 0.20, 0.32, 0.44, 0.56, 0.68,
+                       0.80, 0.92):
+            _t0X = _mvdX * _fracX
+            _t1X = min(_mvdX - 0.05, _t0X + 0.4)
+            _aX = _fgX(_mvX, _t0X)
+            _bX = _fgX(_mvX, _t1X)
+            if _aX is not None and _bX is not None:
+                _diffsX.append(float(_npX.mean(_npX.abs(_aX - _bX))))
+        _staticX = sum(1 for _dX in _diffsX if _dX < 0.3)
+        check("movement: every fast motion (freeze beats + loop-back "
+              "included) moves — 0 static 0.4s pairs (live: 2/8)",
+              bool(_diffsX) and _staticX == 0
+              and float(_npX.median(_diffsX)) > 0.8,
+              f"(median {float(_npX.median(_diffsX)):.2f}, "
+              f"static {_staticX}/{len(_diffsX)})")
+
+        # ---- 4. REPAIR PASS (must change real render/audio params) ----
+        _shRX = {"scene": 0, "start": 0.0, "dur": 2.0,
+                 "motion": "snap", "transition": "fade",
+                 "sfx": "none", "freeze_s": 0.0}
+
+        def _medX(path):
+            _ddX = []
+            _pdX = _durX(path)
+            for _fracX in (0.10, 0.25, 0.40, 0.55, 0.70, 0.85):
+                _aX = _fgX(path, _pdX * _fracX)
+                _bX = _fgX(path, min(_pdX - 0.05,
+                                     _pdX * _fracX + 0.4))
+                if _aX is not None and _bX is not None:
+                    _ddX.append(float(_npX.mean(
+                        _npX.abs(_aX - _bX))))
+            return float(_npX.median(_ddX)) if _ddX else 0.0
+        _oldBoostX = _nsX3.get("_MOTION_BOOST", 1.0)
+        _nsX3["_MOTION_BOOST"] = 1.0
+        _pr1X = os.path.join(_tmpX, "repair_before.mp4")
+        _renderX(_imgX, _shRX, 2.0, 540, 960, 30, _pr1X)
+        _nsX3["_MOTION_BOOST"] = 1.45
+        _pr2X = os.path.join(_tmpX, "repair_after.mp4")
+        _renderX(_imgX, _shRX, 2.0, 540, 960, 30, _pr2X)
+        _nsX3["_MOTION_BOOST"] = _oldBoostX
+        _m1X, _m2X = _medX(_pr1X), _medX(_pr2X)
+        check("repair: retry_render re-renders with stronger motion, "
+              "so the repaired frames really change",
+              _m2X > _m1X * 1.05,
+              f"(median pair diff {_m1X:.2f} -> {_m2X:.2f})")
+        _sigX = _nsX3["qc_failure_signature"]
+        _badX = [{"name": "movement (x)", "passed": False,
+                  "detail": "(median 0.2)"},
+                 {"name": "ok", "passed": True, "detail": ""}]
+        check("repair: failure signature captures only failed checks",
+              _sigX(_badX) == (("movement (x)", "(median 0.2)"),))
+        check("repair: identical post-repair numbers are detected "
+              "(the live useless-repair bug)",
+              _sigX(_badX) == _sigX([dict(r) for r in _badX]))
+        check("repair: duration failures raise instead of re-checking "
+              "identical numbers",
+              "duration ceiling breached" in _p3X
+              and "re-check the same numbers" in _p3X)
+        check("repair: retry_render is implemented as a real "
+              "re-render + re-concat + re-mix",
+              "_render_shots(1.45)" in _p3X
+              and '"retry_render" in _fixes' in _p3X
+              and "_post_sig == _pre_sig" in _p3X)
+        _scSrcX = open(os.path.join(HERE, "src",
+                                    "bot_selfcheck.py")).read()
+        check("repair: movement + ending-fades-out map to real fixes",
+              '"movement": ("retry_render", 1)' in _scSrcX
+              and '"ending-fades-out": ("remix_audio", 1)' in _scSrcX)
+    except Exception as e:
+        check(f"live Christmas regressions ({type(e).__name__}: "
               f"{str(e)[:200]})", False)
     print(f"SELF-TEST: {'ALL PASS' if not fails else 'FAILED: ' + ', '.join(fails)}")
     return 0 if not fails else 1

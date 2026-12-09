@@ -27,6 +27,15 @@ WATERMARK = os.environ.get("WATERMARK", "")  # "" = none; e.g. "@WHATIFONLY"
 # eventually, but 12-15 min only after the first 10-min test proves
 # the GitHub CPU runtime fits the 90-min job timeout.
 LONG_FORM_MAX_S = 600
+# DURATION CEILING (Dec 9, run 48347996514): a 30s request shipped a
+# 37.5s video. The script word cap and the voice fit below both use
+# these numbers, so the rendered Short can never exceed 120% of the
+# request (36s for a 30s Short) — and normally lands ON the request.
+SHORTS_MAX_WORDS_PER_SEC = 2.9   # hard script ceiling (was 3.2)
+SHORTS_LOOP_TAIL_S = 0.45        # seamless loop-back shot after voice
+VOICE_LEAD_IN_S = 0.25           # silence before the first word
+VOICE_FIT_MARGIN_S = 0.20        # safety margin inside the ceiling
+VOICE_MAX_ATEMPO = 1.75          # never chipmunk a voice to fit
 # HOOK FORMULA (user direction, 2026-12-08 — applies to EVERY script,
 # Shorts AND long-form): the hook is DIRECT (sidha, no warmup), a
 # STRONG statement, BREAKING/shocking, and something that sounds VERY
@@ -2144,13 +2153,15 @@ def generate_script(topic, prof, duration_s):
     if kind == "shorts":
         # Per-profile sizing: most Shorts are ~30s / 165 wpm / 7 scenes.
         # "It Happened To Me" is 45-60s, ~110-130 words, 9-11 scenes.
-        words = max(60, int(duration_s / 60 * prof.get("wpm", 165)))
-        # WORD CEILING (Dec 9): Groq overshoots the "about X words"
-        # target — a 30s WIO request came back ~147 words = 54.5s video
-        # (user: must match the Shorts niche length). The prompt states
-        # the hard max, and the post-gen check below fails loud if the
-        # model still overshoots (retry up to 3x, then the run fails).
-        max_words = int(duration_s * 3.2)
+        # WORD CEILING (Dec 9, run 48347996514): a 30s WIO request
+        # rendered 37.5s — the old ceiling was 3.2 words/s (96 words),
+        # which TTS reads in ~37s. 2.9 words/s keeps the script inside
+        # the 36s hard ceiling even before the voice fit, and the voice
+        # fit below makes the final video land on the requested length.
+        max_words = int(duration_s * SHORTS_MAX_WORDS_PER_SEC)
+        words = min(
+            max(60, int(duration_s / 60 * prof.get("wpm", 165))),
+            max_words)
         nscenes = prof.get("n_scenes", 7)
         twist_note = (' Mark the big-twist scene with "twist": true '
                       'in its JSON (exactly one scene).'
@@ -2300,15 +2311,16 @@ def generate_script(topic, prof, duration_s):
             # WORD-COUNT CEILING (Dec 9, user: match the Shorts niche
             # length): a 30s WIO request came back ~147 words = 54.5s
             # video. The floor is duration_s*2.7; the ceiling is
-            # duration_s*3.2. Over it: fail loud so the script retries
-            # (up to 3x) instead of shipping an overlong video. Chat
-            # scripts have their own floor check above; long-form has
-            # no ceiling (it is meant to run long).
+            # duration_s*2.9 (hard: the 30s live failure was a 3.2/s
+            # script that rendered 37.5s). Over it: fail loud so the
+            # script retries (up to 3x) instead of shipping an
+            # overlong video. Chat scripts have their own floor check
+            # above; long-form has no ceiling (it is meant to run long).
             if kind == "shorts" and not prof.get("chat"):
                 _total_w = sum(
                     len(str(sc.get("narration", "")).split())
                     for sc in script.get("scenes", []))
-                _max_w = int(duration_s * 3.2)
+                _max_w = int(duration_s * SHORTS_MAX_WORDS_PER_SEC)
                 if _total_w > _max_w:
                     raise ValueError(
                         f"too many words: {_total_w} > {_max_w} "
@@ -3141,6 +3153,87 @@ def process_voice(raw_mp3, proc_wav, hook_end_s):
             f'-ac 2 "{proc_wav}"')
     return ffprobe_duration(proc_wav)
 
+
+def _atempo_filter(factor):
+    """ffmpeg atempo chain for any speed factor. atempo accepts
+    0.5-2.0 per instance, so split larger factors into a chain."""
+    f = max(0.5, float(factor))
+    parts = []
+    while f > 2.0:
+        parts.append("atempo=2.0")
+        f /= 2.0
+    while f < 0.5:
+        parts.append("atempo=0.5")
+        f /= 0.5
+    parts.append(f"atempo={f:.4f}")
+    return ",".join(parts)
+
+
+def fit_voice_to_duration(raw_mp3, prof, requested_dur, words,
+                          label="voice"):
+    """HARD DURATION CEILING (Dec 9, run 48347996514: 37.5s video for
+    a 30s request). If the synthesized voice is longer than the
+    requested video can hold (request - loop-back - lead-in - margin),
+    speed it up with atempo and scale every word timing by the same
+    factor. The final rendered Short therefore lands ON the requested
+    length, and can never exceed the 120% gate.
+
+    Returns (raw_mp3, words, new_dur, factor). Raises LOUDLY if the
+    voice would need more than VOICE_MAX_ATEMPO — a chipmunk voice is
+    not an acceptable ship, so the run fails with the root cause
+    instead of silently shipping an overlong video."""
+    try:
+        req = float(requested_dur or 0)
+    except (TypeError, ValueError):
+        req = 0.0
+    cur = ffprobe_duration(raw_mp3)
+    if req <= 2.0 or cur <= 0:
+        return raw_mp3, words, cur, 1.0
+    tail = (SHORTS_LOOP_TAIL_S
+            if (prof.get("kind") == "shorts"
+                and not prof.get("chat")
+                and prof.get("seamless_loop", True)) else 0.0)
+    target = req - tail - VOICE_LEAD_IN_S - VOICE_FIT_MARGIN_S
+    if target <= 1.0:
+        return raw_mp3, words, cur, 1.0
+    if cur <= target + 0.05:
+        log(f"{label}: {cur:.1f}s fits {req:.1f}s "
+            f"(target <= {target:.1f}s) — no tempo change.")
+        return raw_mp3, words, cur, 1.0
+    factor = cur / target
+    if factor > VOICE_MAX_ATEMPO:
+        raise RuntimeError(
+            f"DURATION CEILING FAILED: {label} is {cur:.1f}s but a "
+            f"{req:.1f}s request allows at most {target:.1f}s "
+            f"(would need {factor:.2f}x atempo, cap "
+            f"{VOICE_MAX_ATEMPO:.2f}x). The script word cap failed — "
+            f"refusing to speed the voice into chipmunk territory or "
+            f"ship an overlong video.")
+    fitted = raw_mp3 + ".fit.mp3"
+    r = run(f'ffmpeg -y -v error -i "{raw_mp3}" -af '
+            f'"{_atempo_filter(factor)}" -ar 24000 -ac 1 '
+            f'-c:a libmp3lame -b:a 192k "{fitted}"', check=False)
+    if r.returncode != 0 or not os.path.exists(fitted):
+        raise RuntimeError(
+            f"DURATION CEILING FAILED: could not speed {label} "
+            f"{cur:.1f}s -> {target:.1f}s (atempo {factor:.2f}x, "
+            f"ffmpeg rc={r.returncode}): {(r.stderr or '')[:180]}")
+    new_dur = ffprobe_duration(fitted)
+    if new_dur <= 0:
+        raise RuntimeError(
+            f"DURATION CEILING FAILED: fitted {label} has no "
+            f"measurable audio")
+    inv = 1.0 / factor
+    scaled = [{"text": w.get("text", ""),
+               "start": float(w.get("start", 0.0)) * inv,
+               "end": float(w.get("end", 0.0)) * inv}
+              for w in (words or [])]
+    os.replace(fitted, raw_mp3)
+    log(f"DURATION FIT: {label} {cur:.1f}s -> {new_dur:.1f}s "
+        f"({factor:.2f}x atempo) so the {req:.1f}s video (with "
+        f"{tail:.2f}s loop-back) stays inside the ceiling.")
+    return raw_mp3, scaled, new_dur, factor
+
 # __RUN_PART1__
 # ---- RUN PART 1: script + voiceover ----
 PROFILE = get_profile(CHANNEL)
@@ -3211,6 +3304,11 @@ else:
         log(f"WARNING: could not record used topic ({e})")
 SCRIPT = generate_script(TOPIC, PROFILE, DURATION_S)
 WORDS, RAW_DUR = synth_voice(SCRIPT, PROFILE, OUT + "/audio/voice_raw.mp3")
+# HARD DURATION CEILING: speed/scale the voice BEFORE timings, shots,
+# captions or render — so every later stage already sees the fitted
+# length. (Dec 9: a 37.5s Christmas video failed the 36s gate.)
+WORDS, RAW_DUR, _FIT_FACTOR = fit_voice_to_duration(
+    OUT + "/audio/voice_raw.mp3", PROFILE, DURATION_S, WORDS)
 TIMINGS = scene_timings(SCRIPT, WORDS, RAW_DUR)
 HOOK_END = TIMINGS[0][1] if TIMINGS else 3.0
 PROC_DUR = process_voice(OUT + "/audio/voice_raw.mp3",

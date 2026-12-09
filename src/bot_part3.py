@@ -612,6 +612,10 @@ def build_overlays_ass(script, timings, prof, path):
 # Every shot gets DIFFERENT motion than the shot before it
 # (never repetitive zooming) and a different transition.
 # ============================================================
+# Movement repair knob: 1.0 = normal. The self-check's retry_render
+# sets 1.45 and re-renders every shot with stronger, continuous motion
+# (a real change, not the same plan re-checked — Dec 9).
+_MOTION_BOOST = 1.0
 MOTIONS_SHORTS = ["zin", "snap", "panl", "whip", "zout", "tilt",
                   "panr", "diag", "crash", "whip", "zout", "snap", "panl"]
 # NO "hold" in Shorts (user, Dec 9: "sbhi movements ekdm fast type,
@@ -901,12 +905,18 @@ def render_shot(img, motion, dur, w, h, fps, out_path, slow=False,
     # POV raw footage (handheld=True): 16% zoom even when slow, plus a
     # continuous sinusoidal wobble on the window — the camera is a
     # phone held in a hand, so the frame never sits perfectly still.
-    z = 0.16 if (slow and handheld) else (0.08 if slow else 0.28)
-    # FAST MODERN EDITING (user, Dec 9: "sbhi movements ekdm fast type,
-    # modern editing sexy"): Shorts motions complete FAST (0.5-0.6s)
-    # then hold — no slow linear drift. Slow (FV) keeps linear movement.
-    _f6 = f"min(1,on/(0.6*{fps}))" if not slow else f"on/{frames}"
-    _f5 = f"min(1,on/(0.5*{fps}))" if not slow else f"on/{frames}"
+    _boost = max(1.0, float(globals().get("_MOTION_BOOST", 1.0)))
+    z = (0.16 if (slow and handheld) else
+         (0.08 if slow else 0.28)) * _boost
+    # FAST MODERN EDITING + CONTINUOUS RESIDUAL: Shorts motions deliver
+    # their punch FAST (0.5-0.6s), then keep a slow drift for the rest
+    # of the shot. The old code held 100% still after the punch, which
+    # produced static 0.4s QC pairs (live run 48347996514).
+    _p = f"(on/{max(frames - 1, 1)})"
+    _f6 = (f"(0.82*min(1,on/(0.6*{fps}))+0.18*{_p})"
+           if not slow else _p)
+    _f5 = (f"(0.82*min(1,on/(0.5*{fps}))+0.18*{_p})"
+           if not slow else _p)
     if motion == "zin":
         zs, xs, ys = f"1.0+{z}*{_f6}", "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"
     elif motion == "zout":
@@ -916,33 +926,34 @@ def render_shot(img, motion, dur, w, h, fps, out_path, slow=False,
     elif motion == "panr":
         zs, xs, ys = f"{1 + z}", f"(iw-iw/zoom)*(1-{_f5})", "ih/2-(ih/zoom/2)"
     elif motion == "snap":
-        # FAST PUNCH-IN: zoom completes in the first 0.5s, then holds.
-        # Reads as a punch, not a slow drift (user, Dec 9: motion too
-        # slow/monotonous). 40% zoom, done fast.
-        zs = f"1.0+0.40*min(1,on/(0.5*{fps}))"
+        # FAST PUNCH-IN, then a slow residual push (never a still).
+        zs = (f"1.0+0.40*{min(1.5, _boost):.3f}*"
+              f"(0.88*min(1,on/(0.5*{fps}))+0.12*{_p})")
         xs, ys = "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"
     elif motion == "whip":
-        # FAST WHIP-PAN: horizontal sweep completes in the first 0.4s,
-        # then holds. A whip, not a slow pan.
+        # FAST WHIP-PAN, then a slow residual pan (never a still).
         zs = f"{1 + z}"
-        xs = f"(iw-iw/zoom)*min(1,on/(0.4*{fps}))"
+        xs = (f"(iw-iw/zoom)*(0.82*min(1,on/(0.4*{fps}))"
+              f"+0.18*{_p})")
         ys = "ih/2-(ih/zoom/2)"
     elif motion == "tilt":
-        # FAST VERTICAL SWEEP (user, Dec 9: eye-catching, not
-        # side-to-side): completes in the first 0.4s like whip, then holds.
+        # FAST VERTICAL SWEEP, then a slow residual pan.
         zs, xs = f"{1 + z}", "iw/2-(iw/zoom/2)"
-        ys = f"(ih-ih/zoom)*min(1,on/(0.4*{fps}))"
+        ys = (f"(ih-ih/zoom)*(0.82*min(1,on/(0.4*{fps}))"
+              f"+0.18*{_p})")
     elif motion == "diag":
         # DIAGONAL pan — fast (0.6s) for Shorts, linear for slow.
         zs = f"{1 + z}"
         xs = f"(iw-iw/zoom)*{_f6}"
         ys = f"(ih-ih/zoom)*{_f6}"
     elif motion == "crash":
-        # CRASH ZOOM: very fast BIG punch-in (50% in 0.3s), then holds.
-        zs = f"1.0+0.50*min(1,on/(0.3*{fps}))"
+        # CRASH ZOOM, then a slow residual push (never a still).
+        zs = (f"1.0+0.50*{min(1.3, _boost):.3f}*"
+              f"(0.88*min(1,on/(0.3*{fps}))+0.12*{_p})")
         xs, ys = "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"
-    else:  # hold — almost still, tiny drift (deadpan hold where the joke needs it)
-        zs, xs, ys = f"1.0+0.02*on/{frames}", "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"
+    else:  # hold — slow drift, never a frozen frame
+        zs, xs, ys = (f"1.0+{0.04 * _boost:.3f}*{_p}",
+                      "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)")
     if handheld:
         # ±4px x / ±3px y wobble, ~1.5s period — reads as a hand-held
         # phone, not a tripod. (zoompan evaluates `on` per output
@@ -1188,22 +1199,22 @@ def render_shot_pil(img, shot, dur, w, h, fps, out_path, slow=False,
     # `dur` is the VISIBLE window; `extra_s` is the outgoing-xfade
     # tail (consumed by the transition into the next shot — see the
     # voice-tail fix in run_bot). Total rendered frames cover both.
-    # Motion + the twist freeze live inside the visible window; the
-    # tail just holds the last frame while the next shot fades in.
     frames = max(2, int(round((dur + extra_s) * fps)))
     vis_frames = max(2, int(round(dur * fps)))
-    # Twist freeze: the last freeze_s seconds of the VISIBLE window
-    # hold the FINAL frame still (retention beat). Motion runs for
-    # the first (vis_frames - freeze_frames) frames, then the last
-    # frame repeats.
+    # Twist "freeze" retention beat: the last freeze_s seconds are a
+    # SLOW 3% push-in, never a repeated frame. A repeated frame is a
+    # still and the live movement gate (run 48347996514: 2/8 static
+    # pairs) correctly fails it. The beat still lands, the video moves.
     freeze_frames = int(round(float(shot.get("freeze_s") or 0.0) * fps))
     freeze_frames = min(freeze_frames, max(0, vis_frames - 2))
     motion_frames = max(2, vis_frames - freeze_frames)
     # POV raw footage (handheld): 36% zoom — the frame must travel
     # visibly, or the video reads as stills. Non-POV: 28% Shorts,
-    # 8% slow long-form.
+    # 8% slow long-form. The self-check's movement repair raises this
+    # via _MOTION_BOOST and re-renders every shot.
+    _boost = max(1.0, float(globals().get("_MOTION_BOOST", 1.0)))
     z_base = (0.36 if shot.get("handheld") else
-              0.08 if slow else 0.28)
+              0.08 if slow else 0.28) * _boost
     motion = shot.get("motion", "zin")
     loop_back = bool(shot.get("loop_back"))
     shake_times = shot.get("shake_times") or []
@@ -1226,13 +1237,17 @@ def render_shot_pil(img, shot, dur, w, h, fps, out_path, slow=False,
             # --- base zoom + window position from motion ---
             # FAST MODERN EDITING (user, Dec 9: "sbhi movements ekdm
             # fast type, modern editing sexy"): EVERY Shorts motion
-            # completes FAST (0.5-0.6s) then holds — no slow linear
-            # drift across the whole shot. Slow (FV) keeps the linear
-            # full-shot movement (slow-burn is its niche).
-            _fp = (p if loop_back else
-                   min(1.0, t / 0.6) if not slow else p)
-            _fp5 = (p if loop_back else
-                    min(1.0, t / 0.5) if not slow else p)
+            # delivers its punch FAST (0.5-0.6s), then KEEPS a slow
+            # residual drift for the rest of the shot. The old code
+            # held 100% still after the punch — a 0.4s QC pair that
+            # landed in that hold read static (live run 48347996514:
+            # 2/8 static pairs). The residual guarantees the frame is
+            # still moving at every sampled moment.
+            if loop_back or slow:
+                _fp, _fp5 = p, p
+            else:
+                _fp = 0.82 * min(1.0, t / 0.6) + 0.18 * p
+                _fp5 = 0.82 * min(1.0, t / 0.5) + 0.18 * p
             if motion == "zin":
                 z = 1.0 + z_base * _fp
                 left = top = None
@@ -1248,10 +1263,10 @@ def render_shot_pil(img, shot, dur, w, h, fps, out_path, slow=False,
                 left = None
                 top = None
             elif motion == "snap":
-                # FAST PUNCH-IN: zoom completes in the first 0.5s,
-                # then holds. A punch, not a slow drift (user, Dec 9:
-                # motion too slow/monotonous). Must match render_shot.
-                z = 1.0 + 0.40 * min(1.0, t / 0.5)
+                # FAST PUNCH-IN, then a slow residual push (never a
+                # held still). Must match render_shot.
+                z = 1.0 + 0.40 * min(1.5, _boost) * (
+                    0.88 * min(1.0, t / 0.5) + 0.12 * p)
                 left = top = None
             elif motion == "whip":
                 z = 1.0 + z_base
@@ -1263,13 +1278,13 @@ def render_shot_pil(img, shot, dur, w, h, fps, out_path, slow=False,
                 z = 1.0 + z_base
                 left = top = None
             elif motion == "crash":
-                # CRASH ZOOM: very fast BIG punch-in (50% in 0.3s), then
-                # holds. The most eye-catching motion — a slam, not a drift.
-                # (user, Dec 9: movements eye-catching, not boring/same.)
-                z = 1.0 + 0.50 * min(1.0, t / 0.3)
+                # CRASH ZOOM: very fast BIG punch-in, then a slow
+                # residual push (never a held still).
+                z = 1.0 + 0.50 * min(1.3, _boost) * (
+                    0.88 * min(1.0, t / 0.3) + 0.12 * p)
                 left = top = None
-            else:  # hold — almost still, tiny drift
-                z = 1.0 + 0.02 * p
+            else:  # hold — slow drift, never a frozen frame
+                z = 1.0 + 0.04 * _boost * p
                 left = top = None
             z += z_jump
             # --- hook zoom pulse: +12% punch in the first 0.6s ---
@@ -1284,15 +1299,15 @@ def render_shot_pil(img, shot, dur, w, h, fps, out_path, slow=False,
                 left = (sw - cw) * (1 - _fp5)
                 top = (sh - ch) / 2
             elif motion == "whip":
-                # fast sweep: pan completes in the first 0.4s, then holds.
-                left = (sw - cw) * min(1.0, t / 0.4)
+                # fast sweep, then a slow residual pan (never a hold).
+                _fwp = 0.82 * min(1.0, t / 0.4) + 0.18 * p
+                left = (sw - cw) * _fwp
                 top = (sh - ch) / 2
             elif motion == "tilt":
-                # FAST VERTICAL SWEEP (user, Dec 9: eye-catching, not
-                # side-to-side, not boring): completes in the first 0.4s
-                # like whip, then holds. A vertical punch, not a slow drift.
+                # FAST VERTICAL SWEEP, then a slow residual pan.
+                _ftp = 0.82 * min(1.0, t / 0.4) + 0.18 * p
                 left = (sw - cw) / 2
-                top = (sh - ch) * min(1.0, t / 0.4)
+                top = (sh - ch) * _ftp
             elif motion == "diag":
                 # diagonal pan — fast (0.6s) for Shorts, linear for slow.
                 left = (sw - cw) * _fp
@@ -1372,9 +1387,19 @@ def render_shot_pil(img, shot, dur, w, h, fps, out_path, slow=False,
                 frame = frame.filter(ImageFilter.GaussianBlur(blur))
             last_bytes = frame.tobytes()
             proc.stdin.write(last_bytes)
-        # twist freeze: repeat the final frame, motionless
+        # twist retention beat: a slow 3% push-in during the "freeze"
+        # window — the beat lands but every frame still moves, so the
+        # movement gate can never sample a repeated (static) frame.
         if freeze_frames > 0 and last_bytes is not None:
-            for _ in range(freeze_frames):
+            base = Image.frombytes("RGB", (w, h), last_bytes)
+            for _k in range(freeze_frames):
+                _z = 1.0 + 0.03 * (_k + 1) / max(freeze_frames, 1)
+                _nw, _nh = int(round(w * _z)), int(round(h * _z))
+                _zoom = base.resize((_nw, _nh), Image.BILINEAR)
+                _ox = max(0, (_nw - w) // 2)
+                _oy = max(0, (_nh - h) // 2)
+                last_bytes = _zoom.crop(
+                    (_ox, _oy, _ox + w, _oy + h)).tobytes()
                 proc.stdin.write(last_bytes)
         # xfade tail: hold the last frame for the extra seconds —
         # the outgoing transition blends them away, so the visible
@@ -4271,7 +4296,8 @@ def run_chat_bot_bubbles(prof):
 # AUDIO MIX — ducked music + SFX on exact cuts
 # ============================================================
 def mix_audio(voice_wav, music_wav, sfx_events, total_dur, out_path,
-              sfx_boost=1.0, music_gain=0.10):
+              sfx_boost=1.0, music_gain=0.10,
+              end_fade_start=0.45, end_fade_dur=0.20):
     # sfx_events: list of (wav_path, time_s) in OUTPUT time.
     # sfx_boost / music_gain: self-fix knobs — the self-check's
     # remix retry raises SFX (inaudible stings) or lowers the bed
@@ -4289,12 +4315,19 @@ def mix_audio(voice_wav, music_wav, sfx_events, total_dur, out_path,
                  f"volume={0.42 * sfx_boost}[s{i}];")
         amix_in += f"[s{i}]"
     n = 2 + len(sfx_events)
-    # Final 0.35s fade-out: the seamless loop-back (last frame =
-    # first frame) must not click when the Short restarts. Voice
-    # already fades; this fades the music + any SFX tail too.
-    _fo = max(0.0, total_dur - 0.35)
+    # FINAL FADE OUT (Dec 9, run 48347996514: last 0.25s read -12.0 dB,
+    # the gate needs < -15 dB). The fade now FINISHES 0.25s before the
+    # end: start = total - 0.45, duration 0.20. The last 0.25s is true
+    # silence (clean seamless loop, no click), while the final 1s still
+    # carries the debate/tease (voice-tail check) before the fade.
+    _efs = max(0.30, min(float(end_fade_start),
+                         max(0.30, total_dur - 0.05)))
+    # End the fade 0.25s before the video ends, so the last 0.25s is
+    # true silence no matter how loud the voice was.
+    _efd = min(float(end_fade_dur), max(0.05, _efs - 0.25))
+    _fo = max(0.0, total_dur - _efs)
     filt += (f"{amix_in}amix=inputs={n}:normalize=0,"
-             f"afade=t=out:st={_fo:.3f}:d=0.35[aout]")
+             f"afade=t=out:st={_fo:.3f}:d={_efd:.3f}[aout]")
     run(f'ffmpeg -y -v error {inputs} -filter_complex "{filt}" '
         f'-map "[aout]" -t {total_dur:.3f} -c:a aac -b:a 160k "{out_path}"')
     return out_path
@@ -4573,7 +4606,15 @@ def qc_video(mp4, expected_dur, thumb, pack, prof, ass_path=None,
     if requested_dur:
         check("duration >=80% of requested",
               dur >= 0.8 * requested_dur,
-              f"({dur:.1f}s vs requested {requested_dur:.0f}s)")
+              f"({dur:.1f}s, floor {0.8 * requested_dur:.1f}s vs "
+              f"requested {requested_dur:.1f}s)")
+        # HARD UPPER BOUND (Dec 9, run 48347996514: a 30s request
+        # shipped 37.5s). The gate now checks BOTH sides itself, with
+        # the real numbers printed to 1 decimal.
+        check("duration <=120% of requested",
+              dur <= 1.2 * requested_dur,
+              f"({dur:.1f}s, ceiling {1.2 * requested_dur:.1f}s vs "
+              f"requested {requested_dur:.1f}s)")
     # --- placeholder images: ANY scene on the "AI IMAGE UNAVAILABLE"
     # card is a hard fail. A placeholder-only video is not shippable,
     # and the gate must say so (the 2026-12-08 runs PASSED with all
@@ -4787,6 +4828,18 @@ def qc_video(mp4, expected_dur, thumb, pack, prof, ass_path=None,
     print(f"QC GATE RESULT: {'PASS' if ok else 'FAIL — DO NOT SHIP'}")
     return ok, reasons
 
+
+def qc_failure_signature(results):
+    """(name, detail) of every FAILED check — used by the repair pass.
+    If the signature after a repair is IDENTICAL to before, the repair
+    changed nothing (the live Christmas 48347996514 bug) and the run
+    must fail loud with the root cause instead of re-checking the same
+    numbers."""
+    return tuple(sorted(
+        (str(r.get("name", "")), str(r.get("detail", "")))
+        for r in (results or []) if not r.get("passed")))
+
+
 def run_bot():
     global TOPIC, SCRIPT, WORDS, TIMINGS, HOOK_END, PROC_DUR
     prof = PROFILE
@@ -4799,6 +4852,12 @@ def run_bot():
         p = prof_override or prof
         WORDS, _raw = synth_voice(SCRIPT, p,
                                   OUT + "/audio/voice_raw.mp3")
+        # HARD DURATION CEILING: same fit as RUN PART 1 — every voice
+        # rebuild (topic retry, voice retry) must stay inside the
+        # requested length, not just the first synthesis.
+        WORDS, _raw, _fit = fit_voice_to_duration(
+            OUT + "/audio/voice_raw.mp3", p, DURATION_S, WORDS,
+            label="rebuilt voice")
         TIMINGS = scene_timings(SCRIPT, WORDS, _raw)
         HOOK_END = TIMINGS[0][1] if TIMINGS else 3.0
         PROC_DUR = process_voice(OUT + "/audio/voice_raw.mp3",
@@ -5166,94 +5225,117 @@ def run_bot():
     # tail) — these, not the planned shot durs, go to concat_xfade.
     render_durs = []
     render_fb = 0
-    for i, sh in enumerate(shots):
-        base = img_files[sh["scene"]]
-        img = (f"{IMG_DIR}/scene_{sh['scene']:02d}_detail.jpg"
-               if sh.get("detail") else base)
-        fp = f"{OUT}/shots/shot_{i:03d}.mp4"
-        anim = (None if (sh.get("detail") or sh.get("loop_back"))
-                else anim_clips.get(sh["scene"]))
-        # VOICE-TAIL FIX: the outgoing xfade eats `out_tdur` seconds
-        # of the next cut — render this shot that much longer so the
-        # transition consumes the extra, NOT the voice tail. Before
-        # this fix, concat_xfade ate ~4s of every Short (the debate +
-        # "Tomorrow..." tease) and the video ended before the voice.
-        out_tdur = 0.0
-        if i + 1 < len(shots):
-            out_tdur = XFADE.get(shots[i + 1]["transition"],
-                                 ("fade", 0.40))[1]
-        render_dur = sh["dur"] + out_tdur
-        done = False
-        if anim is None and prof["kind"] == "shorts":
-            try:
-                render_shot_pil(img, sh, sh["dur"], W, H, FPS, fp,
-                                extra_s=out_tdur)
-                done = True
-            except Exception as e:
-                log(f"  shot {i}: PIL render failed ({str(e)[:100]}) "
-                    "— zoompan fallback.")
-        if not done:
-            try:
-                render_shot(img, sh["motion"], render_dur, W, H, FPS, fp,
-                            slow=slow, anim_clip=anim,
-                            handheld=bool(prof.get("pov_style")
-                                         or prof.get("pov_hook")))
-                done = True
-            except Exception as e:
-                log(f"  shot {i}: render failed ({str(e)[:100]}) — "
-                    "reusing previous shot.")
-        if not done:
-            if shot_files:
-                import shutil
-                shutil.copy(shot_files[-1], fp)
-                # copied file keeps the PREVIOUS shot's duration
-                render_durs.append(render_durs[-1])
-            else:
-                render_shot(img, "hold", render_dur, W, H, FPS, fp,
-                            slow=True,
-                            handheld=bool(prof.get("pov_style")
-                                         or prof.get("pov_hook")))
-                render_durs.append(render_dur)
-            render_fb += 1
-        else:
-            render_durs.append(render_dur)
-        shot_files.append(fp)
-        if i % 5 == 0:
-            log(f"  rendered shot {i+1}/{len(shots)}")
-    mark("render", "ok" if not render_fb else "fallback",
-         f"{len(shot_files)} shots"
-         + (f", {render_fb} reused" if render_fb else ""))
-    # ---- concat with varied transitions (retry once) ----
-    trans = [sh["transition"] for sh in shots[1:]]
-    # durations passed here are the RENDERED file durations
-    # (visible + xfade tail), so the concat output lands on the
-    # planned visible timeline: sum(render_durs) - sum(overlaps)
-    # = sum(shot durs) ~= voice duration. The voice tail survives.
-    durs = render_durs
-    log(f"  render tails: visible {sum(sh['dur'] for sh in shots):.2f}s "
-        f"+ xfade tails {sum(render_durs) - sum(sh['dur'] for sh in shots):.2f}s "
-        f"= rendered {sum(render_durs):.2f}s")
     silent_v = OUT + "/silent.mp4"
-    _retry_once(lambda: concat_xfade(shot_files, trans, durs, silent_v),
-                "concat")
-    total_dur = ffprobe_duration(silent_v)
-    log(f"Video track: {total_dur:.1f}s")
-    mark("concat", "ok", f"{total_dur:.1f}s")
+    total_dur = 0.0
+
+    def _render_shots(boost=1.0):
+        """Render every shot. boost > 1.0 is the MOVEMENT REPAIR:
+        re-render with stronger/continuous motion and no AI-anim clips,
+        so a movement failure gets genuinely DIFFERENT frames (never
+        the identical plan re-checked — the live Christmas bug).
+        A render failure raises LOUD: we never reuse a previous shot
+        or ship a still placeholder."""
+        nonlocal shot_files, render_durs, render_fb
+        global _MOTION_BOOST
+        _old_boost = _MOTION_BOOST
+        _MOTION_BOOST = max(1.0, float(boost))
+        files, rdurs, fb = [], [], 0
+        try:
+            for i, sh in enumerate(shots):
+                base = img_files[sh["scene"]]
+                img = (f"{IMG_DIR}/scene_{sh['scene']:02d}_detail.jpg"
+                       if sh.get("detail") else base)
+                fp = f"{OUT}/shots/shot_{i:03d}.mp4"
+                anim = (None if (sh.get("detail") or sh.get("loop_back")
+                                 or boost > 1.0)
+                        else anim_clips.get(sh["scene"]))
+                # VOICE-TAIL FIX: the outgoing xfade eats `out_tdur`
+                # seconds of the next cut — render this shot that much
+                # longer so the transition consumes the extra, NOT the
+                # voice tail.
+                out_tdur = 0.0
+                if i + 1 < len(shots):
+                    out_tdur = XFADE.get(shots[i + 1]["transition"],
+                                         ("fade", 0.40))[1]
+                render_dur = sh["dur"] + out_tdur
+                done = False
+                _err = ""
+                if anim is None and prof["kind"] == "shorts":
+                    try:
+                        render_shot_pil(img, sh, sh["dur"], W, H, FPS,
+                                        fp, extra_s=out_tdur)
+                        done = True
+                    except Exception as e:
+                        _err = f"PIL: {str(e)[:100]}"
+                        log(f"  shot {i}: PIL render failed ({_err}) "
+                            "— trying zoompan.")
+                if not done:
+                    try:
+                        render_shot(img, sh["motion"], render_dur,
+                                    W, H, FPS, fp, slow=slow,
+                                    anim_clip=anim,
+                                    handheld=bool(prof.get("pov_style")
+                                                  or prof.get("pov_hook")))
+                        done = True
+                    except Exception as e:
+                        _err = (f"{_err}; zoompan: {str(e)[:100]}"
+                                if _err else f"zoompan: {str(e)[:100]}")
+                if not done:
+                    raise RuntimeError(
+                        f"SHOT {i} RENDER FAILED for scene "
+                        f"{sh.get('scene')} ({_err}) — failing loud "
+                        "instead of reusing a still/shot.")
+                files.append(fp)
+                rdurs.append(render_dur)
+                if i % 5 == 0:
+                    log(f"  rendered shot {i+1}/{len(shots)}")
+        finally:
+            _MOTION_BOOST = _old_boost
+        shot_files, render_durs, render_fb = files, rdurs, fb
+        return files, rdurs, fb
+
+    def _concat():
+        """Concat the CURRENT shot files; sets total_dur. Retried once."""
+        nonlocal total_dur
+        _trans = [sh["transition"] for sh in shots[1:]]
+        # durations are the RENDERED file durations (visible + xfade
+        # tail), so the concat lands on the planned visible timeline:
+        # sum(render_durs) - sum(overlaps) ~= sum(shot durs).
+        log(f"  render tails: visible "
+            f"{sum(sh['dur'] for sh in shots):.2f}s + xfade tails "
+            f"{sum(render_durs) - sum(sh['dur'] for sh in shots):.2f}s "
+            f"= rendered {sum(render_durs):.2f}s")
+        _retry_once(lambda: concat_xfade(shot_files, _trans,
+                                         render_durs, silent_v),
+                    "concat")
+        total_dur = ffprobe_duration(silent_v)
+        log(f"Video track: {total_dur:.1f}s")
+        mark("concat", "ok", f"{total_dur:.1f}s")
+
+    _render_shots(1.0)
+    mark("render", "ok", f"{len(shot_files)} shots")
+    _concat()
     # ---- captions (Shorts) or overlays only (Forgotten Version) ----
     ass_path = None
-    if prof["kind"] == "shorts" or prof.get("longform_captions"):
-        # Shorts AND Relationship long-form: burned word-by-word
-        # karaoke captions (+ POV hook block + bottom caption for
-        # It Happened To Me). Loss Leader long-form gets overlays
-        # only (no burned captions — standing rule).
-        ass_path = OUT + "/caps.ass"
-        build_ass(WORDS, TIMINGS, SCRIPT, prof, ass_path)
-        log("Captions: word-by-word karaoke ASS + impact callouts built.")
-    else:
-        ass_path = OUT + "/overlays.ass"
-        build_overlays_ass(SCRIPT, TIMINGS, prof, ass_path)
-        log("Overlays: 2-3 text overlays built (no burned captions).")
-    mark("captions", "ok")
+
+    def _build_captions():
+        nonlocal ass_path
+        if prof["kind"] == "shorts" or prof.get("longform_captions"):
+            # Shorts AND Relationship long-form: burned word-by-word
+            # karaoke captions (+ POV hook block + bottom caption for
+            # It Happened To Me). Loss Leader long-form gets overlays
+            # only (no burned captions — standing rule).
+            ass_path = OUT + "/caps.ass"
+            build_ass(WORDS, TIMINGS, SCRIPT, prof, ass_path)
+            log("Captions: word-by-word karaoke ASS + impact callouts "
+                "built.")
+        else:
+            ass_path = OUT + "/overlays.ass"
+            build_overlays_ass(SCRIPT, TIMINGS, prof, ass_path)
+            log("Overlays: 2-3 text overlays built (no burned captions).")
+        mark("captions", "ok")
+
+    _build_captions()
     # ---- audio mix: voice + ducked music + SFX on exact cuts ----
     # Each shot picks one of the THREE variants of its SFX kind, so
     # consecutive cuts never repeat the same sound. The loop-back
@@ -5267,50 +5349,58 @@ def run_bot():
     if _hits:
         sfx_events.append((_hits[-1], 0.25))
     audio_mix = OUT + "/audio/final_mix.m4a"
-    _retry_once(lambda: mix_audio(OUT + "/audio/voice_proc.wav", music_path,
-                                 sfx_events, total_dur, audio_mix),
-                "audio-mix")
-    log("Audio mixed: voice + ducked music + SFX on cuts.")
-    mark("audio-mix", "ok")
-    # ---- final mux: watermark + captions (retry once) ----
+
+    def _mix(music_gain=0.10, sfx_boost=1.0,
+             end_fade_start=0.45, end_fade_dur=0.20):
+        _retry_once(
+            lambda: mix_audio(
+                OUT + "/audio/voice_proc.wav", music_path, sfx_events,
+                total_dur, audio_mix, sfx_boost=sfx_boost,
+                music_gain=music_gain, end_fade_start=end_fade_start,
+                end_fade_dur=end_fade_dur),
+            "audio-mix")
+        log("Audio mixed: voice + ducked music + SFX on cuts.")
+        mark("audio-mix", "ok")
+
+    _mix()
+    # ---- final paths + mux (watermark + captions, retry once) ----
     slug = re.sub(r"[^a-z0-9]+", "-", TOPIC.lower()).strip("-")[:50]
     stamp = time.strftime("%Y%m%d-%H%M%S")
     final_dir = "/content/output"
     os.makedirs(final_dir, exist_ok=True)
     final_mp4 = f"{final_dir}/{slug}-{stamp}.mp4"
-    vf_parts = []
-    # Blended own-logo watermark (bottom-right corner, small, 0.20
-    # opacity) — the channel's own name only, never a centre mark.
-    wm_filter = _blended_watermark_filter(prof, bottom_margin=20)
-    if wm_filter:
-        vf_parts.append(wm_filter)
-    if ass_path:
-        vf_parts.append(f"subtitles='{ass_path}'")
-    vf = ",".join(vf_parts)
-    cmd = (f'ffmpeg -y -v error -i "{silent_v}" -i "{audio_mix}" '
-           + (f'-vf "{vf}" ' if vf else "")
-           + f'-map 0:v -map 1:a -c:v libx264 -crf 20 -preset medium '
-           f'-c:a copy -movflags +faststart -shortest "{final_mp4}"')
-    _retry_once(lambda: run(cmd), "final-mux")
-    mark("mux", "ok")
-    # ---- thumbnail + upload pack (minimal fallback if they fail) ----
     thumb = f"{final_dir}/{slug}-{stamp}-thumb.jpg"
     pack_path = f"{final_dir}/{slug}-{stamp}-upload-pack.txt"
+
+    def _mux():
+        vf_parts = []
+        # Blended own-logo watermark (bottom-right corner, small, 0.20
+        # opacity) — the channel's own name only, never a centre mark.
+        wm_filter = _blended_watermark_filter(prof, bottom_margin=20)
+        if wm_filter:
+            vf_parts.append(wm_filter)
+        if ass_path:
+            vf_parts.append(f"subtitles='{ass_path}'")
+        vf = ",".join(vf_parts)
+        cmd = (f'ffmpeg -y -v error -i "{silent_v}" -i "{audio_mix}" '
+               + (f'-vf "{vf}" ' if vf else "")
+               + f'-map 0:v -map 1:a -c:v libx264 -crf 20 -preset medium '
+               f'-c:a copy -movflags +faststart -shortest "{final_mp4}"')
+        _retry_once(lambda: run(cmd), "final-mux")
+        mark("mux", "ok")
+
+    _mux()
+    # ---- thumbnail + upload pack (FAIL LOUD: never ship a partial
+    # pack/placeholder thumbnail) ----
     try:
         make_thumbnail(img_files[0], SCRIPT.get("thumbnail_text", TOPIC),
                        prof, thumb)
         pack = write_upload_pack(SCRIPT, prof, final_mp4, thumb, pack_path)
         mark("thumb+pack", "ok")
     except Exception as e:
-        log(f"  thumb/pack failed ({str(e)[:120]}) — minimal fallback.")
-        try:
-            Image.open(img_files[0]).convert("RGB").save(thumb, "JPEG")
-        except Exception:
-            pass
-        pack = (f"TITLE: {SCRIPT.get('title', TOPIC)}\n\n"
-                f"DESCRIPTION:\n{SCRIPT.get('description', '')}\n")
-        open(pack_path, "w").write(pack)
-        mark("thumb+pack", "FALLBACK", "minimal pack")
+        raise RuntimeError(
+            f"THUMBNAIL/UPLOAD PACK FAILED ({str(e)[:200]}) — failing "
+            "loud instead of shipping a partial artifact.") from e
     # ---- SELF-CHECK (locked reference checklist) BEFORE the QC
     # gate: format, movement (max animation — no stills anywhere),
     # first-frame hookiness, voice expressiveness, SFX at key
@@ -5331,82 +5421,124 @@ def run_bot():
         key_events.insert(0, (shots[0]["start"], "hook"))
     key_events = key_events[:6]
     expected = PROC_DUR
-    sc_ok, sc_results = check_video(
-        final_mp4, prof, expected, requested_dur=DURATION_S,
-        ass_path=(ass_path if (prof["kind"] == "shorts"
-                               or prof.get("longform_captions"))
-                  else None),
-        voice_wav=OUT + "/audio/voice_proc.wav",
-        placeholder_scenes=list(_PLACEHOLDER_SCENES),
-        scene_images=img_files, script=SCRIPT,
-        timings=[(a + 0.25, b + 0.25) for a, b in (TIMINGS or [])],
-        sfx_events=key_events, pack_path=pack_path,
-        topic=TOPIC, bank_topics=_bank,
-        shot_timings=[(sh["start"], sh["end"]) for sh in shots],
-        topic_user_provided=globals().get("TOPIC_USER_PROVIDED",
-                                          False))
+
+    def _delete_outputs():
+        for _f in (final_mp4, thumb, pack_path):
+            try:
+                os.remove(_f)
+            except Exception:
+                pass
+
+    def _run_selfcheck():
+        return check_video(
+            final_mp4, prof, expected, requested_dur=DURATION_S,
+            ass_path=(ass_path if (prof["kind"] == "shorts"
+                                   or prof.get("longform_captions"))
+                      else None),
+            voice_wav=OUT + "/audio/voice_proc.wav",
+            placeholder_scenes=list(_PLACEHOLDER_SCENES),
+            scene_images=img_files, script=SCRIPT,
+            timings=[(a + 0.25, b + 0.25) for a, b in (TIMINGS or [])],
+            sfx_events=key_events, pack_path=pack_path,
+            topic=TOPIC, bank_topics=_bank,
+            shot_timings=[(sh["start"], sh["end"]) for sh in shots],
+            topic_user_provided=globals().get("TOPIC_USER_PROVIDED",
+                                              False))
+
+    sc_ok, sc_results = _run_selfcheck()
     if not sc_ok:
         _failed = [r for r in sc_results if not r["passed"]]
         _fixes = sorted(set(r["fix"] for r in _failed if r.get("fixable")))
+        _pre_sig = qc_failure_signature(sc_results)
         log("!!! SELF-CHECK FAILED ("
             + "; ".join(r["name"] for r in _failed)
             + ") — attempting ONE repair pass: "
             + (", ".join(_fixes) if _fixes else "no automatic fix")
             + ". !!!")
+        # Duration failures describe the VOICE length, not the concat:
+        # re-concatting or re-mixing the same shots can never change
+        # them (the live Christmas repair returned identical numbers).
+        # Fail loud with the measured root cause instead of pretending.
+        _dur_fail = [r for r in _failed
+                     if r["name"].startswith("duration")]
+        if _dur_fail:
+            _delete_outputs()
+            _summary(False, [r["name"] for r in _failed])
+            raise RuntimeError(
+                "SELF-CHECK FAILED: duration ceiling breached — "
+                + "; ".join(f"{r['name']} {r['detail']}"
+                            for r in _dur_fail)
+                + f" (voice {PROC_DUR:.1f}s). Root cause: the voice was "
+                "not fitted to the requested length before render; a "
+                "concat/remix repair cannot change it. Refusing to "
+                "re-check the same numbers.")
         _repaired = False
-        if _fixes:
-            try:
-                if ("remix_audio" in _fixes
-                        or "remix_audio_boosted" in _fixes
-                        or "retry_concat" in _fixes):
-                    try:
-                        music_path = make_music_bed(
-                            OUT + "/audio/music.wav", seconds=72)
-                    except Exception:
-                        pass
-                    if "retry_concat" in _fixes:
-                        _retry_once(
-                            lambda: concat_xfade(shot_files, trans,
-                                                 durs, silent_v),
-                            "concat-repair")
-                        total_dur = ffprobe_duration(silent_v)
-                    _sfx_boost = 2.0 if "remix_audio_boosted" in _fixes \
-                        else 1.0
-                    _retry_once(
-                        lambda: mix_audio(
-                            OUT + "/audio/voice_proc.wav", music_path,
-                            sfx_events, total_dur, audio_mix,
-                            sfx_boost=_sfx_boost, music_gain=0.07),
-                        "audio-mix-repair")
-                    _retry_once(lambda: run(cmd), "final-mux-repair")
-                    _repaired = True
-            except Exception as e:
-                log(f"!!! repair pass crashed ({str(e)[:120]}) — "
-                    "failing loud. !!!")
-        if _repaired:
-            sc_ok, sc_results = check_video(
-                final_mp4, prof, expected, requested_dur=DURATION_S,
-                ass_path=(ass_path if (prof["kind"] == "shorts"
-                                       or prof.get("longform_captions"))
-                          else None),
-                voice_wav=OUT + "/audio/voice_proc.wav",
-                placeholder_scenes=list(_PLACEHOLDER_SCENES),
-                scene_images=img_files, script=SCRIPT,
-        timings=[(a + 0.25, b + 0.25) for a, b in (TIMINGS or [])],
-                sfx_events=key_events, pack_path=pack_path,
-                topic=TOPIC, bank_topics=_bank,
-                shot_timings=[(sh["start"], sh["end"])
-                              for sh in shots],
-                topic_user_provided=globals().get(
-                    "TOPIC_USER_PROVIDED", False))
+        _did_render = False
+        try:
+            if "retry_render" in _fixes:
+                # MOVEMENT REPAIR: genuinely new frames. Re-render the
+                # same plan with 1.45x stronger continuous motion and
+                # no AI-anim clips (which can be internally still).
+                log("  repair: re-rendering all shots at 1.45x "
+                    "continuous motion...")
+                _render_shots(1.45)
+                _concat()
+                _did_render = True
+            elif "retry_concat" in _fixes:
+                _concat()
+                _did_render = True
+            _needs_remix = bool(
+                {"remix_audio", "remix_audio_boosted"} & set(_fixes))
+            if _did_render or _needs_remix:
+                try:
+                    music_path = make_music_bed(
+                        OUT + "/audio/music.wav", seconds=72)
+                except Exception as e:
+                    log(f"  repair music bed failed ({str(e)[:100]}) — "
+                        "keeping the existing bed.")
+                _sfx_boost = 2.0 if "remix_audio_boosted" in _fixes \
+                    else 1.0
+                _end_bad = any(r["name"].startswith("ending-fades-out")
+                               for r in _failed)
+                _mix(music_gain=0.07,
+                     sfx_boost=_sfx_boost,
+                     end_fade_start=0.55 if _end_bad else 0.45,
+                     end_fade_dur=0.30 if _end_bad else 0.20)
+                _mux()
+                _repaired = True
+        except Exception as e:
+            _delete_outputs()
+            _summary(False, [r["name"] for r in _failed])
+            raise RuntimeError(
+                f"SELF-CHECK REPAIR FAILED: {str(e)[:200]} — root "
+                "cause above; no artifact shipped.") from e
+        if not _repaired:
+            _delete_outputs()
+            _summary(False, [r["name"] for r in _failed])
+            raise RuntimeError(
+                "SELF-CHECK FAILED: "
+                + "; ".join(r["name"] for r in _failed)
+                + " — no repair implemented for fix(es): "
+                + (", ".join(_fixes) if _fixes else "none")
+                + ". Failing loud with the root cause instead of "
+                "re-checking identical numbers.")
+        sc_ok, sc_results = _run_selfcheck()
         if not sc_ok:
+            _post_sig = qc_failure_signature(sc_results)
+            if _post_sig == _pre_sig:
+                _delete_outputs()
+                _summary(False, [r["name"] for r in sc_results
+                                 if not r["passed"]])
+                raise RuntimeError(
+                    "SELF-CHECK REPAIR CHANGED NOTHING — identical QC "
+                    "numbers before/after ("
+                    + "; ".join(f"{n}: {d}" for n, d in _pre_sig)
+                    + "). Root cause: the repair action did not alter "
+                    "the failed condition, so re-checking the same "
+                    "plan can never pass. Refusing to loop silently.")
             log("!!! SELF-CHECK FAILED after repair — deleting "
                 "outputs so no bad artifact ships. !!!")
-            for f in (final_mp4, thumb, pack_path):
-                try:
-                    os.remove(f)
-                except Exception:
-                    pass
+            _delete_outputs()
             _summary(False, [r["name"] for r in sc_results
                              if not r["passed"]])
             raise SelfCheckError(
