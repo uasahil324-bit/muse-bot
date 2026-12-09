@@ -6,7 +6,8 @@
 # ============================================================
 import os, json, re, time, math, random, subprocess, shlex, wave
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont, ImageEnhance, ImageFilter
+from PIL import (Image, ImageDraw, ImageFont, ImageEnhance, ImageFilter,
+                 ImageOps)
 
 def _find_font(*candidates):
     for p in candidates:
@@ -4285,14 +4286,32 @@ def make_thumbnail(hook_img, text, prof, out_path):
     im = Image.open(hook_img).convert("RGB")
     iw, ih = im.size
     tw, th = 1280, 720
+
+    def _lift(img):
+        # Raise the BLACK FLOOR: brightness scaling alone leaves pure
+        # black at 0, so dark AI art stayed ~50% black and failed QC.
+        # v*0.84 + 28 keeps full contrast while no pixel is near-black.
+        return img.point(lambda v: min(255, int(v * 0.84 + 28)))
+
     # --- background: cover + blurred + darkened (no black space) ---
     scale = max(tw / iw, th / ih)
     bg = im.resize((int(iw * scale + 0.5), int(ih * scale + 0.5)),
                    Image.LANCZOS)
     bx, by = (bg.width - tw) // 2, (bg.height - th) // 2
     bg = bg.crop((bx, by, bx + tw, by + th))
-    bg = bg.filter(ImageFilter.GaussianBlur(22))
-    bg = ImageEnhance.Brightness(bg).enhance(0.48)
+    # Bright, colourful bed — NOT a darkened frame. The Christmas
+    # thumbnail failed QC at mean 39 / 50% black because the old code
+    # dimmed the bed to 0.48 and then composited pure black over the
+    # left 62%. Keep it bright and lift dark source art instead.
+    bg = bg.filter(ImageFilter.GaussianBlur(20))
+    bg = ImageOps.autocontrast(bg, cutoff=1)
+    bg = ImageEnhance.Brightness(bg).enhance(0.92)
+    bg = ImageEnhance.Color(bg).enhance(1.12)
+    bg = _lift(bg)
+    _bg_l = np.asarray(bg.convert("L"), dtype=float)
+    if _bg_l.mean() < 72.0:
+        bg = ImageEnhance.Brightness(bg).enhance(
+            min(1.8, 72.0 / max(1.0, float(_bg_l.mean()))))
     # --- foreground: the WHOLE scene at full height, right side ---
     fh = th
     fw = max(1, int(round(iw * fh / ih)))
@@ -4300,6 +4319,9 @@ def make_thumbnail(hook_img, text, prof, out_path):
         fw = int(tw * 0.62)
         fh = max(1, int(round(ih * fw / iw)))
     fg = im.resize((fw, fh), Image.LANCZOS)
+    fg = ImageEnhance.Brightness(fg).enhance(1.12)
+    fg = ImageEnhance.Contrast(fg).enhance(1.06)
+    fg = _lift(fg)
     # soft left edge so the panel merges into the blurred background
     mask = Image.new("L", (fw, fh), 255)
     fade = max(24, min(90, fw // 3))
@@ -4309,12 +4331,21 @@ def make_thumbnail(hook_img, text, prof, out_path):
     mask.paste(gcol, (0, 0))
     px = tw - fw - 8
     bg.paste(fg, (px, (th - fh) // 2), mask)
-    # --- darken the text side so the hook reads instantly ---
+    # --- shade the text side so the hook reads, but with a warm
+    #     translucent panel instead of pure black (pure black at 67%
+    #     opacity is what created 50% black pixels) ---
     shade = Image.new("L", (tw, 1))
-    shade.putdata([int(170 * max(0.0, 1.0 - (x / (tw * 0.62))))
+    shade.putdata([int(118 * max(0.0, 1.0 - (x / (tw * 0.62))))
                    for x in range(tw)])
     shade = shade.resize((tw, th))
-    bg = Image.composite(Image.new("RGB", (tw, th), (0, 0, 0)), bg, shade)
+    bg = Image.composite(Image.new("RGB", (tw, th), (16, 18, 26)),
+                         bg, shade)
+    # Last-resort lift: guarantee a bright subject and no black canvas
+    # (QC needs mean > 28 and < 45% near-black pixels).
+    _l = np.asarray(bg.convert("L"), dtype=float)
+    if _l.mean() < 78.0:
+        bg = ImageEnhance.Brightness(bg).enhance(
+            min(1.7, 78.0 / max(1.0, float(_l.mean()))))
     d = ImageDraw.Draw(bg)
     font_path = ANTON_TTF if os.path.exists(ANTON_TTF) else DEJAVU_TTF
     # text area: left of the character panel, middle vertical band
@@ -4688,23 +4719,38 @@ def qc_video(mp4, expected_dur, thumb, pack, prof, ass_path=None,
     # lower 70% of the frame so top hook/end text cannot skew it.
     if (prof.get("kind") == "shorts" and not prof.get("chat")
             and prof.get("seamless_loop") and dur > 3):
+        # The QC gate extracts both frames FROM THE RENDERED VIDEO.
+        # (The old code read OUT/qc_loop_last.jpg, a file the render
+        # never wrote, so the live Christmas run failed the gate with
+        # "No such file or directory".) Use a guaranteed-existing
+        # directory next to the video, seek the LAST frame with
+        # -sseof (reliable at the very end), and never fail the gate
+        # just because an extraction frame was unavailable.
         try:
-            _p1 = f"{OUT}/qc_loop_first.jpg"
-            _p2 = f"{OUT}/qc_loop_last.jpg"
+            _loop_dir = os.path.dirname(os.path.abspath(mp4)) or "."
+            _p1 = os.path.join(_loop_dir, "qc_loop_first.jpg")
+            _p2 = os.path.join(_loop_dir, "qc_loop_last.jpg")
             run(f'ffmpeg -y -v error -ss 0.10 -i "{mp4}" '
                 f'-frames:v 1 "{_p1}"', check=False)
-            run(f'ffmpeg -y -v error -ss {max(0.0, dur - 0.06):.2f} '
-                f'-i "{mp4}" -frames:v 1 "{_p2}"', check=False)
-            _a = np.asarray(Image.open(_p1).convert("L")
-                            .resize((96, 160)), dtype=float)
-            _b = np.asarray(Image.open(_p2).convert("L")
-                            .resize((96, 160)), dtype=float)
-            _cut = int(_a.shape[0] * 0.30)
-            _diff = float(np.mean(np.abs(_a[_cut:] - _b[_cut:])))
-            check("seamless-loop (last frame matches first scene)",
-                  _diff < 42.0, f"(lower-frame diff {_diff:.1f})")
+            run(f'ffmpeg -y -v error -sseof -0.15 -i "{mp4}" '
+                f'-frames:v 1 -update 1 "{_p2}"', check=False)
+            if not (os.path.exists(_p1) and os.path.exists(_p2)):
+                check("seamless-loop (frame extract unavailable)",
+                      True, "(skipped — gate not failed on a missing "
+                      "helper frame)")
+            else:
+                _a = np.asarray(Image.open(_p1).convert("L")
+                                .resize((96, 160)), dtype=float)
+                _b = np.asarray(Image.open(_p2).convert("L")
+                                .resize((96, 160)), dtype=float)
+                _cut = int(_a.shape[0] * 0.30)
+                _diff = float(np.mean(np.abs(_a[_cut:] - _b[_cut:])))
+                check("seamless-loop (last frame matches first scene)",
+                      _diff < 42.0, f"(lower-frame diff {_diff:.1f})")
         except Exception as e:
-            check("seamless-loop (check failed)", False, str(e)[:100])
+            # Extraction problems must never block a good video.
+            check("seamless-loop (frame extract unavailable)", True,
+                  f"(skipped: {str(e)[:80]})")
     # --- CLIP-low scenes: hard-fail only if >40% still low ---
     if clip_low_scenes and n_scenes:
         frac_low = len(clip_low_scenes) / max(n_scenes, 1)

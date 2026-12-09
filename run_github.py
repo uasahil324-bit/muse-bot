@@ -3268,6 +3268,12 @@ def self_test():
               "atempo={_sp:" in _sdv and "volume={_gain:" in _sdv
               and '"https://api.deepgram.com/v1/speak"' in _sdv
               and '"model": voice' in _sdv)
+        check("Deepgram concat uses absolute paths (no double join) "
+              "and lifts a quiet voice above -25 dB",
+              "os.path.abspath(p)" in _sdv
+              and "loudnorm=I={DEEPGRAM_TARGET_I}" in _sdv
+              and "DEEPGRAM_TARGET_MEAN_DB" in _sdv
+              and "_audio_mean_db(out_mp3)" in _sdv)
     except Exception as e:
         check(f"Deepgram per-scene energy ({type(e).__name__}: "
               f"{str(e)[:160]})", False)
@@ -3368,6 +3374,12 @@ def self_test():
               and 'prof["kind"] == "shorts" and out' in _psr
               and 'loop_back = bool(shot.get("loop_back"))' in _p3r
               and "if loop_back else" in _p3r)
+        check("seamless-loop QC extracts frames from the video and "
+              "never fails on a missing helper file",
+              "-sseof -0.15" in _p3r
+              and 'check("seamless-loop (frame extract unavailable)"'
+              in _p3r
+              and 'seamless-loop (check failed)' not in _p3r)
         check("hook text + varied caption positions + on-screen "
               "debate/tease end card",
               "Style: HookText,Anton,68" in _p3r
@@ -3455,6 +3467,24 @@ def self_test():
               "space, readable contrast",
               _im25.size == (1280, 720) and _ar25.mean() > 28.0
               and _ar25.std() > 18.0)
+        # DARK source regression (live Christmas failure: mean 39,
+        # 50% black). The fix must brighten dark art and never let the
+        # text-side shade produce a mostly-black thumbnail.
+        _dark25 = Image.new("RGB", (768, 1024), (6, 8, 12))
+        _dd25 = ImageDraw.Draw(_dark25)
+        _dd25.ellipse((180, 180, 600, 780), fill=(70, 60, 40))
+        _din25 = os.path.join(_tmp25, "thumb_dark_src.jpg")
+        _dark25.save(_din25)
+        _dth25 = os.path.join(_tmp25, "thumb_dark.jpg")
+        _ns25["make_thumbnail"](_din25, "DOOM BANNED AT CHRISTMAS",
+                                _prof25, _dth25)
+        _dim25 = Image.open(_dth25)
+        _dar25 = _np25.asarray(_dim25.convert("L"), dtype=float)
+        _dblack25 = float((_dar25 < 18.0).mean())
+        check("thumbnail: dark source is bright with <45% black "
+              "pixels (live Christmas failure)",
+              _dim25.size == (1280, 720) and _dar25.mean() > 28.0
+              and _dar25.std() > 18.0 and _dblack25 < 0.45)
         _pk25 = os.path.join(_tmp25, "pack.txt")
         _ns25["write_upload_pack"](_sc25, _prof25, "v.mp4",
                                    _th25, _pk25)

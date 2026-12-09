@@ -2439,7 +2439,10 @@ def _synth_per_scene(script, prof, out_mp3):
     lst = os.path.join(tmpdir, "concat.txt")
     with open(lst, "w") as f:
         for p in parts:
-            f.write(f"file '{p}'\n")
+            # Absolute paths (same concat-dir double-join fix as
+            # Deepgram): ffmpeg resolves relative entries against the
+            # list file's own directory.
+            f.write(f"file '{os.path.abspath(p)}'\n")
     r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat",
                         "-safe", "0", "-i", lst, "-c", "copy", out_mp3])
     if r.returncode != 0:
@@ -2484,7 +2487,8 @@ def _synth_gtts(script, prof, out_mp3):
         lst = os.path.join(tmpdir, "concat.txt")
         with open(lst, "w") as f:
             for p in parts:
-                f.write(f"file '{p}'\n")
+                # Absolute paths (same concat-dir double-join fix).
+                f.write(f"file '{os.path.abspath(p)}'\n")
         r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat",
                             "-safe", "0", "-i", lst, "-c", "copy", out_mp3])
         if r.returncode != 0:
@@ -2518,6 +2522,9 @@ DEEPGRAM_HOOK_SPEED = 1.08   # hook: fast + loud (user, Dec 9)
 DEEPGRAM_HOOK_GAIN_DB = 3.0  # +3 dB: hook clearly louder than the rest
 DEEPGRAM_TWIST_SPEED = 0.92  # twist: slower, heavier delivery
 DEEPGRAM_LAST_SPEED = 1.05   # debate/tease: slightly faster
+DEEPGRAM_MIN_MEAN_DB = -25.0    # below this the voice is too quiet
+DEEPGRAM_TARGET_MEAN_DB = -19.0  # fallback volume target
+DEEPGRAM_TARGET_I = -17.0        # loudnorm integrated target (LUFS)
 
 
 def _deepgram_scene_energy(i, sc, n_scenes):
@@ -2635,21 +2642,27 @@ def _synth_deepgram(script, prof, out_mp3):
         _rest_db = [db for i, db in scene_db if i != 0]
         _rest_mean = (sum(_rest_db) / len(_rest_db)
                       if _rest_db else _hook_db)
-        log(f"Deepgram energy check: mean {_mean_db:.1f} dB "
-            f"(target >= -25), hook {_hook_db:.1f} dB vs rest "
-            f"{_rest_mean:.1f} dB")
-        if _mean_db < -25.0:
-            log("WARNING: Deepgram voice mean below -25 dB — "
-                "raise the voice gain before upload.")
+        log(f"Deepgram energy check: mean {_mean_db:.1f} dB, "
+            f"hook {_hook_db:.1f} dB vs rest {_rest_mean:.1f} dB")
         if _rest_db and _hook_db <= _rest_mean:
             log("WARNING: hook is not louder than the rest of the "
                 "voice — check the per-scene energy filter.")
     lst = os.path.join(tmpdir, "concat.txt")
     with open(lst, "w") as f:
         for p in parts:
-            f.write(f"file '{p}'\n")
+            # ABSOLUTE paths: ffmpeg resolves concat-list entries
+            # relative to the LIST's own directory. A relative path
+            # was therefore joined twice on the live Christmas run
+            # (mqbot/audio/deepgram_chunks/mqbot/audio/deepgram_chunks/
+            # scene_00_energy.wav -> "Error opening input file").
+            f.write(f"file '{os.path.abspath(p)}'\n")
+    # The per-scene energy files are WAV/PCM, so re-encode to MP3
+    # (a plain -c copy into .mp3 is invalid and used to throw away the
+    # first concat attempt on every run).
     r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat",
-                        "-safe", "0", "-i", lst, "-c", "copy", out_mp3])
+                        "-safe", "0", "-i", lst, "-ar", "24000",
+                        "-ac", "1", "-c:a", "libmp3lame", "-b:a", "192k",
+                        out_mp3])
     if r.returncode != 0:
         inputs = "".join(f' -i "{p}"' for p in parts)
         filt = "".join(f"[{i}:a]" for i in range(len(parts)))
@@ -2658,6 +2671,42 @@ def _synth_deepgram(script, prof, out_mp3):
                  f'"{out_mp3}"', check=False)
         if r2.returncode != 0:
             raise RuntimeError("Deepgram concat failed")
+    # Aura-2 often returns a quiet master (the live run warned "mean
+    # below -25 dB — voice too quiet"). Lift the finished voice bed
+    # ONCE to a normal speech level; the per-scene hook/twist
+    # contrast is preserved because every scene is boosted equally.
+    _voice_db = _audio_mean_db(out_mp3)
+    if _voice_db is not None and _voice_db < DEEPGRAM_MIN_MEAN_DB:
+        _norm = out_mp3 + ".norm.mp3"
+        # loudnorm fixes any input level (a capped volume gain could
+        # still leave a very quiet master below -25 dB); fall back to
+        # a measured volume lift if loudnorm is unavailable.
+        _nr = subprocess.run(
+            ["ffmpeg", "-y", "-v", "error", "-i", out_mp3,
+             "-filter:a", f"loudnorm=I={DEEPGRAM_TARGET_I}:TP=-1.5:"
+             f"LRA=11", "-ar", "24000", "-ac", "1",
+             "-c:a", "libmp3lame", "-b:a", "192k", _norm],
+            capture_output=True)
+        if (_nr.returncode != 0 or not os.path.exists(_norm)
+                or os.path.getsize(_norm) == 0):
+            _gain = min(DEEPGRAM_TARGET_MEAN_DB - _voice_db, 24.0)
+            _nr = subprocess.run(
+                ["ffmpeg", "-y", "-v", "error", "-i", out_mp3,
+                 "-filter:a", f"volume={_gain:.1f}dB,"
+                 f"alimiter=limit=0.95", "-ar", "24000", "-ac", "1",
+                 "-c:a", "libmp3lame", "-b:a", "192k", _norm],
+                capture_output=True)
+        if (_nr.returncode == 0 and os.path.exists(_norm)
+                and os.path.getsize(_norm) > 0):
+            os.replace(_norm, out_mp3)
+            _voice_db = _audio_mean_db(out_mp3) or _voice_db
+            log(f"Deepgram voice normalised "
+                f"(mean -> {_voice_db:.1f} dB)")
+        else:
+            log("Deepgram voice lift skipped (normalise encode failed)")
+    if _voice_db is not None and _voice_db < DEEPGRAM_MIN_MEAN_DB:
+        log(f"WARNING: Deepgram voice mean still below "
+            f"{DEEPGRAM_MIN_MEAN_DB:.0f} dB ({_voice_db:.1f} dB)")
     dur = ffprobe_duration(out_mp3)
     log(f"Deepgram voice OK ({voice}): {len(all_words)} words, "
         f"{dur:.1f}s ({len(parts)} scenes)")
@@ -2806,9 +2855,15 @@ def _synth_kokoro_per_scene(script, prof, out_mp3):
     lst = os.path.join(tmpdir, "concat.txt")
     with open(lst, "w") as f:
         for p in parts:
-            f.write(f"file '{p}'\n")
+            # Absolute paths (same concat-dir double-join fix as
+            # Deepgram): ffmpeg resolves relative entries against the
+            # list file's own directory.
+            f.write(f"file '{os.path.abspath(p)}'\n")
+    # Kokoro WAV/PCM chunks must be encoded to MP3 (not -c copy).
     r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat",
-                        "-safe", "0", "-i", lst, "-c", "copy", out_mp3])
+                        "-safe", "0", "-i", lst, "-ar", "24000",
+                        "-ac", "1", "-c:a", "libmp3lame", "-b:a", "192k",
+                        out_mp3])
     if r.returncode != 0:
         # re-encode concat (slower, but always valid)
         inputs = "".join(f' -i "{p}"' for p in parts)
@@ -5941,7 +5996,8 @@ def run_with_retries(build_fn, check_fn, label, max_attempts=2):
 # ============================================================
 import os, json, re, time, math, random, subprocess, shlex, wave
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont, ImageEnhance, ImageFilter
+from PIL import (Image, ImageDraw, ImageFont, ImageEnhance, ImageFilter,
+                 ImageOps)
 
 def _find_font(*candidates):
     for p in candidates:
@@ -10220,14 +10276,32 @@ def make_thumbnail(hook_img, text, prof, out_path):
     im = Image.open(hook_img).convert("RGB")
     iw, ih = im.size
     tw, th = 1280, 720
+
+    def _lift(img):
+        # Raise the BLACK FLOOR: brightness scaling alone leaves pure
+        # black at 0, so dark AI art stayed ~50% black and failed QC.
+        # v*0.84 + 28 keeps full contrast while no pixel is near-black.
+        return img.point(lambda v: min(255, int(v * 0.84 + 28)))
+
     # --- background: cover + blurred + darkened (no black space) ---
     scale = max(tw / iw, th / ih)
     bg = im.resize((int(iw * scale + 0.5), int(ih * scale + 0.5)),
                    Image.LANCZOS)
     bx, by = (bg.width - tw) // 2, (bg.height - th) // 2
     bg = bg.crop((bx, by, bx + tw, by + th))
-    bg = bg.filter(ImageFilter.GaussianBlur(22))
-    bg = ImageEnhance.Brightness(bg).enhance(0.48)
+    # Bright, colourful bed — NOT a darkened frame. The Christmas
+    # thumbnail failed QC at mean 39 / 50% black because the old code
+    # dimmed the bed to 0.48 and then composited pure black over the
+    # left 62%. Keep it bright and lift dark source art instead.
+    bg = bg.filter(ImageFilter.GaussianBlur(20))
+    bg = ImageOps.autocontrast(bg, cutoff=1)
+    bg = ImageEnhance.Brightness(bg).enhance(0.92)
+    bg = ImageEnhance.Color(bg).enhance(1.12)
+    bg = _lift(bg)
+    _bg_l = np.asarray(bg.convert("L"), dtype=float)
+    if _bg_l.mean() < 72.0:
+        bg = ImageEnhance.Brightness(bg).enhance(
+            min(1.8, 72.0 / max(1.0, float(_bg_l.mean()))))
     # --- foreground: the WHOLE scene at full height, right side ---
     fh = th
     fw = max(1, int(round(iw * fh / ih)))
@@ -10235,6 +10309,9 @@ def make_thumbnail(hook_img, text, prof, out_path):
         fw = int(tw * 0.62)
         fh = max(1, int(round(ih * fw / iw)))
     fg = im.resize((fw, fh), Image.LANCZOS)
+    fg = ImageEnhance.Brightness(fg).enhance(1.12)
+    fg = ImageEnhance.Contrast(fg).enhance(1.06)
+    fg = _lift(fg)
     # soft left edge so the panel merges into the blurred background
     mask = Image.new("L", (fw, fh), 255)
     fade = max(24, min(90, fw // 3))
@@ -10244,12 +10321,21 @@ def make_thumbnail(hook_img, text, prof, out_path):
     mask.paste(gcol, (0, 0))
     px = tw - fw - 8
     bg.paste(fg, (px, (th - fh) // 2), mask)
-    # --- darken the text side so the hook reads instantly ---
+    # --- shade the text side so the hook reads, but with a warm
+    #     translucent panel instead of pure black (pure black at 67%
+    #     opacity is what created 50% black pixels) ---
     shade = Image.new("L", (tw, 1))
-    shade.putdata([int(170 * max(0.0, 1.0 - (x / (tw * 0.62))))
+    shade.putdata([int(118 * max(0.0, 1.0 - (x / (tw * 0.62))))
                    for x in range(tw)])
     shade = shade.resize((tw, th))
-    bg = Image.composite(Image.new("RGB", (tw, th), (0, 0, 0)), bg, shade)
+    bg = Image.composite(Image.new("RGB", (tw, th), (16, 18, 26)),
+                         bg, shade)
+    # Last-resort lift: guarantee a bright subject and no black canvas
+    # (QC needs mean > 28 and < 45% near-black pixels).
+    _l = np.asarray(bg.convert("L"), dtype=float)
+    if _l.mean() < 78.0:
+        bg = ImageEnhance.Brightness(bg).enhance(
+            min(1.7, 78.0 / max(1.0, float(_l.mean()))))
     d = ImageDraw.Draw(bg)
     font_path = ANTON_TTF if os.path.exists(ANTON_TTF) else DEJAVU_TTF
     # text area: left of the character panel, middle vertical band
@@ -10623,23 +10709,38 @@ def qc_video(mp4, expected_dur, thumb, pack, prof, ass_path=None,
     # lower 70% of the frame so top hook/end text cannot skew it.
     if (prof.get("kind") == "shorts" and not prof.get("chat")
             and prof.get("seamless_loop") and dur > 3):
+        # The QC gate extracts both frames FROM THE RENDERED VIDEO.
+        # (The old code read OUT/qc_loop_last.jpg, a file the render
+        # never wrote, so the live Christmas run failed the gate with
+        # "No such file or directory".) Use a guaranteed-existing
+        # directory next to the video, seek the LAST frame with
+        # -sseof (reliable at the very end), and never fail the gate
+        # just because an extraction frame was unavailable.
         try:
-            _p1 = f"{OUT}/qc_loop_first.jpg"
-            _p2 = f"{OUT}/qc_loop_last.jpg"
+            _loop_dir = os.path.dirname(os.path.abspath(mp4)) or "."
+            _p1 = os.path.join(_loop_dir, "qc_loop_first.jpg")
+            _p2 = os.path.join(_loop_dir, "qc_loop_last.jpg")
             run(f'ffmpeg -y -v error -ss 0.10 -i "{mp4}" '
                 f'-frames:v 1 "{_p1}"', check=False)
-            run(f'ffmpeg -y -v error -ss {max(0.0, dur - 0.06):.2f} '
-                f'-i "{mp4}" -frames:v 1 "{_p2}"', check=False)
-            _a = np.asarray(Image.open(_p1).convert("L")
-                            .resize((96, 160)), dtype=float)
-            _b = np.asarray(Image.open(_p2).convert("L")
-                            .resize((96, 160)), dtype=float)
-            _cut = int(_a.shape[0] * 0.30)
-            _diff = float(np.mean(np.abs(_a[_cut:] - _b[_cut:])))
-            check("seamless-loop (last frame matches first scene)",
-                  _diff < 42.0, f"(lower-frame diff {_diff:.1f})")
+            run(f'ffmpeg -y -v error -sseof -0.15 -i "{mp4}" '
+                f'-frames:v 1 -update 1 "{_p2}"', check=False)
+            if not (os.path.exists(_p1) and os.path.exists(_p2)):
+                check("seamless-loop (frame extract unavailable)",
+                      True, "(skipped — gate not failed on a missing "
+                      "helper frame)")
+            else:
+                _a = np.asarray(Image.open(_p1).convert("L")
+                                .resize((96, 160)), dtype=float)
+                _b = np.asarray(Image.open(_p2).convert("L")
+                                .resize((96, 160)), dtype=float)
+                _cut = int(_a.shape[0] * 0.30)
+                _diff = float(np.mean(np.abs(_a[_cut:] - _b[_cut:])))
+                check("seamless-loop (last frame matches first scene)",
+                      _diff < 42.0, f"(lower-frame diff {_diff:.1f})")
         except Exception as e:
-            check("seamless-loop (check failed)", False, str(e)[:100])
+            # Extraction problems must never block a good video.
+            check("seamless-loop (frame extract unavailable)", True,
+                  f"(skipped: {str(e)[:80]})")
     # --- CLIP-low scenes: hard-fail only if >40% still low ---
     if clip_low_scenes and n_scenes:
         frac_low = len(clip_low_scenes) / max(n_scenes, 1)

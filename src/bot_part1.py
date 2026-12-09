@@ -2439,7 +2439,10 @@ def _synth_per_scene(script, prof, out_mp3):
     lst = os.path.join(tmpdir, "concat.txt")
     with open(lst, "w") as f:
         for p in parts:
-            f.write(f"file '{p}'\n")
+            # Absolute paths (same concat-dir double-join fix as
+            # Deepgram): ffmpeg resolves relative entries against the
+            # list file's own directory.
+            f.write(f"file '{os.path.abspath(p)}'\n")
     r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat",
                         "-safe", "0", "-i", lst, "-c", "copy", out_mp3])
     if r.returncode != 0:
@@ -2484,7 +2487,8 @@ def _synth_gtts(script, prof, out_mp3):
         lst = os.path.join(tmpdir, "concat.txt")
         with open(lst, "w") as f:
             for p in parts:
-                f.write(f"file '{p}'\n")
+                # Absolute paths (same concat-dir double-join fix).
+                f.write(f"file '{os.path.abspath(p)}'\n")
         r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat",
                             "-safe", "0", "-i", lst, "-c", "copy", out_mp3])
         if r.returncode != 0:
@@ -2518,6 +2522,9 @@ DEEPGRAM_HOOK_SPEED = 1.08   # hook: fast + loud (user, Dec 9)
 DEEPGRAM_HOOK_GAIN_DB = 3.0  # +3 dB: hook clearly louder than the rest
 DEEPGRAM_TWIST_SPEED = 0.92  # twist: slower, heavier delivery
 DEEPGRAM_LAST_SPEED = 1.05   # debate/tease: slightly faster
+DEEPGRAM_MIN_MEAN_DB = -25.0    # below this the voice is too quiet
+DEEPGRAM_TARGET_MEAN_DB = -19.0  # fallback volume target
+DEEPGRAM_TARGET_I = -17.0        # loudnorm integrated target (LUFS)
 
 
 def _deepgram_scene_energy(i, sc, n_scenes):
@@ -2635,21 +2642,27 @@ def _synth_deepgram(script, prof, out_mp3):
         _rest_db = [db for i, db in scene_db if i != 0]
         _rest_mean = (sum(_rest_db) / len(_rest_db)
                       if _rest_db else _hook_db)
-        log(f"Deepgram energy check: mean {_mean_db:.1f} dB "
-            f"(target >= -25), hook {_hook_db:.1f} dB vs rest "
-            f"{_rest_mean:.1f} dB")
-        if _mean_db < -25.0:
-            log("WARNING: Deepgram voice mean below -25 dB — "
-                "raise the voice gain before upload.")
+        log(f"Deepgram energy check: mean {_mean_db:.1f} dB, "
+            f"hook {_hook_db:.1f} dB vs rest {_rest_mean:.1f} dB")
         if _rest_db and _hook_db <= _rest_mean:
             log("WARNING: hook is not louder than the rest of the "
                 "voice — check the per-scene energy filter.")
     lst = os.path.join(tmpdir, "concat.txt")
     with open(lst, "w") as f:
         for p in parts:
-            f.write(f"file '{p}'\n")
+            # ABSOLUTE paths: ffmpeg resolves concat-list entries
+            # relative to the LIST's own directory. A relative path
+            # was therefore joined twice on the live Christmas run
+            # (mqbot/audio/deepgram_chunks/mqbot/audio/deepgram_chunks/
+            # scene_00_energy.wav -> "Error opening input file").
+            f.write(f"file '{os.path.abspath(p)}'\n")
+    # The per-scene energy files are WAV/PCM, so re-encode to MP3
+    # (a plain -c copy into .mp3 is invalid and used to throw away the
+    # first concat attempt on every run).
     r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat",
-                        "-safe", "0", "-i", lst, "-c", "copy", out_mp3])
+                        "-safe", "0", "-i", lst, "-ar", "24000",
+                        "-ac", "1", "-c:a", "libmp3lame", "-b:a", "192k",
+                        out_mp3])
     if r.returncode != 0:
         inputs = "".join(f' -i "{p}"' for p in parts)
         filt = "".join(f"[{i}:a]" for i in range(len(parts)))
@@ -2658,6 +2671,42 @@ def _synth_deepgram(script, prof, out_mp3):
                  f'"{out_mp3}"', check=False)
         if r2.returncode != 0:
             raise RuntimeError("Deepgram concat failed")
+    # Aura-2 often returns a quiet master (the live run warned "mean
+    # below -25 dB — voice too quiet"). Lift the finished voice bed
+    # ONCE to a normal speech level; the per-scene hook/twist
+    # contrast is preserved because every scene is boosted equally.
+    _voice_db = _audio_mean_db(out_mp3)
+    if _voice_db is not None and _voice_db < DEEPGRAM_MIN_MEAN_DB:
+        _norm = out_mp3 + ".norm.mp3"
+        # loudnorm fixes any input level (a capped volume gain could
+        # still leave a very quiet master below -25 dB); fall back to
+        # a measured volume lift if loudnorm is unavailable.
+        _nr = subprocess.run(
+            ["ffmpeg", "-y", "-v", "error", "-i", out_mp3,
+             "-filter:a", f"loudnorm=I={DEEPGRAM_TARGET_I}:TP=-1.5:"
+             f"LRA=11", "-ar", "24000", "-ac", "1",
+             "-c:a", "libmp3lame", "-b:a", "192k", _norm],
+            capture_output=True)
+        if (_nr.returncode != 0 or not os.path.exists(_norm)
+                or os.path.getsize(_norm) == 0):
+            _gain = min(DEEPGRAM_TARGET_MEAN_DB - _voice_db, 24.0)
+            _nr = subprocess.run(
+                ["ffmpeg", "-y", "-v", "error", "-i", out_mp3,
+                 "-filter:a", f"volume={_gain:.1f}dB,"
+                 f"alimiter=limit=0.95", "-ar", "24000", "-ac", "1",
+                 "-c:a", "libmp3lame", "-b:a", "192k", _norm],
+                capture_output=True)
+        if (_nr.returncode == 0 and os.path.exists(_norm)
+                and os.path.getsize(_norm) > 0):
+            os.replace(_norm, out_mp3)
+            _voice_db = _audio_mean_db(out_mp3) or _voice_db
+            log(f"Deepgram voice normalised "
+                f"(mean -> {_voice_db:.1f} dB)")
+        else:
+            log("Deepgram voice lift skipped (normalise encode failed)")
+    if _voice_db is not None and _voice_db < DEEPGRAM_MIN_MEAN_DB:
+        log(f"WARNING: Deepgram voice mean still below "
+            f"{DEEPGRAM_MIN_MEAN_DB:.0f} dB ({_voice_db:.1f} dB)")
     dur = ffprobe_duration(out_mp3)
     log(f"Deepgram voice OK ({voice}): {len(all_words)} words, "
         f"{dur:.1f}s ({len(parts)} scenes)")
@@ -2806,9 +2855,15 @@ def _synth_kokoro_per_scene(script, prof, out_mp3):
     lst = os.path.join(tmpdir, "concat.txt")
     with open(lst, "w") as f:
         for p in parts:
-            f.write(f"file '{p}'\n")
+            # Absolute paths (same concat-dir double-join fix as
+            # Deepgram): ffmpeg resolves relative entries against the
+            # list file's own directory.
+            f.write(f"file '{os.path.abspath(p)}'\n")
+    # Kokoro WAV/PCM chunks must be encoded to MP3 (not -c copy).
     r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat",
-                        "-safe", "0", "-i", lst, "-c", "copy", out_mp3])
+                        "-safe", "0", "-i", lst, "-ar", "24000",
+                        "-ac", "1", "-c:a", "libmp3lame", "-b:a", "192k",
+                        out_mp3])
     if r.returncode != 0:
         # re-encode concat (slower, but always valid)
         inputs = "".join(f' -i "{p}"' for p in parts)
