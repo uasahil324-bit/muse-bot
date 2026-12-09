@@ -724,15 +724,38 @@ def plan_shots(script, words, timings, prof):
             c_first = ws[0]["start"] + 0.25
             c_last = ws[-1]["end"] + 0.25
             scene_dur = max(0.5, c_last - c_first)
-            n_chunks = 2 if (scene_dur >= 1.6 and len(ws) >= 4) else 1
-            if n_chunks == 2:
+            # HARD PER-SHOT CEILING (live Christmas failure: 21 shots,
+            # median 1.8s, max 2.9s — the old 50/50 split gave a 5.8s
+            # scene two 2.9s halves). Split at word boundaries and keep
+            # adding words to a chunk until the next word would cross
+            # the ceiling. A normal scene stays 1-2 shots; only a
+            # scene whose halves would BOTH linger past the ceiling
+            # gets a third shot (a fast extra cut beats a still).
+            # Detail crop stays max ONE per scene, second shot only.
+            _shorts_max = float(
+                prof.get("shot_max_s")
+                or (8.0 if prof.get("slow_pace") else 2.6))
+            chunks = []
+            _cur = []
+            for _w in ws:
+                _w_start = _cur[0]["start"] + 0.25 if _cur else 0.0
+                _w_end = _w["end"] + 0.25
+                if _cur and (_w_end - _w_start) > _shorts_max:
+                    chunks.append(_cur)
+                    _cur = [_w]
+                else:
+                    _cur.append(_w)
+            if _cur:
+                chunks.append(_cur)
+            # PACING: a scene >=1.6s (4+ words) must still get at
+            # least TWO visual changes — split the single chunk in
+            # half (half of <=2.6s is always well under 2.8s).
+            if len(chunks) == 1 and scene_dur >= 1.6 and len(ws) >= 4:
                 mid_t = (c_first + c_last) / 2.0
                 split = min(
                     range(1, len(ws)),
                     key=lambda k: abs((ws[k - 1]["end"] + 0.25) - mid_t))
                 chunks = [ws[:split], ws[split:]]
-            else:
-                chunks = [ws]
             for chunk_idx, chunk in enumerate(chunks):
                 if not chunk:
                     continue
@@ -776,7 +799,11 @@ def plan_shots(script, words, timings, prof):
         if sh["dur"] < 0.5:
             continue
         if prof["kind"] == "longform" and sh["dur"] < prof["min_shot_s"]:
-            if out:
+            # Merge a too-short shot into the previous one, but NEVER
+            # past the channel's max_shot_s (a run of short scenes used
+            # to snowball into one 23.8s still and fail the max gate).
+            _lf_max = float(prof.get("max_shot_s") or 14.0)
+            if out and (out[-1]["dur"] + sh["dur"]) <= _lf_max:
                 out[-1]["dur"] += sh["dur"]
                 out[-1]["end"] = sh["end"]
                 continue
@@ -5073,6 +5100,14 @@ def run_bot():
             + ") — re-planning once with a tighter pace. !!!")
         _prof_pace = dict(prof)
         _prof_pace["pace_s"] = min(prof.get("pace_s") or 2.2, 2.2)
+        # Make the re-plan ACTUALLY split (the old re-plan changed
+        # pace_s/max_shot_s, which the Shorts splitter ignored, so it
+        # produced identical numbers and failed again). shot_max_s is
+        # read by plan_shots in Shorts mode; 2.2s forces any lingering
+        # scene to gain a cut and guarantees every shot under 2.8s.
+        _prof_pace["shot_max_s"] = min(
+            prof.get("shot_max_s")
+            or (8.0 if prof.get("slow_pace") else 2.6), 2.2)
         _prof_pace["max_shot_s"] = min(
             prof.get("max_shot_s") or 12.0, 10.0)
         shots = plan_shots(SCRIPT, WORDS, TIMINGS, _prof_pace)

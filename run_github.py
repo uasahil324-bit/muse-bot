@@ -2726,6 +2726,10 @@ def self_test():
             [{"dur": 2.0}, {"dur": 2.2}, {"dur": 1.8}, {"dur": 2.5}],
             _prof17)
         check("pace check PASSES a fast shot plan", _okpace)
+        check("pace message prints the REAL limits with 1 decimal "
+              "(2.2s/2.8s, not the misleading '2s/3s')",
+              "limits 2.2s/2.8s" in _respace[0]["detail"],
+              f"({_respace[0]['detail']})")
         _okpace2, _respace2 = _spc(
             [{"dur": 2.0}, {"dur": 6.5}, {"dur": 2.0}], _prof17)
         check("pace check FAILS a lingering shot plan",
@@ -3263,6 +3267,26 @@ def self_test():
               and _normv == (1.0, 0.0))
         _sdv = _p1v[_p1v.find("def _synth_deepgram("):]
         _sdv = _sdv[:_sdv.find("def _synth_kokoro(")]
+        check("Deepgram: a failed scene is retried, never silently "
+              "skipped (no missing narration; live audit)",
+              "for _attempt in range(2)" in _sdv
+              and "refusing to ship a voice with a missing scene" in _sdv
+              and "— skipping scene" not in _sdv
+              and "— skipping\")" not in _sdv)
+        _esv = _p1v[_p1v.find("def _synth_per_scene("):]
+        _esv = _esv[:_esv.find("def _synth_gtts(")]
+        check("Edge per-scene: a failed scene abandons the pass "
+              "(never concats a partial voice)",
+              "abandoning this per-scene pass (no partial voice)" in _esv
+              and "return []" in _esv
+              and "could not synthesize, skipping" not in _esv)
+        _ksv = _p1v[_p1v.find("def _synth_kokoro_per_scene("):]
+        _ksv = _ksv[:_ksv.find("def _synth_chat_kokoro(")]
+        check("Kokoro per-scene: a failed scene raises after retry "
+              "(never a short/missing voice)",
+              "for _attempt in range(2)" in _ksv
+              and "refusing a partial voice" in _ksv
+              and "voice will be short" not in _ksv)
         check("Deepgram energy applied with ffmpeg atempo + volume "
               "(model/API unchanged)",
               "atempo={_sp:" in _sdv and "volume={_gain:" in _sdv
@@ -3346,7 +3370,8 @@ def self_test():
     except Exception as e:
         check(f"Problem C Doom hood ({type(e).__name__}: "
               f"{str(e)[:160]})", False)
-    # 25. Dec 9 remaining-brief fixes: pacing (max 2 shots/scene),
+    # 25. Dec 9 remaining-brief fixes: pacing (hard per-shot ceiling,
+    #     normally max 2 shots/scene),
     #     seamless loop-back, hook text + varied captions + end card,
     #     thumbnail pass, upload-pack completeness, SFX variety,
     #     music fade-out.
@@ -3363,11 +3388,13 @@ def self_test():
         _p3r = open(os.path.join(HERE, "src", "bot_part3.py")).read()
         _psr = _p3r[_p3r.find("def plan_shots("):]
         _psr = _psr[:_psr.find("def _shake_times(")]
-        check("pacing: Shorts split each scene into MAX TWO shots "
-              "(1 wide + 1 detail, never a third repeat)",
-              "n_chunks = 2 if (scene_dur >= 1.6" in _psr
-              and "chunks = [ws[:split], ws[split:]]" in _psr
-              and "detail=(chunk_idx == 1)" in _psr)
+        check("pacing: Shorts split at a hard per-shot ceiling "
+              "(shot_max_s, 2.6s default) so no shot lingers",
+              "_shorts_max" in _psr
+              and "> _shorts_max" in _psr
+              and "detail=(chunk_idx == 1)" in _psr
+              and '_prof_pace["shot_max_s"]' in _p3r
+              and "check_shot_pace(shots, prof)" in _p3r)
         check("seamless loop-back shot appended for Shorts "
               "(first image, silent, zoom-out to wide)",
               '"loop_back": True' in _psr
@@ -3438,11 +3465,69 @@ def self_test():
         for _s in _sh25:
             if not _s.get("loop_back"):
                 _first25.setdefault(_s["scene"], _s)
-        check("plan: max 2 shots per scene, first shot always wide, "
-              "loop-back last",
-              all(v <= 2 for v in _cnt25.values())
-              and all(not s["detail"] for s in _first25.values())
+        check("plan: first shot always wide, max 1 detail/scene, "
+              "loop-back last, NO shot past 2.8s",
+              all(not s["detail"] for s in _first25.values())
+              and all(sum(1 for x in _sh25
+                          if x["scene"] == si and not x.get("loop_back")
+                          and x["detail"]) <= 1
+                      for si in _cnt25)
+              and all(s["dur"] <= 2.8 for s in _sh25
+                      if not s.get("loop_back"))
               and bool(_sh25[-1].get("loop_back")))
+        # LIVE CHRISTMAS FAILURE (run 48332654017): a ~6s scene was
+        # split 50/50 into 2.9s shots. The hard ceiling must add a
+        # cut instead, and the tighter re-plan ceiling must too.
+        _sc26 = {"scenes": [
+            {"narration": "word " * 20, "transition": "fade",
+             "sfx": "whoosh"},
+            {"narration": "word " * 10, "transition": "fade",
+             "sfx": "pop"}]}
+        _w26, _t26, _tm26 = [], 0.0, []
+        for _sc in _sc26["scenes"]:
+            _st = _t26
+            for _wd in _sc["narration"].split():
+                _w26.append({"text": _wd, "start": _t26,
+                             "end": _t26 + 0.28})
+                _t26 += 0.3
+            _tm26.append((_st, _t26 - 0.02))
+        _sh26 = _ns25["plan_shots"](_sc26, _w26, _tm26, _prof25)
+        _real26 = [s for s in _sh26 if not s.get("loop_back")]
+        _mx26 = max(s["dur"] for s in _real26)
+        check("plan: long 6s scene is split instead of lingering "
+              "(live Christmas 2.9s max failure)",
+              _mx26 <= 2.8 and len(
+                  [s for s in _real26 if s["scene"] == 0]) >= 3,
+              f"(max {_mx26:.2f}s)")
+        _prof26b = dict(_prof25)
+        _prof26b["shot_max_s"] = 2.2
+        _sh26b = _ns25["plan_shots"](_sc26, _w26, _tm26, _prof26b)
+        _mx26b = max(s["dur"] for s in _sh26b
+                     if not s.get("loop_back"))
+        check("plan: tighter re-plan ceiling (2.2s) also splits and "
+              "keeps every shot under 2.8s",
+              _mx26b <= 2.8, f"(max {_mx26b:.2f}s)")
+        # FV long-form: merging scenes below min_shot_s must never
+        # snowball past max_shot_s (audit: a run of short scenes made
+        # one 23.8s still, which fails the 14s long-form gate).
+        _prof27 = {"kind": "longform", "pace_s": None, "slow_pace": True,
+                   "max_shot_s": 12.0, "min_shot_s": 3.0}
+        _sc27 = {"scenes": [{"narration": "word " * 8,
+                             "transition": "fade", "sfx": "drip"}
+                            for _ in range(10)]}
+        _w27, _t27, _tm27 = [], 0.0, []
+        for _sc in _sc27["scenes"]:
+            _st = _t27
+            for _wd in _sc["narration"].split():
+                _w27.append({"text": _wd, "start": _t27,
+                             "end": _t27 + 0.28})
+                _t27 += 0.3
+            _tm27.append((_st, _t27 - 0.02))
+        _sh27 = _ns25["plan_shots"](_sc27, _w27, _tm27, _prof27)
+        _mx27 = max(s["dur"] for s in _sh27)
+        check("plan: FV long-form never merges short scenes past "
+              "max_shot_s (no 23.8s still)",
+              _mx27 <= 14.0, f"(max {_mx27:.2f}s)")
         _ass25 = os.path.join(_tmp25, "caps.ass")
         _ns25["build_ass"](_w25, _tm25, _sc25, _prof25, _ass25)
         _at25 = open(_ass25).read()

@@ -564,8 +564,9 @@ def expand_prompt(prompt, narration, prof=None):
 
 
 def check_shot_pace(shots, prof=None):
-    """The shot PLAN must be fast: Shorts median <= 3.0s, max <=
-    5.0s (twist freeze +0.7s included); long-form median <= 12s,
+    """The shot PLAN must be fast: normal Shorts median <= 2.2s and
+    NO shot past 2.8s (the live Christmas run failed with max 2.9s);
+    slow-burn FV median <= 5s / max <= 8s; long-form median <= 12s /
     max <= 14s. Returns (ok, results)."""
     results = []
     if not shots:
@@ -592,7 +593,7 @@ def check_shot_pace(shots, prof=None):
         "pace-plan (fast cuts, no lingering)",
         med <= med_lim and mx <= max_lim,
         f"({len(durs)} shots, median {med:.1f}s, max {mx:.1f}s, "
-        f"limits {med_lim:.0f}s/{max_lim:.0f}s)",
+        f"limits {med_lim:.1f}s/{max_lim:.1f}s)",
         fix="retry_pace"))
     return all(r["passed"] for r in results), results
 

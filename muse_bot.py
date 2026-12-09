@@ -114,8 +114,9 @@ PROFILES = {
                                    # with no visible cut
     "width": 1080, "height": 1920, "fps": 30,
     "pace_s": 1.8,                 # fast: every scene is cut into
-                                   # 1-2 shots (max 2, wide + detail)
-                                   # so the visual changes ~1.5-1.8s
+                                   # 1-2 shots (hard 2.6s shot ceiling;
+                                   # a very long scene adds a 3rd cut)
+                                   # so the visual never lingers
     "n_scenes": 10,                # 10 short scenes (was 7): more
                                    # distinct images + faster cutting
     "voice": "en-US-ChristopherNeural",
@@ -180,8 +181,9 @@ PROFILES = {
     "kind": "shorts",
     "seamless_loop": True,         # 0.45s loop-back on the first image
     "width": 1080, "height": 1920, "fps": 30,
-    "pace_s": 1.7,                 # FAST + snappy: max 2 shots per
-                                   # scene (wide + detail), ~1.5s each
+    "pace_s": 1.7,                 # FAST + snappy: 1-2 shots per
+                                   # scene (hard 2.6s ceiling, wide
+                                   # first + at most one detail)
     "n_scenes": 10,                # 10 scenes for 10 distinct images
     "voice": "en-US-ChristopherNeural",
     "rate_pct": 8,
@@ -853,8 +855,9 @@ PROFILES = {
     "kind": "shorts",
     "seamless_loop": True,         # 0.45s loop-back on the first image
     "width": 1080, "height": 1920, "fps": 30,
-    "pace_s": 2.0,                 # cut every ~2s (a scene is max
-                                   # two shots: wide + one detail)
+    "pace_s": 2.0,                 # cut every ~2s (1-2 shots per
+                                   # scene, hard 2.6s ceiling; one
+                                   # detail crop max, second shot)
     "voice": "en-US-AriaNeural",   # warm female Edge voice (first
                                    # fallback; Kokoro af_bella is the
                                    # real narration voice below)
@@ -2425,8 +2428,12 @@ def _synth_per_scene(script, prof, out_mp3):
                 log(f"Scene {i} attempt {attempt+1} failed: {e}")
             time.sleep(3)
         if not ok:
-            log(f"Scene {i}: could not synthesize, skipping.")
-            continue
+            # NO MISSING SCENES (Dec 9 audit): never concat a partial
+            # voice. Return no words so synth_voice moves on to the
+            # next engine (Kokoro/gTTS) with the COMPLETE script.
+            log(f"Scene {i}: could not synthesize after 3 attempts — "
+                "abandoning this per-scene pass (no partial voice).")
+            return []
         d = ffprobe_duration(chunk)
         for wd in w:
             all_words.append({"text": wd["text"],
@@ -2567,8 +2574,9 @@ def _synth_deepgram(script, prof, out_mp3):
     timings are exact per scene and the voice carries the scene's
     emotion. Uses DEEPGRAM_API_KEY env (GitHub Secret). Voice comes
     from the profile ('deepgram_voice', e.g. aura-2-zeus-en for WIO).
-    Raises RuntimeError if the key is missing or every scene fails —
-    the dispatcher then falls back to Edge -> Kokoro -> gTTS.
+    Raises RuntimeError if the key is missing or ANY non-empty scene
+    fails after a retry — the dispatcher then falls back to Edge ->
+    Kokoro -> gTTS so no narration scene is ever missing.
     Returns (words, dur) with even-spaced per-scene word timings."""
     import requests
     key = os.environ.get("DEEPGRAM_API_KEY", "").strip()
@@ -2586,21 +2594,34 @@ def _synth_deepgram(script, prof, out_mp3):
         if not nar:
             continue
         chunk = os.path.join(tmpdir, f"scene_{i:02d}.mp3")
-        try:
-            r = requests.post(
-                "https://api.deepgram.com/v1/speak",
-                params={"model": voice, "encoding": "mp3"},
-                headers={"Authorization": f"Token {key}",
-                         "Content-Type": "application/json"},
-                json={"text": nar}, timeout=60)
-            if r.status_code != 200 or len(r.content) < 1000:
-                log(f"Deepgram scene {i}: HTTP {r.status_code} "
-                    f"({str(r.text)[:80]}) — skipping scene")
-                continue
-            open(chunk, "wb").write(r.content)
-        except Exception as e:
-            log(f"Deepgram scene {i} failed ({str(e)[:100]}) — skipping")
-            continue
+        _ok_scene = False
+        for _attempt in range(2):
+            try:
+                r = requests.post(
+                    "https://api.deepgram.com/v1/speak",
+                    params={"model": voice, "encoding": "mp3"},
+                    headers={"Authorization": f"Token {key}",
+                             "Content-Type": "application/json"},
+                    json={"text": nar}, timeout=60)
+                if r.status_code != 200 or len(r.content) < 1000:
+                    log(f"Deepgram scene {i}: HTTP {r.status_code} "
+                        f"({str(r.text)[:80]}) "
+                        f"(attempt {_attempt + 1}/2)")
+                    continue
+                open(chunk, "wb").write(r.content)
+                _ok_scene = True
+                break
+            except Exception as e:
+                log(f"Deepgram scene {i} failed ({str(e)[:100]}) "
+                    f"(attempt {_attempt + 1}/2)")
+        # NO MISSING SCENES (Dec 9 audit): a scene that fails after a
+        # retry must NOT be silently dropped — that shipped a video
+        # with missing narration. Fail the whole Deepgram pass so the
+        # dispatcher falls back to Edge/Kokoro/gTTS with EVERY scene.
+        if not _ok_scene:
+            raise RuntimeError(
+                f"Deepgram scene {i} failed after retry — refusing to "
+                f"ship a voice with a missing scene")
         # PER-SCENE ENERGY (Problem A): apply atempo + volume with
         # ffmpeg so the delivery is not flat. Every scene is normalised
         # to the same PCM format first, so the final concat stays clean
@@ -2622,7 +2643,9 @@ def _synth_deepgram(script, prof, out_mp3):
                 f"(rc={_rc.returncode}) — raw voice kept")
         d = ffprobe_duration(chunk)
         if not d or d <= 0:
-            continue
+            raise RuntimeError(
+                f"Deepgram scene {i} produced no measurable audio — "
+                f"refusing to ship a voice with a missing scene")
         _db = _audio_mean_db(chunk)
         if _db is not None:
             scene_db.append((i, _db))
@@ -2780,7 +2803,8 @@ def _synth_kokoro_per_scene(script, prof, out_mp3):
     10-minute narration as one Kokoro call is slow and a single
     failure would kill the whole voice. Per-scene calls bound the
     failure to one scene and give exact per-scene word timings.
-    Returns (words, dur). Raises if no scene produces audio."""
+    Raises if ANY non-empty scene still fails after a retry (never a
+    partial voice). Returns (words, dur)."""
     from kokoro import KPipeline
     import numpy as np
     import wave
@@ -2815,27 +2839,34 @@ def _synth_kokoro_per_scene(script, prof, out_mp3):
             _sp = speed * 1.05
         chunk = os.path.join(tmpdir, f"scene_{i:02d}.wav")
         audio = None
-        try:
+        for _attempt in range(2):
             try:
-                gen = pipeline(nar, voice=voice, speed=_sp)
-            except TypeError:
-                gen = pipeline(nar, voice=voice)
-            chunks = []
-            for _gs, _ps, au in gen:
-                if au is None:
-                    continue
-                arr = au.cpu().numpy() if hasattr(au, "cpu") \
-                    else np.asarray(au)
-                if len(arr):
-                    chunks.append(np.asarray(arr, dtype=np.float32))
-            if chunks:
-                audio = np.concatenate(chunks)
-        except Exception as e:
-            log(f"Kokoro per-scene: scene {i} failed ({str(e)[:100]})")
+                try:
+                    gen = pipeline(nar, voice=voice, speed=_sp)
+                except TypeError:
+                    gen = pipeline(nar, voice=voice)
+                chunks = []
+                for _gs, _ps, au in gen:
+                    if au is None:
+                        continue
+                    arr = au.cpu().numpy() if hasattr(au, "cpu") \
+                        else np.asarray(au)
+                    if len(arr):
+                        chunks.append(np.asarray(arr, dtype=np.float32))
+                if chunks:
+                    audio = np.concatenate(chunks)
+            except Exception as e:
+                log(f"Kokoro per-scene: scene {i} failed "
+                    f"(attempt {_attempt + 1}/2): {str(e)[:100]}")
+            if audio is not None and len(audio):
+                break
         if audio is None or len(audio) == 0:
-            log(f"Kokoro per-scene: scene {i} produced no audio — "
-                "skipping (voice will be short).")
-            continue
+            # NO MISSING SCENES (Dec 9 audit): raise so the caller
+            # falls back to another engine with EVERY scene instead
+            # of shipping a short/missing narration.
+            raise RuntimeError(
+                f"Kokoro per-scene: scene {i} produced no audio after "
+                f"retry — refusing a partial voice")
         pcm = (np.clip(audio, -1.0, 1.0) * 32767).astype(np.int16)
         with wave.open(chunk, "wb") as w:
             w.setnchannels(1)
@@ -5093,8 +5124,9 @@ def expand_prompt(prompt, narration, prof=None):
 
 
 def check_shot_pace(shots, prof=None):
-    """The shot PLAN must be fast: Shorts median <= 3.0s, max <=
-    5.0s (twist freeze +0.7s included); long-form median <= 12s,
+    """The shot PLAN must be fast: normal Shorts median <= 2.2s and
+    NO shot past 2.8s (the live Christmas run failed with max 2.9s);
+    slow-burn FV median <= 5s / max <= 8s; long-form median <= 12s /
     max <= 14s. Returns (ok, results)."""
     results = []
     if not shots:
@@ -5121,7 +5153,7 @@ def check_shot_pace(shots, prof=None):
         "pace-plan (fast cuts, no lingering)",
         med <= med_lim and mx <= max_lim,
         f"({len(durs)} shots, median {med:.1f}s, max {mx:.1f}s, "
-        f"limits {med_lim:.0f}s/{max_lim:.0f}s)",
+        f"limits {med_lim:.1f}s/{max_lim:.1f}s)",
         fix="retry_pace"))
     return all(r["passed"] for r in results), results
 
@@ -6714,15 +6746,38 @@ def plan_shots(script, words, timings, prof):
             c_first = ws[0]["start"] + 0.25
             c_last = ws[-1]["end"] + 0.25
             scene_dur = max(0.5, c_last - c_first)
-            n_chunks = 2 if (scene_dur >= 1.6 and len(ws) >= 4) else 1
-            if n_chunks == 2:
+            # HARD PER-SHOT CEILING (live Christmas failure: 21 shots,
+            # median 1.8s, max 2.9s — the old 50/50 split gave a 5.8s
+            # scene two 2.9s halves). Split at word boundaries and keep
+            # adding words to a chunk until the next word would cross
+            # the ceiling. A normal scene stays 1-2 shots; only a
+            # scene whose halves would BOTH linger past the ceiling
+            # gets a third shot (a fast extra cut beats a still).
+            # Detail crop stays max ONE per scene, second shot only.
+            _shorts_max = float(
+                prof.get("shot_max_s")
+                or (8.0 if prof.get("slow_pace") else 2.6))
+            chunks = []
+            _cur = []
+            for _w in ws:
+                _w_start = _cur[0]["start"] + 0.25 if _cur else 0.0
+                _w_end = _w["end"] + 0.25
+                if _cur and (_w_end - _w_start) > _shorts_max:
+                    chunks.append(_cur)
+                    _cur = [_w]
+                else:
+                    _cur.append(_w)
+            if _cur:
+                chunks.append(_cur)
+            # PACING: a scene >=1.6s (4+ words) must still get at
+            # least TWO visual changes — split the single chunk in
+            # half (half of <=2.6s is always well under 2.8s).
+            if len(chunks) == 1 and scene_dur >= 1.6 and len(ws) >= 4:
                 mid_t = (c_first + c_last) / 2.0
                 split = min(
                     range(1, len(ws)),
                     key=lambda k: abs((ws[k - 1]["end"] + 0.25) - mid_t))
                 chunks = [ws[:split], ws[split:]]
-            else:
-                chunks = [ws]
             for chunk_idx, chunk in enumerate(chunks):
                 if not chunk:
                     continue
@@ -6766,7 +6821,11 @@ def plan_shots(script, words, timings, prof):
         if sh["dur"] < 0.5:
             continue
         if prof["kind"] == "longform" and sh["dur"] < prof["min_shot_s"]:
-            if out:
+            # Merge a too-short shot into the previous one, but NEVER
+            # past the channel's max_shot_s (a run of short scenes used
+            # to snowball into one 23.8s still and fail the max gate).
+            _lf_max = float(prof.get("max_shot_s") or 14.0)
+            if out and (out[-1]["dur"] + sh["dur"]) <= _lf_max:
                 out[-1]["dur"] += sh["dur"]
                 out[-1]["end"] = sh["end"]
                 continue
@@ -11063,6 +11122,14 @@ def run_bot():
             + ") — re-planning once with a tighter pace. !!!")
         _prof_pace = dict(prof)
         _prof_pace["pace_s"] = min(prof.get("pace_s") or 2.2, 2.2)
+        # Make the re-plan ACTUALLY split (the old re-plan changed
+        # pace_s/max_shot_s, which the Shorts splitter ignored, so it
+        # produced identical numbers and failed again). shot_max_s is
+        # read by plan_shots in Shorts mode; 2.2s forces any lingering
+        # scene to gain a cut and guarantees every shot under 2.8s.
+        _prof_pace["shot_max_s"] = min(
+            prof.get("shot_max_s")
+            or (8.0 if prof.get("slow_pace") else 2.6), 2.2)
         _prof_pace["max_shot_s"] = min(
             prof.get("max_shot_s") or 12.0, 10.0)
         shots = plan_shots(SCRIPT, WORDS, TIMINGS, _prof_pace)
