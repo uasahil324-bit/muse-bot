@@ -412,7 +412,7 @@ def self_test():
               and 'kokoro_voice": "af_bella"' in src
               and 'callout_back": "8A1538"' in src
               and 'callout_border_style": 3' in src
-              and '"n_scenes": 10' in src)
+              and '"n_scenes": 14' in src)
         check("relationship-stories research prompt + bank in bot",
               '"relationship-stories": (' in src
               and '"relationship-stories": [' in src
@@ -687,9 +687,12 @@ def self_test():
               bool(tw_last) and tw_last[-1].get("freeze_s") == 0.7
               and all(s.get("freeze_s", 0.0) == 0.0
                       for s in tw_shots if s["scene"] == 0))
+        # Thumbnails are a separate 1280x720 (16:9) asset, not a
+        # portrait video frame — scale so the QC check sees the real
+        # shipped shape.
         thumb = _mk("thumb.jpg")
         _sp.run(f'ffmpeg -y -v error -i "{good}" -frames:v 1 '
-                f'"{thumb}"', shell=True, check=True)
+                f'-vf scale=1280:720 "{thumb}"', shell=True, check=True)
         pack = _mk("pack.txt")
         open(pack, "w").write("TITLE: test\n")
         ok, reasons = qc_video(good, 3.0, thumb, pack, prof,
@@ -927,8 +930,8 @@ def self_test():
                  f'-map 0:v -map 1:a -t 7.0 -c:v libx264 -pix_fmt yuv420p '
                  f'-c:a aac "{_mux}"', shell=True, check=True)
         _th7 = os.path.join(tmp7, "thumb.jpg")
-        _sp7.run(f'ffmpeg -y -v error -i "{_mux}" -frames:v 1 "{_th7}"',
-                 shell=True, check=True)
+        _sp7.run(f'ffmpeg -y -v error -i "{_mux}" -frames:v 1 '
+                 f'-vf scale=1280:720 "{_th7}"', shell=True, check=True)
         _pk7 = os.path.join(tmp7, "pack.txt")
         open(_pk7, "w").write("TITLE: test\n")
         _prof7 = {"width": 1080, "height": 1920, "fps": 30,
@@ -1074,6 +1077,7 @@ def self_test():
         # --- 9a. Groq fail-loud: stub groq_chat to always fail ---
         p1 = open(os.path.join(HERE, "src", "bot_part1.py")).read()
         p1defs = p1[:p1.index("PROFILE = get_profile(CHANNEL)")]
+        p1defs_test = p1defs.replace('OUT = "/content/mqbot"', f'OUT = {tmp9!r}')
         check("stub fallback scripts are gone (no _fallback_script)",
               "def _fallback_script(" not in p1
               and "def _fallback_chat_script(" not in p1)
@@ -1083,7 +1087,7 @@ def self_test():
         ns9 = {"__name__": "failloud_sim", "OUT": tmp9,
                "log": lambda m: None}
         ns9["GROQ_API_KEY"] = "gsk_test_dummy"
-        exec(compile(p1defs, "bot_part1.py", "exec"), ns9)
+        exec(compile(p1defs_test, "bot_part1.py", "exec"), ns9)
 
         def _always_fail(*a, **k):
             raise RuntimeError(
@@ -1487,7 +1491,7 @@ def self_test():
               "by captions_fit_ass",
               "Style: Hook,Anton,56" in p3c12
               and "Style: Caption,DejaVu Serif,44" in p3c12
-              and '"Hook", "Caption"' in p3c12
+              and '"Hook", "HookText", "Caption", "Tease"' in p3c12
               and '" • " + pill)' in p3c12
               and '"pov_pill"' in p3c12)
         # --- functional: phone renders + hook/caption ASS, no network ---
@@ -2277,9 +2281,9 @@ def self_test():
               and "signage" not in _ll_neg16.group(1)
               and "watermark" in _ll_neg16.group(1))
         check("LL profile carries the diagram_style flag + fast "
-              "pace 2.0s",
+              "pace 1.7s",
               '"diagram_style": True' in p1c16
-              and '"pace_s": 2.0' in p1c16)
+              and '"pace_s": 1.7' in p1c16)
         check("LL system prompt has the LOW-to-BIG layers rule + "
               "both reference anchors (15c burger / $40B, $3,000 "
               "garage / $28B) + BAKED-IN TEXT + PROGRESSIVE BUILD",
@@ -2512,12 +2516,21 @@ def self_test():
             "Dialogue: 0,0:00:00.25,0:00:02.60,Cap,,0,0,0,,"
             "My mother-in-law sold my house.\n")
         _pack17 = _mk17("pack.txt")
+        # Complete upload pack (the Dec 9 check requires every field
+        # plus the debate question + tease; a bare TITLE is no longer
+        # a valid pack).
         open(_pack17, "w").write(
             "CHANNEL: It Happened To Me\n\nTITLE: test\n\n"
-            "DESCRIPTION:\nTomorrow, the twist.\n")
+            "DESCRIPTION:\nTomorrow, the twist.\nWho was wrong?\n\n"
+            "HASHTAGS: #ItHappenedToMe, #Shorts\n"
+            "CATEGORY: Entertainment\n"
+            "LANGUAGE: English\n"
+            "LICENCE: Standard YouTube licence\n"
+            "AUDIENCE: Not made for kids\n"
+            "COMMENTS: Open (debate question in the description)\n")
         _thumb17 = _mk17("thumb.jpg")
         _sp17.run(f'ffmpeg -y -v error -i "{good17}" -frames:v 1 '
-                  f'"{_thumb17}"', shell=True, check=True)
+                  f'-vf scale=1280:720 "{_thumb17}"', shell=True, check=True)
         _prof17 = {"width": 1080, "height": 1920, "fps": 30,
                    "kind": "shorts", "pov_style": True,
                    "pov_pill": "Raw Footage",
@@ -3226,6 +3239,233 @@ def self_test():
     except Exception as e:
         check(f"Dec 8 live-run fixes "
               f"({type(e).__name__}: {str(e)[:200]})", False)
+    # 22. Problem A (Dec 9 brief): Deepgram voiceover was FLAT — every
+    #     scene at one tempo. The fix varies energy per scene (hook
+    #     1.08x + 3 dB, twist 0.92x, last scene 1.05x, normal 1.0x)
+    #     with ffmpeg atempo + volume. Model and API call unchanged.
+    try:
+        _p1v = open(os.path.join(HERE, "src", "bot_part1.py")).read()
+        _dgv = _p1v[_p1v.find("DEEPGRAM_HOOK_SPEED ="):]
+        _dgv = _dgv[:_dgv.find("def _synth_deepgram(")]
+        _nsv = {}
+        exec(compile(_dgv, "bot_part1.py", "exec"), _nsv)
+        _fnv = _nsv["_deepgram_scene_energy"]
+        _hookv = _fnv(0, {}, 5)
+        _normv = _fnv(1, {}, 5)
+        _twistv = _fnv(2, {"twist": True}, 5)
+        _lastv = _fnv(4, {}, 5)
+        check("Deepgram per-scene energy (Problem A): hook 1.08x "
+              "+3 dB, twist 0.92x, last 1.05x, normal 1.0x",
+              abs(_hookv[0] - 1.08) < 1e-6
+              and abs(_hookv[1] - 3.0) < 1e-6
+              and abs(_twistv[0] - 0.92) < 1e-6 and _twistv[1] == 0.0
+              and abs(_lastv[0] - 1.05) < 1e-6
+              and _normv == (1.0, 0.0))
+        _sdv = _p1v[_p1v.find("def _synth_deepgram("):]
+        _sdv = _sdv[:_sdv.find("def _synth_kokoro(")]
+        check("Deepgram energy applied with ffmpeg atempo + volume "
+              "(model/API unchanged)",
+              "atempo={_sp:" in _sdv and "volume={_gain:" in _sdv
+              and '"https://api.deepgram.com/v1/speak"' in _sdv
+              and '"model": voice' in _sdv)
+    except Exception as e:
+        check(f"Deepgram per-scene energy ({type(e).__name__}: "
+              f"{str(e)[:160]})", False)
+    # 23. Problem B (Dec 9 brief): every scene's FIRST shot is the full
+    #     wide image; detail crops are max ONE per scene, only on a
+    #     later shot; a detail crop must never be mostly black (the old
+    #     index-based region could land on a dark corner).
+    try:
+        _p3b = open(os.path.join(HERE, "src", "bot_part3.py")).read()
+        _psb = _p3b[_p3b.find("def plan_shots("):]
+        _psb = _psb[:_psb.find("def _shake_times(")]
+        check("Problem B: detail crop only on shot 2 (max 1/scene, "
+              "first shot always full wide)",
+              "detail=(chunk_idx == 1)" in _psb
+              and "detail=(ci == 1)" in _psb
+              and "chunk_idx % 2" not in _psb
+              and "ci % 2" not in _psb)
+        from PIL import Image as _ImB, ImageEnhance as _EnB
+        _p2b = open(os.path.join(HERE, "src", "bot_part2.py")).read()
+        _dcb = _p2b[_p2b.find("def detail_crop("):]
+        _dcb = _dcb[:_dcb.find("# ---------- Perchance")]
+        _nsb = {"Image": _ImB, "ImageEnhance": _EnB}
+        exec(compile(_dcb, "bot_part2.py", "exec"), _nsb)
+        _, _rawb, _outb = (os.path.join(tmp9, "detail_raw.jpg"),
+                           os.path.join(tmp9, "detail_raw.jpg"),
+                           os.path.join(tmp9, "detail_out.jpg"))
+        _imb = _ImB.new("RGB", (600, 800), (10, 10, 10))
+        _pxb = _imb.load()
+        for _yy in range(400, 800):
+            for _xx in range(600):
+                _pxb[_xx, _yy] = (220, 200, 120)
+        _imb.save(_rawb)
+        _nsb["detail_crop"](_rawb, _outb, 300, 400, region="auto")
+        _lum = _ImB.open(_outb).convert("L").resize((24, 32))
+        _meanb = sum(_lum.getdata()) / float(24 * 32)
+        check("Problem B: detail crop avoids the black region "
+              "(auto picks the bright window)",
+              _meanb > 100.0, f"(mean luminance {_meanb:.0f})")
+    except Exception as e:
+        check(f"Problem B detail crops ({type(e).__name__}: "
+              f"{str(e)[:160]})", False)
+    # 24. Problem C (Dec 9 brief): Doctor Doom's GREEN HOOD was missing
+    #     in every frame. The hood + green cloak + silver armour must be
+    #     forced into every Doom image prompt (character description),
+    #     while the locked mask wording stays exactly the same.
+    try:
+        _p2c = open(os.path.join(HERE, "src", "bot_part2.py")).read()
+        _cpc = _p2c[_p2c.find("def clean_image_prompt("):]
+        _cpc = _cpc[:_cpc.find("def cover_crop(")]
+        _nsc = {}
+        exec(compile(_cpc, "bot_part2.py", "exec"), _nsc)
+        _doom = _nsc["clean_image_prompt"](
+            "Doctor Doom at Walmart", {"image_style": "3D comic"}, True)
+        _dl = _doom.lower()
+        check("Problem C: Doom prompt always has green hood + green "
+              "cloak + silver armour",
+              "green hood" in _dl and "green cloak" in _dl
+              and "silver armour" in _dl)
+        check("Problem C: Doom mask wording unchanged (locked metal "
+              "faceplate, not a white face)",
+              "angular gunmetal-silver steel faceplate" in _dl
+              and "glowing green eyes in narrow eye slits" in _dl
+              and "not a white face" in _dl
+              and "not a mannequin" in _dl)
+        _p1c = open(os.path.join(HERE, "src", "bot_part1.py")).read()
+        check("Problem C: script prompt describes the green hood + "
+              "cloak (not the old featureless mask)",
+              "GREEN HOOD and GREEN CLOAK over silver armour" in _p1c
+              and "Smooth featureless silver mask" not in _p1c)
+    except Exception as e:
+        check(f"Problem C Doom hood ({type(e).__name__}: "
+              f"{str(e)[:160]})", False)
+    # 25. Dec 9 remaining-brief fixes: pacing (max 2 shots/scene),
+    #     seamless loop-back, hook text + varied captions + end card,
+    #     thumbnail pass, upload-pack completeness, SFX variety,
+    #     music fade-out.
+    try:
+        import tempfile as _tf25
+        import numpy as _np25
+        from PIL import Image, ImageDraw
+        _p1r = open(os.path.join(HERE, "src", "bot_part1.py")).read()
+        check("pacing profiles: WIO 1.8s/10 scenes, LL 1.7s/10 scenes, "
+              "Relationship 14 scenes",
+              '"pace_s": 1.8' in _p1r and '"n_scenes": 10'
+              in _p1r and '"pace_s": 1.7' in _p1r
+              and '"n_scenes": 14' in _p1r)
+        _p3r = open(os.path.join(HERE, "src", "bot_part3.py")).read()
+        _psr = _p3r[_p3r.find("def plan_shots("):]
+        _psr = _psr[:_psr.find("def _shake_times(")]
+        check("pacing: Shorts split each scene into MAX TWO shots "
+              "(1 wide + 1 detail, never a third repeat)",
+              "n_chunks = 2 if (scene_dur >= 1.6" in _psr
+              and "chunks = [ws[:split], ws[split:]]" in _psr
+              and "detail=(chunk_idx == 1)" in _psr)
+        check("seamless loop-back shot appended for Shorts "
+              "(first image, silent, zoom-out to wide)",
+              '"loop_back": True' in _psr
+              and 'prof["kind"] == "shorts" and out' in _psr
+              and 'loop_back = bool(shot.get("loop_back"))' in _p3r
+              and "if loop_back else" in _p3r)
+        check("hook text + varied caption positions + on-screen "
+              "debate/tease end card",
+              "Style: HookText,Anton,68" in _p3r
+              and "Style: EndQ" in _p3r
+              and "\\\\an8\\\\pos(" in _p3r
+              and "hook-text-first-frame" in open(
+                  os.path.join(HERE, "src", "bot_selfcheck.py")).read()
+              and "caption-position-varies" in open(
+                  os.path.join(HERE, "src", "bot_selfcheck.py")).read())
+        check("music fades out over the last 0.35s (clean loop "
+              "restart, no click)",
+              "afade=t=out:st={_fo:.3f}:d=0.35[aout]" in _p3r)
+        check("3 SFX variants per kind (never the same whoosh on "
+              "every cut)",
+              "for v in range(3):" in _p3r
+              and "f\"{sfx_dir}/{k}_{v}.wav\"" in _p3r
+              and "_vs[i % len(_vs)]" in _p3r)
+        # functional: plan + captions + thumbnail + upload pack
+        _tmp25 = _tf25.mkdtemp(prefix="dec9rest-")
+        _ns25 = {"__name__": "dec9rest", "OUT": _tmp25,
+                 "log": lambda m: None}
+        _cut25 = _p3r.find("RESULT = run_bot()")
+        exec(compile(_p3r[:_cut25], "bot_part3.py", "exec"), _ns25)
+        _prof25 = {"width": 1080, "height": 1920, "fps": 30,
+                   "kind": "shorts", "pace_s": 1.8,
+                   "caption_font": "Anton", "caption_size": 96,
+                   "caption_primary": "FFFFFF",
+                   "caption_secondary": "FFD21F", "caption_outline": 8,
+                   "caption_align": 8, "caption_margin_v": 220,
+                   "thumb_text_color": "FFD21F",
+                   "display": "What IF Only",
+                   "category": "Entertainment", "publish_et": "11:00"}
+        _sc25 = {"title": "Doom at Walmart",
+                 "hook_line": "DOCTOR DOOM GOT BANNED FROM WALMART",
+                 "debate_question": "Was Doom right?",
+                 "tease": "Tomorrow, Doom tries Costco.",
+                 "hashtags": [], "description": "Doom loses it.",
+                 "scenes": [{"narration": "word " * 8,
+                             "emphasis": ["word"],
+                             "transition": "fade", "sfx": "whoosh"}
+                            for _ in range(10)]}
+        _w25, _t25, _tm25 = [], 0.0, []
+        for _sc in _sc25["scenes"]:
+            _st = _t25
+            for _wd in _sc["narration"].split():
+                _w25.append({"text": _wd, "start": _t25,
+                             "end": _t25 + 0.28})
+                _t25 += 0.3
+            _tm25.append((_st, _t25 - 0.02))
+        _sh25 = _ns25["plan_shots"](_sc25, _w25, _tm25, _prof25)
+        _cnt25 = {}
+        for _s in _sh25:
+            if not _s.get("loop_back"):
+                _cnt25[_s["scene"]] = _cnt25.get(_s["scene"], 0) + 1
+        _first25 = {}
+        for _s in _sh25:
+            if not _s.get("loop_back"):
+                _first25.setdefault(_s["scene"], _s)
+        check("plan: max 2 shots per scene, first shot always wide, "
+              "loop-back last",
+              all(v <= 2 for v in _cnt25.values())
+              and all(not s["detail"] for s in _first25.values())
+              and bool(_sh25[-1].get("loop_back")))
+        _ass25 = os.path.join(_tmp25, "caps.ass")
+        _ns25["build_ass"](_w25, _tm25, _sc25, _prof25, _ass25)
+        _at25 = open(_ass25).read()
+        _ys25 = [int(m.group(2)) for m in re.finditer(
+            r"\\pos\((\d+),(\d+)\)", _at25)]
+        check("build_ass: HookText + EndQ + Tease events, caption Y "
+              "varies in the safe band",
+              "Style: HookText" in _at25 and ",HookText," in _at25
+              and ",EndQ," in _at25 and ",Tease," in _at25
+              and len(set(_ys25)) >= 2
+              and all(90 <= y <= 470 for y in _ys25))
+        _src25 = Image.new("RGB", (768, 1024), (40, 120, 80))
+        _d25 = ImageDraw.Draw(_src25)
+        _d25.ellipse((200, 180, 568, 760), fill=(200, 170, 80))
+        _in25 = os.path.join(_tmp25, "thumb_src.jpg")
+        _src25.save(_in25)
+        _th25 = os.path.join(_tmp25, "thumb.jpg")
+        _ns25["make_thumbnail"](_in25, "DOOM BANNED", _prof25, _th25)
+        _im25 = Image.open(_th25)
+        _ar25 = _np25.asarray(_im25.convert("L"), dtype=float)
+        check("thumbnail: 1280x720, full character panel, no black "
+              "space, readable contrast",
+              _im25.size == (1280, 720) and _ar25.mean() > 28.0
+              and _ar25.std() > 18.0)
+        _pk25 = os.path.join(_tmp25, "pack.txt")
+        _ns25["write_upload_pack"](_sc25, _prof25, "v.mp4",
+                                   _th25, _pk25)
+        _pt25 = open(_pk25).read()
+        check("upload pack: fallback hashtags + complete fields",
+              "HASHTAGS: #WhatIFOnly, #Shorts" in _pt25
+              and "CATEGORY: Entertainment" in _pt25
+              and "AUDIENCE: Not made for kids" in _pt25)
+    except Exception as e:
+        check(f"Dec 9 remaining-brief fixes ({type(e).__name__}: "
+              f"{str(e)[:200]})", False)
     print(f"SELF-TEST: {'ALL PASS' if not fails else 'FAILED: ' + ', '.join(fails)}")
     return 0 if not fails else 1
 

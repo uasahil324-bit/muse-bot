@@ -89,12 +89,20 @@ def clean_image_prompt(prompt, prof, vertical):
         # smooth skin, NEVER a mannequin. No mouth/teeth/lips; narrow eye
         # slits only; head angle and posture tell the emotion, never a
         # facial expression.
-        p += (", iconic Doctor Doom metal mask: angular gunmetal-silver "
-              "steel faceplate, riveted, menacing, metallic shine, glowing "
-              "green eyes in narrow eye slits, NOT a white face, NOT smooth "
-              "skin, NOT a mannequin, no mouth, no teeth, no lips, head "
-              "angle and posture telling the emotion, never a facial "
-              "expression")
+        # Problem C (Dec 9 brief): the green hood was missing in every
+        # frame. The hood + cloak + silver armour are part of the
+        # CHARACTER DESCRIPTION (not just a style suffix), so they are
+        # forced into every Doom image prompt. Mask wording stays the
+        # locked one: angular gunmetal-silver steel faceplate, riveted,
+        # menacing, metallic shine, glowing green eyes in narrow slits.
+        p += (", iconic Doctor Doom ALWAYS wears his GREEN HOOD and GREEN "
+              "CLOAK over silver armour: green hood pulled over the head, "
+              "long green cloak draped over silver-armoured shoulders, "
+              "angular gunmetal-silver steel faceplate, riveted, menacing, "
+              "metallic shine, glowing green eyes in narrow eye slits, "
+              "NOT a white face, NOT smooth skin, NOT a mannequin, no "
+              "mouth, no teeth, no lips, head angle and posture telling "
+              "the emotion, never a facial expression")
     p += ", " + prof["image_style"]
     # DETAILED ENVIRONMENT (user, Dec 9: "visuals detailed, simple photo
     # nhi, background environment sab kuch ho"): every image must be a
@@ -148,21 +156,45 @@ def cover_crop(in_path, out_path, w, h):
     im.save(out_path, "JPEG", quality=88)
     return out_path
 
-def detail_crop(in_path, out_path, w, h, region="top"):
-    """A second, different crop of the same image (for long scenes)."""
+def detail_crop(in_path, out_path, w, h, region="auto"):
+    """A second, different crop of the same image (for later shots).
+
+    Problem B (Dec 9 brief): a detail crop must NEVER be mostly black.
+    The old code picked top/bottom/left/right from the scene index and
+    could land on a dark corner, shipping a nearly-black frame. `auto`
+    now scores every candidate window (top, bottom, left, right,
+    centre) and keeps the BRIGHTEST one, so the detail always shows
+    readable subject/environment instead of a black patch."""
     im = Image.open(in_path).convert("RGB")
     iw, ih = im.size
     scale = max(w / iw, h / ih) * 1.25
     nw, nh = int(iw * scale + 0.5), int(ih * scale + 0.5)
     im = im.resize((nw, nh), Image.LANCZOS)
     if region == "top":
-        x, y = (nw - w) // 2, 0
+        candidates = [((nw - w) // 2, 0)]
     elif region == "bottom":
-        x, y = (nw - w) // 2, nh - h
+        candidates = [((nw - w) // 2, nh - h)]
     elif region == "left":
-        x, y = 0, (nh - h) // 2
+        candidates = [(0, (nh - h) // 2)]
+    elif region == "right":
+        candidates = [(nw - w, (nh - h) // 2)]
     else:
-        x, y = nw - w, (nh - h) // 2
+        candidates = [
+            ((nw - w) // 2, 0),
+            ((nw - w) // 2, nh - h),
+            (0, (nh - h) // 2),
+            (nw - w, (nh - h) // 2),
+            ((nw - w) // 2, (nh - h) // 2),
+        ]
+    x, y = candidates[0]
+    if len(candidates) > 1:
+        best_lum = -1.0
+        for cx, cy in candidates:
+            tile = im.crop((cx, cy, cx + w, cy + h)).convert("L")
+            tile = tile.resize((24, 40))
+            lum = sum(tile.getdata()) / float(24 * 40)
+            if lum > best_lum:
+                best_lum, (x, y) = lum, (cx, cy)
     im = im.crop((x, y, x + w, y + h))
     im = ImageEnhance.Color(im).enhance(1.05)
     im.save(out_path, "JPEG", quality=88)
@@ -1047,8 +1079,7 @@ def fetch_scene_image(idx, scene, prof, vertical, target_w, target_h,
         _PLACEHOLDER_SCENES.remove(idx)
     cover_crop(raw, final, target_w, target_h)
     detail_crop(raw, f"{IMG_DIR}/scene_{idx:02d}_detail.jpg",
-                target_w, target_h,
-                region=["top", "bottom", "left", "right"][idx % 4])
+                target_w, target_h, region="auto")
     log(f"  Scene {idx}: image via {how}")
     return final
 
