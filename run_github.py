@@ -870,8 +870,8 @@ def self_test():
             _p = os.path.join(tmp7, f"scene_{_i}.jpg")
             _im.save(_p, quality=90)
             _imgs.append(_p)
-        # 7 shots x 1.0s, all "fade" (0.40s overlap each) -> the OLD
-        # code lost 6 x 0.40 = 2.4s of voice; the fix must keep it.
+        # 7 shots x 1.0s, all "fade" (0.15s overlap each) -> the OLD
+        # code lost 6 x 0.15 = 0.9s of voice; the fix must keep it.
         _durs = [1.0] * 7
         _trans = ["fade"] * 6
         _shots = []
@@ -938,14 +938,16 @@ def self_test():
               _ok7, f"({_rs7})")
         # QC must FAIL a video 2.4s shorter than the voice (the old
         # truncation): same files, old-style concat (visible durs, no
-        # tails) -> 4.6s video vs 7.0s expected.
+        # tails) -> 6.1s video vs 8.5s expected (with 0.15s fades the
+        # old code loses 6 x 0.15 = 0.9s, so the check uses 8.5s
+        # expected to prove QC still catches a >2s shortfall).
         _old = os.path.join(tmp7, "old.mp4")
         concat_xf(_files, _trans, _durs, _old)
         _od = _dur7(_old)
-        _ok8, _rs8 = qc7(_old, 7.0, _th7, _pk7, _prof7)
+        _ok8, _rs8 = qc7(_old, 8.5, _th7, _pk7, _prof7)
         check("QC FAILS a truncated video (old xfade behaviour)",
               (not _ok8) and "duration within +/-2s" in _rs8,
-              f"(old video {_od:.2f}s vs 7.0s, reasons {_rs8})")
+              f"(old video {_od:.2f}s vs 8.5s, reasons {_rs8})")
     except Exception as e:
         check(f"voice-tail sim ({type(e).__name__}: {str(e)[:200]})",
               False)

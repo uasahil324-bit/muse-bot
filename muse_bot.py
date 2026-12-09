@@ -711,7 +711,7 @@ PROFILES = {
         "reaction), natural chat language (contractions, 'bro', 'lol' "
         "only sparingly, no cringe). A 3rd character jumps in "
         "sometimes. ENDINGS ROTATE — "
-        "never the same ending every time, pick ONE of these three: "
+        "never the same ending every time, pick ONE of these four: "
         "(1) DEBATE + TEASE (most common): end with a debate question "
         "+ a 'Next time, ...' tease naming the next chat. "
         "(2) DARK / VIBE-KILL (about 1 in 3 Shorts): one character "
@@ -727,13 +727,71 @@ PROFILES = {
         "sleep, one character mumbles what's happening tomorrow in "
         "the house — 'Kal hamare ghar ye hoga... don't miss it.' — "
         "the video ends on that sleepy tease, viewer must come back "
-        "tomorrow. NEVER say 'subscribe'. Use ONLY these "
+        "tomorrow. "
+        "(4) TYPING TEASER / COMMENT BAIT (Dec 9 — reference spec): "
+        "end the video on a typing indicator — 'Toilet is typing...' "
+        "or a new character JOINING the chat ('Phone Battery (1%) "
+        "joined the chat') — the viewer NEVER sees what they say, "
+        "so they MUST comment asking for Part 2. This ending drives "
+        "comments. Use it often. NEVER say 'subscribe'. Use ONLY these "
         "sender names: Charger, Remote, Router, Fridge, Coffee, "
         "AirPods, Hair Dryer, iPhone, Toilet Brush. Keep it broad and "
         "universal — everyone must relate. Emotion per message: tired, "
         "grumpy, furious, panicked, chill, confused, savage, smug, "
         "worried, hyper, anxious, sassy. The human is never in the "
-        "chat — the objects complain about him off-screen."
+        "chat — the objects complain about him off-screen. "
+        "DISTINCT VOICE CONTRASTS (Dec 9 — reference spec): every "
+        "object has an EXAGGERATED, instantly recognizable personality "
+        "— you must know WHO is speaking from the words alone, even "
+        "without the name. Charger is dramatic and dying (always about "
+        "to die at 1%); Fridge is tired and grumpy (sick of being "
+        "opened); Coffee is hyperactive (too much energy, talks fast); "
+        "Hair Dryer is obnoxiously loud (shouts everything); Remote is "
+        "furious (always angry); Router is dramatic (everything is a "
+        "crisis); AirPods are anxious and panicky (always lost, always "
+        "scared); iPhone is smug and sycophantic (defends the owner, "
+        "brags, starts fights); Toilet Brush is grumpy and grossed-out "
+        "(hates its job). Push each personality to the EXTREME — never "
+        "neutral, never generic. These are OUR cast; the examples in "
+        "any reference are just examples, not the cast. "
+        "HIGH-RETENTION FORMAT (Dec 9 — Sahil's viral script format, "
+        "25-32s, 6 beats, for 100%+ retention): "
+        "(1) 0:00-0:02 PATTERN-INTERRUPT HOOK — start MID-ARGUMENT, "
+        "chaos already happening, never 'Hey guys' or a slow intro. "
+        "Loud notification ping + a character ALREADY yelling. Bold "
+        "3-word caption on screen. "
+        "(2) 0:02-0:08 THE RELATABLE CALLOUT — make the viewer think "
+        "'Wait, I literally do that.' Hyper-specific American habits: "
+        "DoorDash, iced coffee, 3 AM doomscrolling, smoke detector "
+        "chirps, frayed iPhone chargers, shredded cheese, 'are you "
+        "still watching?'. Specificity beats generic jokes. "
+        "(3) 0:08-0:15 THE ESCALATION (UNHINGED ALLY) — shift energy "
+        "from annoyed to MANIC so the pacing spikes. Faster voice, "
+        "bigger emotion, contrasting energy. "
+        "(4) 0:15-0:22 THE TRAGIC VICTIM (PEAK COMEDY) — DROP the "
+        "energy for 1 second (dramatic contrast) before delivering "
+        "the funniest, most relatable pain point. Weak/dying voice, "
+        "sad tone. The contrast IS the joke. "
+        "(5) 0:22-0:27 THE WILDCARD INTERRUPTION — break the rhythm "
+        "with pure chaos or a savage one-liner. A 4th character "
+        "crashes in deadpan and loud, cutting off the previous line. "
+        "(6) 0:27-0:30 CLIFFHANGER + SEAMLESS LOOP — end on a teaser "
+        "('[Object] is typing...' or '[Object] joined the chat') AND "
+        "write the LAST line so it flows DIRECTLY into the FIRST line "
+        "— the video loops seamlessly, average view duration goes "
+        "past 100%. "
+        "4 PERSONALITIES (rotate the cast through these archetypes): "
+        "GRUMPY (deep, annoyed, exhausted), MANIC (hyper, fast-talking, "
+        "caffeinated), DYING/DRAMATIC (weak, raspy, about to die), "
+        "CHAOTIC WILDCARD (deadpan, unbothered, loud, crashes in). "
+        "Voice contrast is everything — viewers stay just to hear what "
+        "the next object sounds like. "
+        "OVERLAP every line by ~0.2s — zero dead air, the next message "
+        "pops in while the previous character is still finishing. "
+        "Conversational US slang, natural and unscripted: 'Bro', 'I "
+        "swear to God', 'Cry me a river', 'Damn, that's crazy'. NEVER "
+        "stiff/formal phrasing like 'Please respect me' or 'I cannot "
+        "hear anything'."
     ),
 },
 "relationship-stories": {
@@ -1599,7 +1657,23 @@ never two straight messages in a row), relatable (universal human
 behaviour). Hook in message 1 AND a mini-hook/re-hook every 2-3
 messages (open loop, question, twist, absurd reveal). One big
 mid-conversation twist. No filler messages. Before finishing, re-read
-every message — is it punchy, funny AND relatable? If not, rewrite it."""
+every message — is it punchy, funny AND relatable? If not, rewrite it.
+SIMPLE WORDS (Dec 9 — Sahil: wording must be EASY yet FUN so it goes
+BROADER): use only simple everyday American English. Short easy words
+a 10-year-old understands instantly. NO complicated words, NO fancy
+vocabulary, NO long sentences. If a word needs thinking, replace it
+with a simpler one. Funny comes from the SITUATION and the comeback,
+not from clever words. Simple + fun = everyone gets it = broader reach.
+BANG OPENING (Dec 9 — Sahil: starting should be a BANG): message 1
+must HIT like a punch — the most shocking, funny, absurd moment of the
+whole chat, in plain simple words. No setup, no warmup, no "hey guys".
+A stranger scrolling must STOP in 1 second. REAL CONVERSATION (Dec 9
+— Sahil: not everyone just saying one line): this is a FIGHT / ARGUMENT
+between 2-3 characters, not a round of one-liners. Characters REACT to
+each other — one says something, the other FIRES BACK, the first one
+defends, a third one jumps in to take a side. The conversation ESCALATES
+like a real group chat fight. If a message could be said without reading
+the previous message, DELETE it and write a real reply instead."""
 
 def groq_chat(system, user, max_tokens=8000, temp=0.8):
     if not GROQ_API_KEY:
@@ -4846,11 +4920,15 @@ def check_video(mp4, prof, expected_dur, requested_dur=None,
             check("movement (frames unreadable)", False, "")
     except Exception as e:
         check("movement (check failed)", False, str(e)[:80])
-    # --- pace (fast cuts, no lingering): ffmpeg scene detection
-    #     in ONE call — cuts must keep coming through the video.
-    #     Lenient thresholds (a cut every ~5s, max gap 8s) so
-    #     crossfades and handheld wobble never false-fail it; a
-    #     video that truly lingers on one visual fails.
+    # --- pace (fast cuts, no lingering): the SHOT PLAN (timings)
+    #     is the authoritative measure — the bot knows exactly how
+    #     many shots there are and how long each lasts. ffmpeg scene
+    #     detection is BLIND to xfade/crossfade blends (live test
+    #     Dec 9: even a 0.12s fade registers 0 cuts at any
+    #     threshold; only hard cuts register), so a well-cut video
+    #     with smooth transitions failed "0 cuts" every time.
+    #     ffmpeg stays as a secondary cross-check; the check passes
+    #     if EITHER the plan or ffmpeg shows good pace.
     #     CHAT FORMATS are exempt: a phone/grid screen has 0 cuts
     #     BY DESIGN — its pace is message pops, not scene cuts.
     #     (Dec 8 live proof: Phone/Grid failed with "0 cuts,
@@ -4861,15 +4939,29 @@ def check_video(mp4, prof, expected_dur, requested_dur=None,
                   "(chat format: single screen by design, "
                   "pace is message pops)")
         else:
+            plan_ok = False
+            plan_detail = ""
+            if timings and len(timings) >= 2:
+                n_shots = len(timings)
+                shot_durs = [max(0.0, float(b) - float(a))
+                             for a, b in timings]
+                max_shot = max(shot_durs) if shot_durs else dur
+                need = max(3, int(dur / 5))
+                plan_ok = n_shots >= need and max_shot <= 8.0
+                plan_detail = (f"(plan: {n_shots} shots, "
+                               f"max {max_shot:.1f}s)")
             cuts = _scene_cuts(mp4)
             if dur > 5.0:
                 gaps = [cuts[0]] + [b - a for a, b in zip(cuts, cuts[1:])] \
                     + [dur - cuts[-1]] if cuts else [dur]
                 max_gap = max(gaps) if gaps else dur
                 need = max(3, int(dur / 5))
+                ff_ok = len(cuts) >= need and max_gap <= 8.0
+                ff_detail = (f"(ffmpeg: {len(cuts)} cuts, "
+                             f"max gap {max_gap:.1f}s)")
                 check("pace-fast (quick cuts, no lingering)",
-                      len(cuts) >= need and max_gap <= 8.0,
-                      f"({len(cuts)} cuts, max gap {max_gap:.1f}s)")
+                      plan_ok or ff_ok,
+                      f"{plan_detail} {ff_detail}".strip())
             else:
                 check("pace-fast (quick cuts, no lingering)", True,
                       "(video too short to measure cuts)")
@@ -5260,7 +5352,14 @@ def build_ass(words, timings, script, prof, path):
            "&H00000000,1,0,0,0,100,100,0,0,1,6,0,8,20,20,50,1",
            "Style: Caption,DejaVu Serif,44,&H00FFFFFF,&H00FFFFFF,"
            "&H00000000,&HAA000000,0,1,0,0,100,100,0,0,1,3,0,2,40,40,"
-           "110,1"] if prof.get("pov_style") or prof.get("pov_hook")
+           "110,1",
+           # Tease style (gold serif, top, last scene — spoken AND
+           # shown). Was missing from caps.ass, so the
+           # caption-styles self-check could NEVER pass for POV
+           # Shorts (Relationship + Forgotten Version, Dec 9).
+           "Style: Tease,DejaVu Serif,48,&H0027A2C9,&H00FFFFFF,"
+           "&H00000000,&HAA000000,1,0,0,0,100,100,0,0,1,4,0,8,20,20,"
+           "150,1"] if prof.get("pov_style") or prof.get("pov_hook")
           else []),
         "",
         "[Events]",
@@ -5379,6 +5478,18 @@ def build_ass(words, timings, script, prof, path):
             lines.append(f"Dialogue: 0,{_ass_time(q_start)},"
                          f"{_ass_time(q_end)},Caption,,0,0,0,,"
                          f"{'\\N'.join(qlines)}")
+        # Tease: shown at the top during the LAST scene (spoken AND
+        # shown — the video must never end in silence). Was never
+        # drawn in caps.ass, so POV Shorts had no visible tease and
+        # the caption-styles check could never pass (Dec 9).
+        tease = (script.get("tease") or "").strip()
+        if tease and timings:
+            tf = _serif_font(48)
+            tlines = _break_text_by_width(tease, tf, max_w)
+            t_start, t_end = timings[-1][0] + 0.25, timings[-1][1] + 0.25
+            lines.append(f"Dialogue: 0,{_ass_time(t_start)},"
+                         f"{_ass_time(t_end)},Tease,,0,0,0,,"
+                         f"{'\\N'.join(tlines)}")
     open(path, "w").write("\n".join(lines))
     return path
 
@@ -5508,10 +5619,14 @@ MOTIONS_FV = ["zin", "zout", "panl"]          # slow, calm
 MOTIONS_FV_POV = ["zin", "zout", "panl", "panr"]
 # Whip is the energy transition (fast wipe) — 2 in 5 cuts for Shorts.
 TRANS_CYCLE = ["fade", "whip", "slide", "fade", "whip"]
-XFADE = {"fade": ("fade", 0.40), "slide": ("slideleft", 0.40),
-         "whip": ("wipeleft", 0.18), "impact": ("fade", 0.08),
-         "push": ("fade", 0.30), "pull": ("fade", 0.30),
-         "pop": ("fade", 0.12)}   # chat bubbles: quick soft pop
+XFADE = {"fade": ("fade", 0.15), "slide": ("slideleft", 0.15),
+         "whip": ("wipeleft", 0.10), "impact": ("fade", 0.08),
+         "push": ("fade", 0.15), "pull": ("fade", 0.15),
+         "pop": ("fade", 0.10)}   # chat bubbles: quick soft pop
+# NOTE (Dec 9): transitions were 0.40s/0.30s — slow blends that
+# made the video feel sluggish AND made ffmpeg scene detection
+# blind (0 cuts even on a well-cut video). Shorter blends =
+# snappier, faster-paced Shorts.
 SFX_CYCLE = ["whoosh", "pop", "tick", "hit"]
 
 def _norm_word(w):
@@ -6310,7 +6425,10 @@ CHAT_GOLD = (255, 210, 31)
 CHAT_DEBATE_BG = (58, 28, 110)   # vivid purple debate card
 CHAT_BANNER_BG = (255, 255, 255)  # phone notification banner (white)
 CHAT_BANNER_TEXT = (20, 20, 30)
-CHAT_TYPING_S = 0.35   # typing-indicator gap baked into the chat voice
+CHAT_TYPING_S = 0.12   # typing-indicator gap baked into the chat voice
+# (Dec 9 — reference spec: ZERO DEAD AIR. Was 0.35s; the long pause
+# between messages killed the pace. 0.12s is just a blip — the next
+# message pops in while the previous character is still finishing.)
 CHAT_DEBATE_S = 2.5    # final debate-card hold
 CHAT_AV_SIZE = 120     # BIG avatars — instantly identifiable
 CHAT_AV_HEADER = 104
@@ -6617,11 +6735,20 @@ def _chat_state_image(prof, shown, typing_sender, debate, tease, hook,
         kind, s, name, text, bw, bh = it
         side = sides.get(s, "left")
         clock = f"{11 + (idx // 60):02d}:{2 + (idx % 60):02d}"
-        # slide-in: the newest message rises into place
+        # slide-in: the newest message rises into place with a PUNCHY
+        # overshoot (Dec 9 — reference spec): frac 0.33 = +70px below,
+        # frac 0.66 = -12px ABOVE final (the punch overshoot), frac 1.0
+        # = settled. The overshoot makes the pop-in feel snappy, not
+        # a slow slide.
         y_draw = y
         if (anim_last is not None and idx == last_idx
                 and kind == "msg"):
-            y_draw = int(round(y + (1.0 - anim_last) * 70))
+            if anim_last < 0.5:
+                y_draw = int(round(y + (1.0 - anim_last) * 70))
+            elif anim_last < 1.0:
+                y_draw = int(round(y - 12))
+            else:
+                y_draw = y
         if kind == "typing":
             if side == "left":
                 _chat_typing_bubble(im, d, 30 + CHAT_AV_SIZE + 16, y,
@@ -6771,7 +6898,11 @@ def render_chat_video(script, prof, words, timings):
         # new list's offset, animated across the slide-in frames
         prev_off = _offset(msgs[:i])
         # slide-in: newest bubble rises into place over 3 frames
-        slide_dur = min(0.24, dur * 0.4)
+        # PUNCHY ZOOM (Dec 9 — reference spec: pop each bubble in one
+        # by one with a punchy zoom). The row rises fast and OVERSHOOTS
+        # its final spot (frac 0.66 lands 12px ABOVE, then settles) —
+        # that overshoot is the "punch". Slide is snappier (0.18s).
+        slide_dur = min(0.18, dur * 0.4)
         for frac in (0.33, 0.66, 1.0):
             states.append((_chat_state_image(
                 prof, msgs[:i + 1], None, None, None, hook, avatars,
@@ -7838,15 +7969,14 @@ def render_phone_chat_video(script, prof, lines, slots, twist_idx):
     frames_dir = os.path.join(OUT, "phone_frames")
     os.makedirs(frames_dir, exist_ok=True)
 
-    # --- DYNAMIC participants strip (user, Dec 9): NOT all characters
-    # on the phone screen together from frame 0. Only the characters
-    # who actually SPEAK in this Short appear in the strip (no fill
-    # to 6), and each one appears when they JOIN (their first
-    # voice_start) — late entry is fine, "koi agya last moment pe,
-    # sabhi ek saath start karna zaroori nahi". Fixed cell positions
-    # (based on the final speaker count) so nobody shifts; a cell
-    # stays empty until its character joins. Avatars pre-loaded once
-    # here, reused per frame. ---
+    # --- STATIC participants strip (user, Dec 9 — "starting me screen
+    # khali h adhi"): ALL speakers appear in the strip from FRAME 0,
+    # so the phone looks FULL from the very first second. The strip is
+    # the group-chat member list — in a real group chat you see all
+    # members from the start; only the MESSAGES appear as they speak.
+    # (Late entry still applies to MESSAGES, not to the strip.)
+    # Fixed cell positions (based on the final speaker count) so
+    # nobody shifts. Avatars pre-loaded once here, reused per frame. ---
     phone_slots = []
     first_speak = {}
     for _s in segs:
@@ -8085,20 +8215,15 @@ def render_phone_chat_video(script, prof, lines, slots, twist_idx):
     for fi in range(n_frames):
         t = fi / FPS
         frame = base.copy()
-        # --- DYNAMIC participants strip: a character appears when they
-        # JOIN (their first voice_start) — late entry is fine, not
-        # everyone starts together. Fixed cell positions (based on the
-        # final speaker count) so nobody shifts; a cell stays empty
-        # until its character joins. (User, Dec 9 — "sabhi characters
-        # ek saath rakhne ki zaroorat nahi, koi agya last moment pe,
-        # sabhi ek saath start karna zaroori nahi".) ---
+        # --- STATIC participants strip: ALL speakers visible from
+        # FRAME 0 (user, Dec 9 — "starting me screen khali h adhi").
+        # Fixed cell positions (based on the final speaker count) so
+        # nobody shifts. ---
         _sd = ImageDraw.Draw(frame, "RGBA")
         _nps = max(1, len(phone_slots))
         _cw = MSG_W / _nps
         _fp = _grid_font(DEJAVU_TTF, 20)
         for _ci, _nm in enumerate(phone_slots):
-            if first_speak.get(_nm, 1e9) > t:
-                continue
             _cx = MSG_X + int(_cw * _ci + _cw / 2)
             _col = _grid_hex2rgb(CHAT_CHARACTERS[_nm]["color"])
             frame.paste(strip_avatars[_nm], (_cx - 32, 374),

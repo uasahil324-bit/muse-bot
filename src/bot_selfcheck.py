@@ -1008,11 +1008,15 @@ def check_video(mp4, prof, expected_dur, requested_dur=None,
             check("movement (frames unreadable)", False, "")
     except Exception as e:
         check("movement (check failed)", False, str(e)[:80])
-    # --- pace (fast cuts, no lingering): ffmpeg scene detection
-    #     in ONE call — cuts must keep coming through the video.
-    #     Lenient thresholds (a cut every ~5s, max gap 8s) so
-    #     crossfades and handheld wobble never false-fail it; a
-    #     video that truly lingers on one visual fails.
+    # --- pace (fast cuts, no lingering): the SHOT PLAN (timings)
+    #     is the authoritative measure — the bot knows exactly how
+    #     many shots there are and how long each lasts. ffmpeg scene
+    #     detection is BLIND to xfade/crossfade blends (live test
+    #     Dec 9: even a 0.12s fade registers 0 cuts at any
+    #     threshold; only hard cuts register), so a well-cut video
+    #     with smooth transitions failed "0 cuts" every time.
+    #     ffmpeg stays as a secondary cross-check; the check passes
+    #     if EITHER the plan or ffmpeg shows good pace.
     #     CHAT FORMATS are exempt: a phone/grid screen has 0 cuts
     #     BY DESIGN — its pace is message pops, not scene cuts.
     #     (Dec 8 live proof: Phone/Grid failed with "0 cuts,
@@ -1023,15 +1027,29 @@ def check_video(mp4, prof, expected_dur, requested_dur=None,
                   "(chat format: single screen by design, "
                   "pace is message pops)")
         else:
+            plan_ok = False
+            plan_detail = ""
+            if timings and len(timings) >= 2:
+                n_shots = len(timings)
+                shot_durs = [max(0.0, float(b) - float(a))
+                             for a, b in timings]
+                max_shot = max(shot_durs) if shot_durs else dur
+                need = max(3, int(dur / 5))
+                plan_ok = n_shots >= need and max_shot <= 8.0
+                plan_detail = (f"(plan: {n_shots} shots, "
+                               f"max {max_shot:.1f}s)")
             cuts = _scene_cuts(mp4)
             if dur > 5.0:
                 gaps = [cuts[0]] + [b - a for a, b in zip(cuts, cuts[1:])] \
                     + [dur - cuts[-1]] if cuts else [dur]
                 max_gap = max(gaps) if gaps else dur
                 need = max(3, int(dur / 5))
+                ff_ok = len(cuts) >= need and max_gap <= 8.0
+                ff_detail = (f"(ffmpeg: {len(cuts)} cuts, "
+                             f"max gap {max_gap:.1f}s)")
                 check("pace-fast (quick cuts, no lingering)",
-                      len(cuts) >= need and max_gap <= 8.0,
-                      f"({len(cuts)} cuts, max gap {max_gap:.1f}s)")
+                      plan_ok or ff_ok,
+                      f"{plan_detail} {ff_detail}".strip())
             else:
                 check("pace-fast (quick cuts, no lingering)", True,
                       "(video too short to measure cuts)")

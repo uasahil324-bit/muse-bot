@@ -711,7 +711,7 @@ PROFILES = {
         "reaction), natural chat language (contractions, 'bro', 'lol' "
         "only sparingly, no cringe). A 3rd character jumps in "
         "sometimes. ENDINGS ROTATE — "
-        "never the same ending every time, pick ONE of these three: "
+        "never the same ending every time, pick ONE of these four: "
         "(1) DEBATE + TEASE (most common): end with a debate question "
         "+ a 'Next time, ...' tease naming the next chat. "
         "(2) DARK / VIBE-KILL (about 1 in 3 Shorts): one character "
@@ -727,13 +727,71 @@ PROFILES = {
         "sleep, one character mumbles what's happening tomorrow in "
         "the house — 'Kal hamare ghar ye hoga... don't miss it.' — "
         "the video ends on that sleepy tease, viewer must come back "
-        "tomorrow. NEVER say 'subscribe'. Use ONLY these "
+        "tomorrow. "
+        "(4) TYPING TEASER / COMMENT BAIT (Dec 9 — reference spec): "
+        "end the video on a typing indicator — 'Toilet is typing...' "
+        "or a new character JOINING the chat ('Phone Battery (1%) "
+        "joined the chat') — the viewer NEVER sees what they say, "
+        "so they MUST comment asking for Part 2. This ending drives "
+        "comments. Use it often. NEVER say 'subscribe'. Use ONLY these "
         "sender names: Charger, Remote, Router, Fridge, Coffee, "
         "AirPods, Hair Dryer, iPhone, Toilet Brush. Keep it broad and "
         "universal — everyone must relate. Emotion per message: tired, "
         "grumpy, furious, panicked, chill, confused, savage, smug, "
         "worried, hyper, anxious, sassy. The human is never in the "
-        "chat — the objects complain about him off-screen."
+        "chat — the objects complain about him off-screen. "
+        "DISTINCT VOICE CONTRASTS (Dec 9 — reference spec): every "
+        "object has an EXAGGERATED, instantly recognizable personality "
+        "— you must know WHO is speaking from the words alone, even "
+        "without the name. Charger is dramatic and dying (always about "
+        "to die at 1%); Fridge is tired and grumpy (sick of being "
+        "opened); Coffee is hyperactive (too much energy, talks fast); "
+        "Hair Dryer is obnoxiously loud (shouts everything); Remote is "
+        "furious (always angry); Router is dramatic (everything is a "
+        "crisis); AirPods are anxious and panicky (always lost, always "
+        "scared); iPhone is smug and sycophantic (defends the owner, "
+        "brags, starts fights); Toilet Brush is grumpy and grossed-out "
+        "(hates its job). Push each personality to the EXTREME — never "
+        "neutral, never generic. These are OUR cast; the examples in "
+        "any reference are just examples, not the cast. "
+        "HIGH-RETENTION FORMAT (Dec 9 — Sahil's viral script format, "
+        "25-32s, 6 beats, for 100%+ retention): "
+        "(1) 0:00-0:02 PATTERN-INTERRUPT HOOK — start MID-ARGUMENT, "
+        "chaos already happening, never 'Hey guys' or a slow intro. "
+        "Loud notification ping + a character ALREADY yelling. Bold "
+        "3-word caption on screen. "
+        "(2) 0:02-0:08 THE RELATABLE CALLOUT — make the viewer think "
+        "'Wait, I literally do that.' Hyper-specific American habits: "
+        "DoorDash, iced coffee, 3 AM doomscrolling, smoke detector "
+        "chirps, frayed iPhone chargers, shredded cheese, 'are you "
+        "still watching?'. Specificity beats generic jokes. "
+        "(3) 0:08-0:15 THE ESCALATION (UNHINGED ALLY) — shift energy "
+        "from annoyed to MANIC so the pacing spikes. Faster voice, "
+        "bigger emotion, contrasting energy. "
+        "(4) 0:15-0:22 THE TRAGIC VICTIM (PEAK COMEDY) — DROP the "
+        "energy for 1 second (dramatic contrast) before delivering "
+        "the funniest, most relatable pain point. Weak/dying voice, "
+        "sad tone. The contrast IS the joke. "
+        "(5) 0:22-0:27 THE WILDCARD INTERRUPTION — break the rhythm "
+        "with pure chaos or a savage one-liner. A 4th character "
+        "crashes in deadpan and loud, cutting off the previous line. "
+        "(6) 0:27-0:30 CLIFFHANGER + SEAMLESS LOOP — end on a teaser "
+        "('[Object] is typing...' or '[Object] joined the chat') AND "
+        "write the LAST line so it flows DIRECTLY into the FIRST line "
+        "— the video loops seamlessly, average view duration goes "
+        "past 100%. "
+        "4 PERSONALITIES (rotate the cast through these archetypes): "
+        "GRUMPY (deep, annoyed, exhausted), MANIC (hyper, fast-talking, "
+        "caffeinated), DYING/DRAMATIC (weak, raspy, about to die), "
+        "CHAOTIC WILDCARD (deadpan, unbothered, loud, crashes in). "
+        "Voice contrast is everything — viewers stay just to hear what "
+        "the next object sounds like. "
+        "OVERLAP every line by ~0.2s — zero dead air, the next message "
+        "pops in while the previous character is still finishing. "
+        "Conversational US slang, natural and unscripted: 'Bro', 'I "
+        "swear to God', 'Cry me a river', 'Damn, that's crazy'. NEVER "
+        "stiff/formal phrasing like 'Please respect me' or 'I cannot "
+        "hear anything'."
     ),
 },
 "relationship-stories": {
@@ -1599,7 +1657,23 @@ never two straight messages in a row), relatable (universal human
 behaviour). Hook in message 1 AND a mini-hook/re-hook every 2-3
 messages (open loop, question, twist, absurd reveal). One big
 mid-conversation twist. No filler messages. Before finishing, re-read
-every message — is it punchy, funny AND relatable? If not, rewrite it."""
+every message — is it punchy, funny AND relatable? If not, rewrite it.
+SIMPLE WORDS (Dec 9 — Sahil: wording must be EASY yet FUN so it goes
+BROADER): use only simple everyday American English. Short easy words
+a 10-year-old understands instantly. NO complicated words, NO fancy
+vocabulary, NO long sentences. If a word needs thinking, replace it
+with a simpler one. Funny comes from the SITUATION and the comeback,
+not from clever words. Simple + fun = everyone gets it = broader reach.
+BANG OPENING (Dec 9 — Sahil: starting should be a BANG): message 1
+must HIT like a punch — the most shocking, funny, absurd moment of the
+whole chat, in plain simple words. No setup, no warmup, no "hey guys".
+A stranger scrolling must STOP in 1 second. REAL CONVERSATION (Dec 9
+— Sahil: not everyone just saying one line): this is a FIGHT / ARGUMENT
+between 2-3 characters, not a round of one-liners. Characters REACT to
+each other — one says something, the other FIRES BACK, the first one
+defends, a third one jumps in to take a side. The conversation ESCALATES
+like a real group chat fight. If a message could be said without reading
+the previous message, DELETE it and write a real reply instead."""
 
 def groq_chat(system, user, max_tokens=8000, temp=0.8):
     if not GROQ_API_KEY:
