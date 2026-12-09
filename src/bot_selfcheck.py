@@ -744,11 +744,17 @@ def check_video(mp4, prof, expected_dur, requested_dur=None,
                 render_format=None, intended_format=None,
                 scene_images=None, script=None, timings=None,
                 sfx_events=None, pack_path=None, topic=None,
-                bank_topics=None):
+                bank_topics=None, shot_timings=None):
     """The locked-reference checklist for one rendered video.
     sfx_events: list of (time_s, label) for KEY moments (hook,
     punchline/twist, reveal) where a pro editor puts SFX.
     timings: list of (start, end) word/scene timings (voice time).
+    shot_timings: list of (start, end) RENDERED shot timings from
+    plan_shots — the actual visual cuts the viewer sees. When
+    given, the pace check measures THEM, not the script scenes
+    (a 16s narration scene is cut into ~2s visual shots, so
+    measuring scenes falsely fails a fast-cut video — Dec 9
+    Loss Leader 16.7s / Relationship 8.7s live proof).
     Returns (ok, results)."""
     results = []
     script = script or {}
@@ -1029,10 +1035,15 @@ def check_video(mp4, prof, expected_dur, requested_dur=None,
         else:
             plan_ok = False
             plan_detail = ""
-            if timings and len(timings) >= 2:
-                n_shots = len(timings)
+            # Prefer the RENDERED shot timings (plan_shots chunks) —
+            # they are the cuts the viewer actually sees. Fall back
+            # to scene timings only when no shot plan is given.
+            _pace_timings = shot_timings if (
+                shot_timings and len(shot_timings) >= 2) else timings
+            if _pace_timings and len(_pace_timings) >= 2:
+                n_shots = len(_pace_timings)
                 shot_durs = [max(0.0, float(b) - float(a))
-                             for a, b in timings]
+                             for a, b in _pace_timings]
                 max_shot = max(shot_durs) if shot_durs else dur
                 need = max(3, int(dur / 5))
                 plan_ok = n_shots >= need and max_shot <= 8.0

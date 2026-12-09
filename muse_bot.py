@@ -1467,10 +1467,31 @@ def pick_topic_auto(channel, topic_key=None):
                                long_form=key.endswith(":long"))
         fresh = [c for c in cands if not _topic_is_duplicate(c, done)]
         if fresh:
-            pick = _slot_pick(fresh)
-            log(f"TOPIC (researched fresh): {pick}")
-            _record_used_topic(used, key, pick)
-            return pick
+            # Pick the STRONGEST researched topic, not a random one
+            # (Dec 9 live proof: Kraken 30/100 was slot-picked while
+            # stronger candidates existed — a weak topic then fails
+            # the breakout check AFTER rendering, wasting the run).
+            # Keep slot variety: among candidates scoring >= 40,
+            # slot-pick; if NONE scores >= 40, fall back to the bank
+            # (whose topics are pre-written to score high).
+            bank = TOPIC_BANK.get(channel) or TOPIC_BANK["what-if-only"]
+            _pass = globals().get("BREAKOUT_PASS_SCORE", 40)
+            _strong = []
+            for _c in fresh:
+                try:
+                    _s, _ = score_topic(_c, bank_topics=bank)
+                except Exception:
+                    _s = 0
+                if _s >= _pass:
+                    _strong.append(_c)
+            if _strong:
+                fresh = _strong  # only breakout-ready candidates survive
+                pick = _slot_pick(fresh)
+                log(f"TOPIC (researched fresh, breakout-scored): {pick}")
+                _record_used_topic(used, key, pick)
+                return pick
+            log("Topic research returned only weak candidates "
+                "(<40/100) — falling back to the bank.")
         if cands:
             log("Topic research returned only duplicates — "
                 "falling back to the bank.")
@@ -4656,11 +4677,17 @@ def check_video(mp4, prof, expected_dur, requested_dur=None,
                 render_format=None, intended_format=None,
                 scene_images=None, script=None, timings=None,
                 sfx_events=None, pack_path=None, topic=None,
-                bank_topics=None):
+                bank_topics=None, shot_timings=None):
     """The locked-reference checklist for one rendered video.
     sfx_events: list of (time_s, label) for KEY moments (hook,
     punchline/twist, reveal) where a pro editor puts SFX.
     timings: list of (start, end) word/scene timings (voice time).
+    shot_timings: list of (start, end) RENDERED shot timings from
+    plan_shots — the actual visual cuts the viewer sees. When
+    given, the pace check measures THEM, not the script scenes
+    (a 16s narration scene is cut into ~2s visual shots, so
+    measuring scenes falsely fails a fast-cut video — Dec 9
+    Loss Leader 16.7s / Relationship 8.7s live proof).
     Returns (ok, results)."""
     results = []
     script = script or {}
@@ -4941,10 +4968,15 @@ def check_video(mp4, prof, expected_dur, requested_dur=None,
         else:
             plan_ok = False
             plan_detail = ""
-            if timings and len(timings) >= 2:
-                n_shots = len(timings)
+            # Prefer the RENDERED shot timings (plan_shots chunks) —
+            # they are the cuts the viewer actually sees. Fall back
+            # to scene timings only when no shot plan is given.
+            _pace_timings = shot_timings if (
+                shot_timings and len(shot_timings) >= 2) else timings
+            if _pace_timings and len(_pace_timings) >= 2:
+                n_shots = len(_pace_timings)
                 shot_durs = [max(0.0, float(b) - float(a))
-                             for a, b in timings]
+                             for a, b in _pace_timings]
                 max_shot = max(shot_durs) if shot_durs else dur
                 need = max(3, int(dur / 5))
                 plan_ok = n_shots >= need and max_shot <= 8.0
@@ -9603,7 +9635,8 @@ def run_bot():
         scene_images=img_files, script=SCRIPT,
         timings=[(a + 0.25, b + 0.25) for a, b in (TIMINGS or [])],
         sfx_events=key_events, pack_path=pack_path,
-        topic=TOPIC, bank_topics=_bank)
+        topic=TOPIC, bank_topics=_bank,
+        shot_timings=[(sh["start"], sh["end"]) for sh in shots])
     if not sc_ok:
         _failed = [r for r in sc_results if not r["passed"]]
         _fixes = sorted(set(r["fix"] for r in _failed if r.get("fixable")))
@@ -9653,7 +9686,9 @@ def run_bot():
                 scene_images=img_files, script=SCRIPT,
         timings=[(a + 0.25, b + 0.25) for a, b in (TIMINGS or [])],
                 sfx_events=key_events, pack_path=pack_path,
-                topic=TOPIC, bank_topics=_bank)
+                topic=TOPIC, bank_topics=_bank,
+                shot_timings=[(sh["start"], sh["end"])
+                              for sh in shots])
         if not sc_ok:
             log("!!! SELF-CHECK FAILED after repair — deleting "
                 "outputs so no bad artifact ships. !!!")

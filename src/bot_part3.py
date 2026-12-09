@@ -4457,7 +4457,8 @@ def run_bot():
         scene_images=img_files, script=SCRIPT,
         timings=[(a + 0.25, b + 0.25) for a, b in (TIMINGS or [])],
         sfx_events=key_events, pack_path=pack_path,
-        topic=TOPIC, bank_topics=_bank)
+        topic=TOPIC, bank_topics=_bank,
+        shot_timings=[(sh["start"], sh["end"]) for sh in shots])
     if not sc_ok:
         _failed = [r for r in sc_results if not r["passed"]]
         _fixes = sorted(set(r["fix"] for r in _failed if r.get("fixable")))
@@ -4507,7 +4508,9 @@ def run_bot():
                 scene_images=img_files, script=SCRIPT,
         timings=[(a + 0.25, b + 0.25) for a, b in (TIMINGS or [])],
                 sfx_events=key_events, pack_path=pack_path,
-                topic=TOPIC, bank_topics=_bank)
+                topic=TOPIC, bank_topics=_bank,
+                shot_timings=[(sh["start"], sh["end"])
+                              for sh in shots])
         if not sc_ok:
             log("!!! SELF-CHECK FAILED after repair — deleting "
                 "outputs so no bad artifact ships. !!!")

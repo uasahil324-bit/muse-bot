@@ -1467,10 +1467,31 @@ def pick_topic_auto(channel, topic_key=None):
                                long_form=key.endswith(":long"))
         fresh = [c for c in cands if not _topic_is_duplicate(c, done)]
         if fresh:
-            pick = _slot_pick(fresh)
-            log(f"TOPIC (researched fresh): {pick}")
-            _record_used_topic(used, key, pick)
-            return pick
+            # Pick the STRONGEST researched topic, not a random one
+            # (Dec 9 live proof: Kraken 30/100 was slot-picked while
+            # stronger candidates existed — a weak topic then fails
+            # the breakout check AFTER rendering, wasting the run).
+            # Keep slot variety: among candidates scoring >= 40,
+            # slot-pick; if NONE scores >= 40, fall back to the bank
+            # (whose topics are pre-written to score high).
+            bank = TOPIC_BANK.get(channel) or TOPIC_BANK["what-if-only"]
+            _pass = globals().get("BREAKOUT_PASS_SCORE", 40)
+            _strong = []
+            for _c in fresh:
+                try:
+                    _s, _ = score_topic(_c, bank_topics=bank)
+                except Exception:
+                    _s = 0
+                if _s >= _pass:
+                    _strong.append(_c)
+            if _strong:
+                fresh = _strong  # only breakout-ready candidates survive
+                pick = _slot_pick(fresh)
+                log(f"TOPIC (researched fresh, breakout-scored): {pick}")
+                _record_used_topic(used, key, pick)
+                return pick
+            log("Topic research returned only weak candidates "
+                "(<40/100) — falling back to the bank.")
         if cands:
             log("Topic research returned only duplicates — "
                 "falling back to the bank.")
