@@ -50,7 +50,17 @@ HOOK_FORMULA = (
     "MIDDLE too — never loose, never slack, never a dull stretch "
     "anywhere. Every scene must earn its place; if a scene does not "
     "tighten the grip, cut it or rewrite it. The audience must find "
-    "NO weak point in any script on any channel. VISUAL HOOK ON MUTE "
+    "NO weak point in any script on any channel. ONLY HIGH NOTES AND "
+    "HOOKS (user, Dec 9 — 'script tight, low points nhi, sirf high "
+    "notes hooks'): EVERY scene must be a HIGH NOTE (a punch, a twist, "
+    "a reveal, a joke, a shock, a strong emotion) or a HOOK (an open "
+    "loop, a question, a tease that makes the viewer NEED the next "
+    "scene). NO LOW POINTS — no filler scenes, no setup scenes, no "
+    "'and then' narration, no calm explainy stretches, no breathing "
+    "room that is not itself a hook. If a scene is neither a high "
+    "note nor a hook, CUT it. The script is TIGHT: every line either "
+    "hits hard or pulls the viewer forward, nothing in between. "
+    "VISUAL HOOK ON MUTE "
     "(applies to EVERY channel, EVERY script): the FIRST VISUAL must "
     "also be the most absurd/shocking moment — the visual ALONE must "
     "hook the viewer even on MUTE. First frame = the most impossible "
@@ -95,7 +105,8 @@ PROFILES = {
     "width": 1080, "height": 1920, "fps": 30,
     "pace_s": 2.2,                 # cut every 2-2.5s, fast-paced
     "voice": "en-US-ChristopherNeural",
-    "rate_pct": 18,                # fast, punchy (MAI_03-style)
+    "rate_pct": 18,
+    "kokoro_speed": 1.15,  # FAST fun energy (MAI_03-style pace)
     "hook_pitch": "+12%",
     "caption_font": "Anton",
     "caption_size": 96,
@@ -105,8 +116,11 @@ PROFILES = {
     "caption_align": 8,            # top-center (upper area, never bottom 20%)
     "caption_margin_v": 220,
     "watermark_default": "",
-    "image_style": ("stylized 3D comic-book illustration, vibrant cinematic "
-                    "lighting, bold colors, expressive, high detail"),
+    "image_style": ("GTA 5-style 3D comic cartoon, cel-shaded video game "
+                    "cutscene, bold black outlines, flat vibrant colors, "
+                    "comic book illustration, NOT photorealistic, NOT a "
+                    "photograph, NOT realistic — cartoon 3D render only, "
+                    "expressive, high detail"),
     "image_negative": ("photorealistic, photo, blurry, low quality, deformed, "
                        "watermark, text, words, letters, signage, logo"),
     "thumb_text_color": "FFD21F",
@@ -148,7 +162,8 @@ PROFILES = {
                                    # direction): quick reveals, tight
                                    # cuts, never linger on one layer
     "voice": "en-US-ChristopherNeural",
-    "rate_pct": 8,                 # deadpan documentary (Chip-style)
+    "rate_pct": 8,
+    "kokoro_speed": 1.05,  # documentary: clear, slightly brisk
     "hook_pitch": "+6%",
     "caption_font": "Anton",
     "caption_size": 84,
@@ -312,6 +327,7 @@ PROFILES = {
     "min_shot_s": 3.0,
     "slow_pace": True,             # SLOW-BURN (user, Dec 9): FV Shorts are
                                    # slow (3-5s shots), NOT frantic cuts.
+    "kokoro_speed": 0.95,  # SLOW calm mysterious storytelling
                                    # Exempts FV from the fast-pace check.
     "sfx_cycle": ["drip", "creak", "stone", "heartbeat", "drone"],
                                    # ATMOSPHERIC SFX ONLY (user, Dec 9):
