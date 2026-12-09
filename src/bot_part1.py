@@ -1756,7 +1756,7 @@ SCRIPT_JSON_SPEC = """Return ONLY valid JSON, no markdown, no commentary:
  "hook_line": "first spoken line (the most absurd/shocking moment)",
  "scenes": [
    {"narration": "spoken line(s) for this scene",
-    "image_prompt": "detailed visual prompt for this scene that EXACTLY depicts what this scene's narration says — if the narration names a person/character, that character appears in the image; no generic visual that does not match the narration, no text in image. Put EVERYTHING in it: exact subject, action, setting, lighting, mood, colours, composition, camera angle — long, specific and detailed, never short or generic",
+    "image_prompt": "detailed visual prompt for this scene that EXACTLY depicts what this scene's narration says — if the narration names a person/character, that character appears in the image; no generic visual that does not match the narration, no text in image. Put EVERYTHING in it: exact subject, action, DETAILED ENVIRONMENT AND BACKGROUND (a full rich scene — setting, props, atmosphere, depth — NEVER a simple portrait on a plain/empty background), lighting, mood, colours, composition, camera angle — long, specific and detailed, never short or generic",
     "emphasis": ["key", "words"],
     "transition": "fade|slide|whip|impact|push|pull",
     "sfx": "whoosh|pop|hit|tick|none",

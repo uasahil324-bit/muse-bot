@@ -86,6 +86,17 @@ def clean_image_prompt(prompt, prof, vertical):
               "no teeth, no lips, narrow eye slits only, head angle and "
               "posture telling the emotion, never a facial expression")
     p += ", " + prof["image_style"]
+    # DETAILED ENVIRONMENT (user, Dec 9: "visuals detailed, simple photo
+    # nhi, background environment sab kuch ho"): every image must be a
+    # FULL detailed scene — rich environment, detailed background, props,
+    # atmosphere, depth and layers — never a simple portrait/subject on a
+    # plain or empty background. Appended HERE (not only in the Groq
+    # spec) so it applies to EVERY image even when the model writes a
+    # short prompt.
+    p += (", detailed rich environment, full detailed background with "
+          "props and atmosphere, deep scene with depth and layers, "
+          "never a plain or empty background, never a simple portrait "
+          "on a blank background")
     if vertical:
         p += (", vertical 9:16 portrait orientation, tall vertical "
               "composition, subject centered in frame with generous "

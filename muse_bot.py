@@ -1756,7 +1756,7 @@ SCRIPT_JSON_SPEC = """Return ONLY valid JSON, no markdown, no commentary:
  "hook_line": "first spoken line (the most absurd/shocking moment)",
  "scenes": [
    {"narration": "spoken line(s) for this scene",
-    "image_prompt": "detailed visual prompt for this scene that EXACTLY depicts what this scene's narration says — if the narration names a person/character, that character appears in the image; no generic visual that does not match the narration, no text in image. Put EVERYTHING in it: exact subject, action, setting, lighting, mood, colours, composition, camera angle — long, specific and detailed, never short or generic",
+    "image_prompt": "detailed visual prompt for this scene that EXACTLY depicts what this scene's narration says — if the narration names a person/character, that character appears in the image; no generic visual that does not match the narration, no text in image. Put EVERYTHING in it: exact subject, action, DETAILED ENVIRONMENT AND BACKGROUND (a full rich scene — setting, props, atmosphere, depth — NEVER a simple portrait on a plain/empty background), lighting, mood, colours, composition, camera angle — long, specific and detailed, never short or generic",
     "emphasis": ["key", "words"],
     "transition": "fade|slide|whip|impact|push|pull",
     "sfx": "whoosh|pop|hit|tick|none",
@@ -3003,6 +3003,17 @@ def clean_image_prompt(prompt, prof, vertical):
               "no teeth, no lips, narrow eye slits only, head angle and "
               "posture telling the emotion, never a facial expression")
     p += ", " + prof["image_style"]
+    # DETAILED ENVIRONMENT (user, Dec 9: "visuals detailed, simple photo
+    # nhi, background environment sab kuch ho"): every image must be a
+    # FULL detailed scene — rich environment, detailed background, props,
+    # atmosphere, depth and layers — never a simple portrait/subject on a
+    # plain or empty background. Appended HERE (not only in the Groq
+    # spec) so it applies to EVERY image even when the model writes a
+    # short prompt.
+    p += (", detailed rich environment, full detailed background with "
+          "props and atmosphere, deep scene with depth and layers, "
+          "never a plain or empty background, never a simple portrait "
+          "on a blank background")
     if vertical:
         p += (", vertical 9:16 portrait orientation, tall vertical "
               "composition, subject centered in frame with generous "
