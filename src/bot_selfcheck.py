@@ -583,7 +583,11 @@ def check_shot_pace(shots, prof=None):
         # frantic cuts. Median <= 5s, max <= 8s.
         med_lim, max_lim = 5.0, 8.0
     else:
-        med_lim, max_lim = 3.0, 5.0
+        # Dec 9 pacing fix: normal Shorts are cut into max TWO shots
+        # per scene (wide + detail), so the median lands ~1.5-1.8s
+        # and no shot runs past ~2.8s (goal: visual change every
+        # 1-1.5s, never a still over 2s).
+        med_lim, max_lim = 2.2, 2.8
     results.append(_res(
         "pace-plan (fast cuts, no lingering)",
         med <= med_lim and mx <= max_lim,
@@ -802,6 +806,68 @@ def check_voice_wav(voice_wav):
 # ============================================================
 # VIDEO CHECK (runs AFTER rendering, BEFORE the QC gate)
 # ============================================================
+# ---- upload pack completeness (brief §4f) ----
+def check_upload_pack(pack_path, script=None, prof=None):
+    """Every video ships a COMPLETE upload pack. Missing title,
+    description, hashtags, debate or tease was a real gap before
+    Dec 9. Returns (ok, results)."""
+    results = []
+    script = script or {}
+    prof = prof or {}
+    if not pack_path or not os.path.exists(pack_path):
+        results.append(_res("upload-pack-complete", False,
+                            "(pack file missing)"))
+        return False, results
+    try:
+        pack = open(pack_path, encoding="utf-8",
+                    errors="replace").read()
+    except Exception as e:
+        results.append(_res("upload-pack-complete", False, str(e)[:80]))
+        return False, results
+    need = ["CHANNEL:", "TITLE:", "DESCRIPTION:", "HASHTAGS:",
+            "CATEGORY:", "LANGUAGE:", "LICENCE:", "AUDIENCE:",
+            "COMMENTS:"]
+    missing = [k for k in need if k not in pack]
+    results.append(_res(
+        "upload-pack-fields (title/description/hashtags/category/"
+        "language/licence/audience/comments)", not missing,
+        ("missing: " + ", ".join(missing)) if missing else ""))
+    # title non-empty + <=100 chars
+    title = ""
+    for ln in pack.splitlines():
+        if ln.startswith("TITLE:"):
+            title = ln[len("TITLE:"):].strip()
+            break
+    results.append(_res("upload-pack-title (non-empty, <=100 chars)",
+                        bool(title) and len(title) <= 100,
+                        f"({len(title)} chars)"))
+    # hashtags: at least 2, all #tags
+    htags = ""
+    for ln in pack.splitlines():
+        if ln.startswith("HASHTAGS:"):
+            htags = ln[len("HASHTAGS:"):].strip()
+            break
+    toks = [t.strip() for t in htags.split(",") if t.strip()]
+    results.append(_res("upload-pack-hashtags (>=2 #tags)",
+                        len(toks) >= 2
+                        and all(t.startswith("#") for t in toks),
+                        f"({len(toks)} tags)"))
+    # debate + tease present in the pack (spoken + shown rule also
+    # verified separately in check_video).
+    debate = (script.get("debate_question") or "").strip()
+    tease = (script.get("tease") or "").strip()
+    # When the script has them (every real run does), BOTH must be in
+    # the pack. A bare QC-gate fixture with no script is not a
+    # completeness failure.
+    ok_dt = ((debate in pack if debate else True)
+             and (tease in pack if tease else True))
+    results.append(_res("upload-pack-debate-tease (both in the pack)",
+                        ok_dt,
+                        f"(debate {'yes' if debate in pack else 'no'}, "
+                        f"tease {'yes' if tease in pack else 'no'})"))
+    return all(r["passed"] for r in results), results
+
+
 def check_video(mp4, prof, expected_dur, requested_dur=None,
                 ass_path=None, voice_wav=None, placeholder_scenes=None,
                 render_format=None, intended_format=None,
@@ -1249,6 +1315,36 @@ def check_video(mp4, prof, expected_dur, requested_dur=None,
     elif ass_path and ass_text:
         check("caption-styles (never Quote)",
               "Style: Quote" not in ass_text, "")
+    # --- hook text + caption variety (brief §4e) ---
+    if ass_text and not is_chat:
+        _is_pov = bool(prof.get("pov_style") or prof.get("pov_hook"))
+        if not _is_pov:
+            _has_hook_ev = any(
+                ln.startswith("Dialogue:") and ",HookText," in ln
+                for ln in ass_text.splitlines())
+            check("hook-text-first-frame (on-screen hook text in the "
+                  "opening second)",
+                  "Style: HookText" in ass_text and _has_hook_ev, "")
+            _has_endq = any(
+                ln.startswith("Dialogue:") and ",EndQ," in ln
+                for ln in ass_text.splitlines())
+            _has_tease = any(
+                ln.startswith("Dialogue:") and ",Tease," in ln
+                for ln in ass_text.splitlines())
+            check("end-card (debate + tease shown on screen)",
+                  "Style: EndQ" in ass_text and _has_endq
+                  and _has_tease, "")
+        # Caption Y must vary line-to-line but stay in the safe upper
+        # band — never a fixed position, never low enough for a face.
+        _ys = [int(m.group(2)) for m in re.finditer(
+            r"\\pos\((\d+),(\d+)\)", ass_text)]
+        if len(_ys) >= 3:
+            _varied = len(set(_ys)) >= 2
+            _safe = all(90 <= y <= 470 for y in _ys)
+            check("caption-position-varies (shot-by-shot, safe band)",
+                  _varied and _safe,
+                  f"({len(set(_ys))} Y positions, range "
+                  f"{min(_ys)}-{max(_ys)})")
     # --- debate + tease: every video ends with a spoken + shown
     #     next-video tease (universal rule, all channels).
     debate = (script.get("debate_question") or "").strip()
@@ -1291,6 +1387,10 @@ def check_video(mp4, prof, expected_dur, requested_dur=None,
         check("topic-breakout (familiar + shocking + relatable)",
               _tscore >= BREAKOUT_PASS_SCORE,
               f"({_tscore}/100: {'; '.join(_treasons)})")
+    # --- upload pack completeness (brief §4f) ---
+    if pack_path:
+        _up_ok, _up_res = check_upload_pack(pack_path, script, prof)
+        results.extend(_up_res)
     # --- brand consistency: same style, same colours, same
     #     format, same branding — every channel, every time.
     _bok, _bres = check_brand(prof, script, mp4, ass_path, pack_path)

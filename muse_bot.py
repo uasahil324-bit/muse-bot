@@ -109,8 +109,15 @@ PROFILES = {
     "handle": "@WhatIFOnly-d6f",
     "category": "Entertainment",
     "kind": "shorts",
+    "seamless_loop": True,         # loop-back: first image returns
+                                   # for 0.45s so the Short restarts
+                                   # with no visible cut
     "width": 1080, "height": 1920, "fps": 30,
-    "pace_s": 2.2,                 # cut every 2-2.5s, fast-paced
+    "pace_s": 1.8,                 # fast: every scene is cut into
+                                   # 1-2 shots (max 2, wide + detail)
+                                   # so the visual changes ~1.5-1.8s
+    "n_scenes": 10,                # 10 short scenes (was 7): more
+                                   # distinct images + faster cutting
     "voice": "en-US-ChristopherNeural",
     "rate_pct": 18,
     "kokoro_speed": 1.15,  # FAST fun energy (MAI_03-style pace)
@@ -171,10 +178,11 @@ PROFILES = {
     "handle": "@lossleader-v6k",
     "category": "Education",
     "kind": "shorts",
+    "seamless_loop": True,         # 0.45s loop-back on the first image
     "width": 1080, "height": 1920, "fps": 30,
-    "pace_s": 2.0,                 # FAST + snappy (2026-12-08 user
-                                   # direction): quick reveals, tight
-                                   # cuts, never linger on one layer
+    "pace_s": 1.7,                 # FAST + snappy: max 2 shots per
+                                   # scene (wide + detail), ~1.5s each
+    "n_scenes": 10,                # 10 scenes for 10 distinct images
     "voice": "en-US-ChristopherNeural",
     "rate_pct": 8,
     "kokoro_speed": 1.05,  # documentary: clear, slightly brisk
@@ -334,6 +342,7 @@ PROFILES = {
     "handle": "@TheForgottenVersion",
     "category": "Education",
     "kind": "longform",
+    "seamless_loop": True,         # loop-back on the first image
     "width": 1920, "height": 1080, "fps": 30,
     "pace_s": None,                # VARIABLE: scene lasts as long as its
                                    # narration needs. No fixed timer. Never
@@ -525,6 +534,7 @@ PROFILES = {
                                 # rejected as not brandable)
     "category": "Entertainment",
     "kind": "shorts",
+    "seamless_loop": True,      # 0.45s loop-back on the first image
     "chat": True,               # chat render path (phone chat default,
                                 # grid video call second; bubbles is
                                 # SCRAPPED for Shorts — the dispatcher
@@ -841,8 +851,10 @@ PROFILES = {
     "handle": "@ItHappenedToMe",
     "category": "Entertainment",
     "kind": "shorts",
+    "seamless_loop": True,         # 0.45s loop-back on the first image
     "width": 1080, "height": 1920, "fps": 30,
-    "pace_s": 2.2,                 # cut every 2-2.5s, fast-paced
+    "pace_s": 2.0,                 # cut every ~2s (a scene is max
+                                   # two shots: wide + one detail)
     "voice": "en-US-AriaNeural",   # warm female Edge voice (first
                                    # fallback; Kokoro af_bella is the
                                    # real narration voice below)
@@ -890,7 +902,9 @@ PROFILES = {
     "voice_male": "en-US-ChristopherNeural",  # Edge male voice, same
                                    # narrator rule as Kokoro above
     "kokoro_speed": 1.0,
-    "n_scenes": 10,                # 9-11 scenes per Short
+    "n_scenes": 14,                # 14 short scenes for a 45-60s
+                                   # Short: two shots per scene keeps
+                                   # the visual changing < 2s
     "wpm": 150,                    # ~110-130 words at 45-60s
     "twist_flag": True,            # mark the big-twist scene with
                                    # "twist": true (plan_shots freezes
@@ -5043,7 +5057,11 @@ def check_shot_pace(shots, prof=None):
         # frantic cuts. Median <= 5s, max <= 8s.
         med_lim, max_lim = 5.0, 8.0
     else:
-        med_lim, max_lim = 3.0, 5.0
+        # Dec 9 pacing fix: normal Shorts are cut into max TWO shots
+        # per scene (wide + detail), so the median lands ~1.5-1.8s
+        # and no shot runs past ~2.8s (goal: visual change every
+        # 1-1.5s, never a still over 2s).
+        med_lim, max_lim = 2.2, 2.8
     results.append(_res(
         "pace-plan (fast cuts, no lingering)",
         med <= med_lim and mx <= max_lim,
@@ -5262,6 +5280,68 @@ def check_voice_wav(voice_wav):
 # ============================================================
 # VIDEO CHECK (runs AFTER rendering, BEFORE the QC gate)
 # ============================================================
+# ---- upload pack completeness (brief §4f) ----
+def check_upload_pack(pack_path, script=None, prof=None):
+    """Every video ships a COMPLETE upload pack. Missing title,
+    description, hashtags, debate or tease was a real gap before
+    Dec 9. Returns (ok, results)."""
+    results = []
+    script = script or {}
+    prof = prof or {}
+    if not pack_path or not os.path.exists(pack_path):
+        results.append(_res("upload-pack-complete", False,
+                            "(pack file missing)"))
+        return False, results
+    try:
+        pack = open(pack_path, encoding="utf-8",
+                    errors="replace").read()
+    except Exception as e:
+        results.append(_res("upload-pack-complete", False, str(e)[:80]))
+        return False, results
+    need = ["CHANNEL:", "TITLE:", "DESCRIPTION:", "HASHTAGS:",
+            "CATEGORY:", "LANGUAGE:", "LICENCE:", "AUDIENCE:",
+            "COMMENTS:"]
+    missing = [k for k in need if k not in pack]
+    results.append(_res(
+        "upload-pack-fields (title/description/hashtags/category/"
+        "language/licence/audience/comments)", not missing,
+        ("missing: " + ", ".join(missing)) if missing else ""))
+    # title non-empty + <=100 chars
+    title = ""
+    for ln in pack.splitlines():
+        if ln.startswith("TITLE:"):
+            title = ln[len("TITLE:"):].strip()
+            break
+    results.append(_res("upload-pack-title (non-empty, <=100 chars)",
+                        bool(title) and len(title) <= 100,
+                        f"({len(title)} chars)"))
+    # hashtags: at least 2, all #tags
+    htags = ""
+    for ln in pack.splitlines():
+        if ln.startswith("HASHTAGS:"):
+            htags = ln[len("HASHTAGS:"):].strip()
+            break
+    toks = [t.strip() for t in htags.split(",") if t.strip()]
+    results.append(_res("upload-pack-hashtags (>=2 #tags)",
+                        len(toks) >= 2
+                        and all(t.startswith("#") for t in toks),
+                        f"({len(toks)} tags)"))
+    # debate + tease present in the pack (spoken + shown rule also
+    # verified separately in check_video).
+    debate = (script.get("debate_question") or "").strip()
+    tease = (script.get("tease") or "").strip()
+    # When the script has them (every real run does), BOTH must be in
+    # the pack. A bare QC-gate fixture with no script is not a
+    # completeness failure.
+    ok_dt = ((debate in pack if debate else True)
+             and (tease in pack if tease else True))
+    results.append(_res("upload-pack-debate-tease (both in the pack)",
+                        ok_dt,
+                        f"(debate {'yes' if debate in pack else 'no'}, "
+                        f"tease {'yes' if tease in pack else 'no'})"))
+    return all(r["passed"] for r in results), results
+
+
 def check_video(mp4, prof, expected_dur, requested_dur=None,
                 ass_path=None, voice_wav=None, placeholder_scenes=None,
                 render_format=None, intended_format=None,
@@ -5709,6 +5789,36 @@ def check_video(mp4, prof, expected_dur, requested_dur=None,
     elif ass_path and ass_text:
         check("caption-styles (never Quote)",
               "Style: Quote" not in ass_text, "")
+    # --- hook text + caption variety (brief §4e) ---
+    if ass_text and not is_chat:
+        _is_pov = bool(prof.get("pov_style") or prof.get("pov_hook"))
+        if not _is_pov:
+            _has_hook_ev = any(
+                ln.startswith("Dialogue:") and ",HookText," in ln
+                for ln in ass_text.splitlines())
+            check("hook-text-first-frame (on-screen hook text in the "
+                  "opening second)",
+                  "Style: HookText" in ass_text and _has_hook_ev, "")
+            _has_endq = any(
+                ln.startswith("Dialogue:") and ",EndQ," in ln
+                for ln in ass_text.splitlines())
+            _has_tease = any(
+                ln.startswith("Dialogue:") and ",Tease," in ln
+                for ln in ass_text.splitlines())
+            check("end-card (debate + tease shown on screen)",
+                  "Style: EndQ" in ass_text and _has_endq
+                  and _has_tease, "")
+        # Caption Y must vary line-to-line but stay in the safe upper
+        # band — never a fixed position, never low enough for a face.
+        _ys = [int(m.group(2)) for m in re.finditer(
+            r"\\pos\((\d+),(\d+)\)", ass_text)]
+        if len(_ys) >= 3:
+            _varied = len(set(_ys)) >= 2
+            _safe = all(90 <= y <= 470 for y in _ys)
+            check("caption-position-varies (shot-by-shot, safe band)",
+                  _varied and _safe,
+                  f"({len(set(_ys))} Y positions, range "
+                  f"{min(_ys)}-{max(_ys)})")
     # --- debate + tease: every video ends with a spoken + shown
     #     next-video tease (universal rule, all channels).
     debate = (script.get("debate_question") or "").strip()
@@ -5751,6 +5861,10 @@ def check_video(mp4, prof, expected_dur, requested_dur=None,
         check("topic-breakout (familiar + shocking + relatable)",
               _tscore >= BREAKOUT_PASS_SCORE,
               f"({_tscore}/100: {'; '.join(_treasons)})")
+    # --- upload pack completeness (brief §4f) ---
+    if pack_path:
+        _up_ok, _up_res = check_upload_pack(pack_path, script, prof)
+        results.extend(_up_res)
     # --- brand consistency: same style, same colours, same
     #     format, same branding — every channel, every time.
     _bok, _bres = check_brand(prof, script, mp4, ass_path, pack_path)
@@ -5977,7 +6091,8 @@ def captions_fit_ass(ass_path, prof):
             continue
         style = parts[3].strip()
         if style not in ("Cap", "Callout", "CalloutSm", "Ov",
-                         "Hook", "Caption", "Tease"):
+                         "Hook", "HookText", "Caption", "Tease",
+                         "EndQ"):
             continue
         plain = re.sub(r"\{[^}]*\}", "", parts[9]).strip()
         if not plain:
@@ -6060,8 +6175,26 @@ def build_ass(words, timings, script, prof, path):
            # Shorts (Relationship + Forgotten Version, Dec 9).
            "Style: Tease,DejaVu Serif,48,&H0027A2C9,&H00FFFFFF,"
            "&H00000000,&HAA000000,1,0,0,0,100,100,0,0,1,4,0,8,20,20,"
-           "150,1"] if prof.get("pov_style") or prof.get("pov_hook")
-          else []),
+           "150,1",
+           # Debate question (end, top) — spoken AND shown, a
+           # different element from the tease so they never overlap.
+           "Style: EndQ,Anton,54,&H00FFFFFF,&H001FD2FF,&H00000000,"
+           "&H00000000,1,0,0,0,100,100,0,0,1,6,0,8,20,20,80,1"]
+          if prof.get("pov_style") or prof.get("pov_hook")
+          else [
+           # NON-POV Shorts (What IF Only / Loss Leader): the hook
+           # text is a DIFFERENT element from the word-by-word
+           # captions (brief §4e) and is mandatory in the first
+           # frame. EndQ + Tease show the debate question and the
+           # next-video tease, spoken AND on screen.
+           "Style: HookText,Anton,68,&H00FFFFFF,&H001FD2FF,"
+           "&H00000000,&H00000000,1,0,0,0,100,100,0,0,1,6,0,8,"
+           "20,20,60,1",
+           "Style: EndQ,Anton,54,&H00FFFFFF,&H001FD2FF,&H00000000,"
+           "&H00000000,1,0,0,0,100,100,0,0,1,6,0,8,20,20,80,1",
+           "Style: Tease,DejaVu Serif,48,&H0027A2C9,&H00FFFFFF,"
+           "&H00000000,&HAA000000,1,0,0,0,100,100,0,0,1,4,0,8,"
+           "20,20,90,1"]),
         "",
         "[Events]",
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, "
@@ -6073,6 +6206,22 @@ def build_ass(words, timings, script, prof, path):
     # edges). Every chunk must fit the safe width.
     cap_font = _cap_font(size)
     max_w = _cap_max_width(prof)
+    is_pov = bool(prof.get("pov_style") or prof.get("pov_hook"))
+    # HOOK TEXT (non-POV) is shown at the very top for the first
+    # ~2.4s. Word captions sit BELOW it during that window so the
+    # two elements never overlap (brief §4e).
+    hook_end_out = 2.4
+    if timings:
+        hook_end_out = min(2.4, max(0.9, timings[0][1] + 0.25))
+    # Caption position VARIES shot by shot (brief §4e) inside the
+    # upper safe band — never the same Y every line, never low enough
+    # to cover a face. The base is the channel's own margin.
+    _cap_base = int(prof.get("caption_margin_v", 220))
+    _cap_ys = [_cap_base, _cap_base + 70, _cap_base + 25,
+               _cap_base + 105]
+    _cap_ymax = 420 if is_pov else 390
+    cap_pos_idx = 0
+    last_si = len(script["scenes"]) - 1
     # group words into lines by scene, broken by MEASURED width
     idx = 0
     callouts = []  # (start_s, word) — impact-word overlays, max 3/Short
@@ -6093,6 +6242,15 @@ def build_ass(words, timings, script, prof, path):
         for chunk in _break_words_by_width(ws, cap_font, max_w):
             start = chunk[0]["start"] + 0.25   # +0.25s lead-in offset
             end = chunk[-1]["end"] + 0.25 + 0.12
+            # Vary the caption height per line; keep clear of the
+            # hook/end text at the top of the frame.
+            _y = _cap_ys[cap_pos_idx % len(_cap_ys)]
+            if not is_pov and start < hook_end_out:
+                _y = max(_y, 340)
+            if si == last_si:
+                _y = max(_y, 360)
+            _y = max(_cap_base, min(_cap_ymax, _y))
+            cap_pos_idx += 1
             parts = []
             for w in chunk:
                 dur_cs = max(8, int(round((w["end"] - w["start"]) * 100)))
@@ -6100,8 +6258,9 @@ def build_ass(words, timings, script, prof, path):
                 # NOTE: trailing space after each word — without it the
                 # karaoke words render jammed together with no gaps.
                 parts.append(f"{{\\k{dur_cs}}}{txt} ")
+            _pos = f"{{\\an8\\pos({W // 2},{_y})}}"
             lines.append(f"Dialogue: 0,{_ass_time(start)},{_ass_time(end)},"
-                         f"Cap,,0,0,0,,{''.join(parts)}")
+                         f"Cap,,0,0,0,,{_pos}{''.join(parts)}")
         # collect emphasis words for impact callouts (max 3 per Short)
         if len(callouts) < 3:
             emph = {_norm_word(e) for e in (sc.get("emphasis") or [])
@@ -6130,6 +6289,29 @@ def build_ass(words, timings, script, prof, path):
             continue
         lines.append(f"Dialogue: 0,{_ass_time(cs)},{_ass_time(cs + 0.7)},"
                      f"{style},,0,0,0,,{txt}")
+    # ---- NON-POV HOOK TEXT (mandatory first-frame hook) ----
+    # A different element from the word captions, at the very top.
+    # It is the spoken hook line (shortened to its first sentence /
+    # 10 words) so the visual, the first words and the on-screen
+    # text all say the same absurd thing. Gold twist colour is used
+    # for the last two words so the contradiction pops.
+    if not is_pov and words:
+        hook_line = (script.get("hook_line")
+                     or script.get("title")
+                     or (script["scenes"][0].get("narration", "")
+                         if script.get("scenes") else "")).strip()
+        hook_line = re.split(r"(?<=[.!?])\s+", hook_line)[0].strip()
+        _hw = hook_line.split()
+        if len(_hw) > 10:
+            hook_line = " ".join(_hw[:10])
+        if hook_line:
+            hf = _cap_font(68)
+            _hsegs = _break_text_by_width(hook_line.upper(), hf,
+                                          max_w)[:3]
+            _htxt = "\\N".join(_hsegs)
+            lines.append(
+                f"Dialogue: 0,{_ass_time(0.25)},"
+                f"{_ass_time(hook_end_out)},HookText,,0,0,0,,{_htxt}")
     # ---- POV hook block + bottom caption (It Happened To Me /
     # The Forgotten Version) ----
     # Hook: two-part (white setup / gold twist) + "Part 1 • <pill>"
@@ -6179,15 +6361,55 @@ def build_ass(words, timings, script, prof, path):
             lines.append(f"Dialogue: 0,{_ass_time(q_start)},"
                          f"{_ass_time(q_end)},Caption,,0,0,0,,"
                          f"{'\\N'.join(qlines)}")
-        # Tease: shown at the top during the LAST scene (spoken AND
-        # shown — the video must never end in silence). Was never
-        # drawn in caps.ass, so POV Shorts had no visible tease and
-        # the caption-styles check could never pass (Dec 9).
+        # END CARD (spoken AND shown): the debate question first, then
+        # the next-video tease — two different elements, never
+        # overlapping (brief §4e). The caption sits at the bottom.
+        _ls, _le = timings[-1][0] + 0.25, timings[-1][1] + 0.25
+        _ld = max(1.2, _le - _ls)
+        _d_end = _ls
+        debate = (script.get("debate_question") or "").strip()
+        if debate:
+            df = _cap_font(54)
+            dlines = _break_text_by_width(debate, df, max_w)[:3]
+            _d_end = _ls + min(2.2, max(0.8, _ld * 0.45))
+            lines.append(f"Dialogue: 0,{_ass_time(_ls)},"
+                         f"{_ass_time(_d_end)},EndQ,,0,0,0,,"
+                         f"{'\\N'.join(dlines)}")
         tease = (script.get("tease") or "").strip()
-        if tease and timings:
+        if tease:
             tf = _serif_font(48)
             tlines = _break_text_by_width(tease, tf, max_w)
-            t_start, t_end = timings[-1][0] + 0.25, timings[-1][1] + 0.25
+            t_start = _d_end if debate else _ls
+            t_end = _le
+            if t_end - t_start < 0.6:
+                t_start = max(_ls, t_end - 0.9)
+            lines.append(f"Dialogue: 0,{_ass_time(t_start)},"
+                         f"{_ass_time(t_end)},Tease,,0,0,0,,"
+                         f"{'\\N'.join(tlines)}")
+    elif timings and (script.get("debate_question")
+                      or script.get("tease")):
+        # NON-POV Shorts: the same spoken+shown end card (debate, then
+        # tease) at the top of the last scene. Captions are already
+        # pushed below y=360 in the last scene, so nothing overlaps.
+        _ls, _le = timings[-1][0] + 0.25, timings[-1][1] + 0.25
+        _ld = max(1.2, _le - _ls)
+        _d_end = _ls
+        debate = (script.get("debate_question") or "").strip()
+        if debate:
+            df = _cap_font(54)
+            dlines = _break_text_by_width(debate, df, max_w)[:3]
+            _d_end = _ls + min(2.2, max(0.8, _ld * 0.45))
+            lines.append(f"Dialogue: 0,{_ass_time(_ls)},"
+                         f"{_ass_time(_d_end)},EndQ,,0,0,0,,"
+                         f"{'\\N'.join(dlines)}")
+        tease = (script.get("tease") or "").strip()
+        if tease:
+            tf = _serif_font(48)
+            tlines = _break_text_by_width(tease, tf, max_w)
+            t_start = _d_end if debate else _ls
+            t_end = _le
+            if t_end - t_start < 0.6:
+                t_start = max(_ls, t_end - 0.9)
             lines.append(f"Dialogue: 0,{_ass_time(t_start)},"
                          f"{_ass_time(t_end)},Tease,,0,0,0,,"
                          f"{'\\N'.join(tlines)}")
@@ -6233,6 +6455,9 @@ def build_overlays_ass(script, timings, prof, path):
         f"Style: Tease,DejaVu Serif,{tz_size},&H0027A2C9,&H00FFFFFF,"
         f"&H00000000,&HAA000000,1,0,0,0,100,100,0,0,1,4,0,8,20,20,"
         f"150,1",
+        f"Style: EndQ,Anton,{hk_size},&H00FFFFFF,&H001FD2FF,"
+        f"&H00000000,&H00000000,1,0,0,0,100,100,0,0,1,6,0,8,"
+        f"20,20,80,1",
         "",
         "[Events]",
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, "
@@ -6276,11 +6501,27 @@ def build_overlays_ass(script, timings, prof, path):
             lines.append(f"Dialogue: 0,{_ass_time(c_start)},"
                          f"{_ass_time(c_end)},Caption,,0,0,0,,"
                          f"{'\\N'.join(clines)}")
+        # END CARD: debate question (EndQ) first, then the tease —
+        # both spoken AND shown, top of the last scene.
+        _ls, _le = timings[-1][0] + 0.25, timings[-1][1] + 0.25
+        _ld = max(1.2, _le - _ls)
+        _d_end = _ls
+        debate = (script.get("debate_question") or "").strip()
+        if debate:
+            df = _cap_font(hk_size)
+            dlines = _break_text_by_width(debate, df, max_w)[:3]
+            _d_end = _ls + min(2.2, max(0.8, _ld * 0.45))
+            lines.append(f"Dialogue: 0,{_ass_time(_ls)},"
+                         f"{_ass_time(_d_end)},EndQ,,0,0,0,,"
+                         f"{'\\N'.join(dlines)}")
         tease = (script.get("tease") or "").strip()
         if tease:
             tf = _serif_font(tz_size)
             tlines = _break_text_by_width(tease, tf, max_w)
-            t_start, t_end = timings[-1][0] + 0.25, timings[-1][1] + 0.25
+            t_start = _d_end if debate else _ls
+            t_end = _le
+            if t_end - t_start < 0.6:
+                t_start = max(_ls, t_end - 0.9)
             lines.append(f"Dialogue: 0,{_ass_time(t_start)},"
                          f"{_ass_time(t_end)},Tease,,0,0,0,,"
                          f"{'\\N'.join(tlines)}")
@@ -6406,40 +6647,44 @@ def plan_shots(script, words, timings, prof):
                 if _norm_word(e)}
         chunk_idx = 0
         if prof["kind"] == "shorts":
-            # split scene into <=pace chunks by word timing
-            chunk, cstart = [], ws[0]["start"] + 0.25
-            for w in ws:
-                chunk.append(w)
-                if (w["end"] + 0.25) - cstart >= pace and len(chunk) >= 2:
-                    shots.append(_mk_shot(
-                        si, sc, cstart, w["end"] + 0.25, motions,
-                        mi, last_motion, last_trans,
-                        # ONE detail crop per scene, and only on the
-                        # SECOND shot — never the first (Problem B,
-                        # Dec 9 brief: every scene's FIRST shot is the
-                        # full wide establishing image; detail crops
-                        # are max 1 per scene and only later). The old
-                        # alternating crop put a detail on shots 2 AND
-                        # 4, so busy scenes repeated the same visual.
-                        detail=(chunk_idx == 1),
-                        shake_times=_shake_times(chunk, cstart, emph),
-                        pulse=(mi == 0), jumpcut=(chunk_idx > 0),
-                        handheld=handheld, sfx_cycle=sfx_cycle))
-                    mi += 1
-                    chunk_idx += 1
-                    last_motion = shots[-1]["motion"]
-                    last_trans = shots[-1]["transition"]
-                    chunk, cstart = [], w["end"] + 0.25
-            if chunk:
+            # PACING FIX (Dec 9): a Short scene is cut into at most
+            # TWO shots — one full wide + one detail — never three or
+            # four. The old word-timer loop produced 3-4 shots on a
+            # 5s scene, reusing the same image again and again (the
+            # brief allows the same image only as 1 wide + 1 detail).
+            # Splitting the scene at its midpoint gives ~1.3-1.8s
+            # shots: the visual changes fast AND every image stays
+            # distinct. A short scene (<1.6s) stays one wide shot.
+            c_first = ws[0]["start"] + 0.25
+            c_last = ws[-1]["end"] + 0.25
+            scene_dur = max(0.5, c_last - c_first)
+            n_chunks = 2 if (scene_dur >= 1.6 and len(ws) >= 4) else 1
+            if n_chunks == 2:
+                mid_t = (c_first + c_last) / 2.0
+                split = min(
+                    range(1, len(ws)),
+                    key=lambda k: abs((ws[k - 1]["end"] + 0.25) - mid_t))
+                chunks = [ws[:split], ws[split:]]
+            else:
+                chunks = [ws]
+            for chunk_idx, chunk in enumerate(chunks):
+                if not chunk:
+                    continue
+                cstart = chunk[0]["start"] + 0.25
+                cend = chunk[-1]["end"] + 0.25
                 shots.append(_mk_shot(
-                    si, sc, cstart, chunk[-1]["end"] + 0.25, motions,
+                    si, sc, cstart, cend, motions,
                     mi, last_motion, last_trans,
+                    # ONE detail crop per scene, and only on the
+                    # SECOND shot — never the first (Problem B,
+                    # Dec 9 brief: every scene's FIRST shot is the
+                    # full wide establishing image; detail crops
+                    # are max 1 per scene and only later).
                     detail=(chunk_idx == 1),
                     shake_times=_shake_times(chunk, cstart, emph),
                     pulse=(mi == 0), jumpcut=(chunk_idx > 0),
                     handheld=handheld, sfx_cycle=sfx_cycle))
                 mi += 1
-                chunk_idx += 1
                 last_motion = shots[-1]["motion"]
                 last_trans = shots[-1]["transition"]
         else:
@@ -6470,6 +6715,21 @@ def plan_shots(script, words, timings, prof):
                 out[-1]["end"] = sh["end"]
                 continue
         out.append(sh)
+    # SEAMLESS LOOP-BACK (Dec 9 brief, Goal 1): Shorts replay in a
+    # loop, so the LAST frame must match the FIRST frame. A 0.45s
+    # zoom-out back to the untouched wide hook image is appended
+    # after the last spoken word (no voice, no SFX). Its final frame
+    # is pixel-identical to the hook's first wide frame, so the
+    # end->start cut is invisible. Music fades out under it (see
+    # mix_audio), so the loop restart is clean too.
+    if prof["kind"] == "shorts" and out and not prof.get("chat"):
+        _loop_end = out[-1]["end"] + 0.45
+        out.append({
+            "scene": 0, "start": out[-1]["end"], "end": _loop_end,
+            "dur": 0.45, "motion": "zout", "transition": "fade",
+            "sfx": "none", "detail": False, "shake_times": [],
+            "pulse": False, "jumpcut": False, "handheld": handheld,
+            "whip_in": False, "freeze_s": 0.0, "loop_back": True})
     # Twist freeze: the last shot of a "twist" scene holds its final
     # frame for 0.7s (retention beat — the reveal lands, then the
     # frame freezes while the viewer absorbs it). The freeze replaces
@@ -6478,7 +6738,8 @@ def plan_shots(script, words, timings, prof):
     # request it (relationship-stories) get a "twist": true scene.
     for si, sc in enumerate(script["scenes"]):
         if sc.get("twist"):
-            last = [sh for sh in out if sh["scene"] == si]
+            last = [sh for sh in out
+                    if sh["scene"] == si and not sh.get("loop_back")]
             if last:
                 last[-1]["freeze_s"] = 0.7
                 log(f"plan_shots: twist freeze 0.7s on scene {si} "
@@ -6851,6 +7112,7 @@ def render_shot_pil(img, shot, dur, w, h, fps, out_path, slow=False,
     z_base = (0.36 if shot.get("handheld") else
               0.08 if slow else 0.28)
     motion = shot.get("motion", "zin")
+    loop_back = bool(shot.get("loop_back"))
     shake_times = shot.get("shake_times") or []
     pulse = bool(shot.get("pulse"))
     jumpcut = bool(shot.get("jumpcut"))
@@ -6874,8 +7136,10 @@ def render_shot_pil(img, shot, dur, w, h, fps, out_path, slow=False,
             # completes FAST (0.5-0.6s) then holds — no slow linear
             # drift across the whole shot. Slow (FV) keeps the linear
             # full-shot movement (slow-burn is its niche).
-            _fp = (min(1.0, t / 0.6) if not slow else p)
-            _fp5 = (min(1.0, t / 0.5) if not slow else p)
+            _fp = (p if loop_back else
+                   min(1.0, t / 0.6) if not slow else p)
+            _fp5 = (p if loop_back else
+                    min(1.0, t / 0.5) if not slow else p)
             if motion == "zin":
                 z = 1.0 + z_base * _fp
                 left = top = None
@@ -9929,10 +10193,15 @@ def mix_audio(voice_wav, music_wav, sfx_events, total_dur, out_path,
     for i, (p, t) in enumerate(sfx_events):
         ms = int(round(t * 1000))
         filt += (f"[{2 + i}:a]adelay={ms}|{ms},"
-                 f"volume={0.5 * sfx_boost}[s{i}];")
+                 f"volume={0.42 * sfx_boost}[s{i}];")
         amix_in += f"[s{i}]"
     n = 2 + len(sfx_events)
-    filt += f"{amix_in}amix=inputs={n}:normalize=0[aout]"
+    # Final 0.35s fade-out: the seamless loop-back (last frame =
+    # first frame) must not click when the Short restarts. Voice
+    # already fades; this fades the music + any SFX tail too.
+    _fo = max(0.0, total_dur - 0.35)
+    filt += (f"{amix_in}amix=inputs={n}:normalize=0,"
+             f"afade=t=out:st={_fo:.3f}:d=0.35[aout]")
     run(f'ffmpeg -y -v error {inputs} -filter_complex "{filt}" '
         f'-map "[aout]" -t {total_dur:.3f} -c:a aac -b:a 160k "{out_path}"')
     return out_path
@@ -9941,45 +10210,101 @@ def mix_audio(voice_wav, music_wav, sfx_events, total_dur, out_path,
 # THUMBNAIL + UPLOAD PACK
 # ============================================================
 def make_thumbnail(hook_img, text, prof, out_path):
+    """Thumbnail pass (Dec 9 brief §4b/§4h): the character stays BIG,
+    CLEAR and FULL — the whole scene image is placed as a right-hand
+    panel at full height (never cropped mid-body, never in a circle),
+    and the panel is blended into a blurred version of the SAME image
+    so there are no black bars / empty spaces. The hook text sits big
+    and bold in the middle-safe band on the left, clear of the
+    character. Channel name + Part 1 pill are the only branding."""
     im = Image.open(hook_img).convert("RGB")
     iw, ih = im.size
     tw, th = 1280, 720
+    # --- background: cover + blurred + darkened (no black space) ---
     scale = max(tw / iw, th / ih)
-    im = im.resize((int(iw * scale + 0.5), int(ih * scale + 0.5)),
+    bg = im.resize((int(iw * scale + 0.5), int(ih * scale + 0.5)),
                    Image.LANCZOS)
-    x, y = (im.width - tw) // 2, (im.height - th) // 2
-    im = im.crop((x, y, x + tw, y + th))
-    # dark bottom gradient so text reads
-    grad = Image.new("L", (1, th))
-    grad.putdata([int(255 * (yy / th) ** 2 * 0.55) for yy in range(th)])
-    grad = grad.resize((tw, th))
-    black = Image.new("RGB", (tw, th), (0, 0, 0))
-    im = Image.composite(black, im, grad)
-    d = ImageDraw.Draw(im)
+    bx, by = (bg.width - tw) // 2, (bg.height - th) // 2
+    bg = bg.crop((bx, by, bx + tw, by + th))
+    bg = bg.filter(ImageFilter.GaussianBlur(22))
+    bg = ImageEnhance.Brightness(bg).enhance(0.48)
+    # --- foreground: the WHOLE scene at full height, right side ---
+    fh = th
+    fw = max(1, int(round(iw * fh / ih)))
+    if fw > int(tw * 0.62):
+        fw = int(tw * 0.62)
+        fh = max(1, int(round(ih * fw / iw)))
+    fg = im.resize((fw, fh), Image.LANCZOS)
+    # soft left edge so the panel merges into the blurred background
+    mask = Image.new("L", (fw, fh), 255)
+    fade = max(24, min(90, fw // 3))
+    gcol = Image.new("L", (fade, 1))
+    gcol.putdata([int(255 * (i / fade) ** 0.85) for i in range(fade)])
+    gcol = gcol.resize((fade, fh))
+    mask.paste(gcol, (0, 0))
+    px = tw - fw - 8
+    bg.paste(fg, (px, (th - fh) // 2), mask)
+    # --- darken the text side so the hook reads instantly ---
+    shade = Image.new("L", (tw, 1))
+    shade.putdata([int(170 * max(0.0, 1.0 - (x / (tw * 0.62))))
+                   for x in range(tw)])
+    shade = shade.resize((tw, th))
+    bg = Image.composite(Image.new("RGB", (tw, th), (0, 0, 0)), bg, shade)
+    d = ImageDraw.Draw(bg)
     font_path = ANTON_TTF if os.path.exists(ANTON_TTF) else DEJAVU_TTF
-    words = text.split()
-    lines, cur = [], ""
-    for wd in words:
-        t = (cur + " " + wd).strip()
-        f = ImageFont.truetype(font_path, 120)
-        if d.textlength(t, font=f) > tw - 120 and cur:
-            lines.append(cur)
-            cur = wd
-        else:
-            cur = t
-    if cur:
-        lines.append(cur)
-    fs = 120 if len(lines) == 1 else 100
-    f = ImageFont.truetype(font_path, fs)
-    total_h = len(lines) * int(fs * 1.15)
-    y0 = (th - total_h) // 2
-    gold = tuple(int(prof["thumb_text_color"][i:i + 2], 16)
+    # text area: left of the character panel, middle vertical band
+    tx0 = 54
+    tx1 = max(tx0 + 360, px - 44)
+    max_w = tx1 - tx0
+    gold = tuple(int(prof.get("thumb_text_color", "C9A227")[i:i + 2], 16)
                  for i in (0, 2, 4))
+    # fit 2-4 lines, as big as possible
+    chosen = None
+    for fs in (150, 136, 122, 110, 98, 88, 80, 72, 64):
+        f = ImageFont.truetype(font_path, fs)
+        lines, cur = [], ""
+        for wd in str(text).split():
+            t = (cur + " " + wd).strip()
+            if d.textlength(t, font=f) > max_w and cur:
+                lines.append(cur)
+                cur = wd
+            else:
+                cur = t
+        if cur:
+            lines.append(cur)
+        if len(lines) <= 3 and all(
+                d.textlength(ln, font=f) <= max_w for ln in lines):
+            chosen = (f, fs, lines)
+            break
+    if chosen is None:
+        f, fs = ImageFont.truetype(font_path, 64), 64
+        lines = str(text).split()[:6]
+    else:
+        f, fs, lines = chosen
+    lh = int(fs * 1.12)
+    total_h = len(lines) * lh
+    y0 = max(70, (th - total_h) // 2)
     for li, ln in enumerate(lines):
-        twd = d.textlength(ln, font=f)
-        d.text(((tw - twd) / 2, y0 + li * int(fs * 1.15)), ln, font=f,
-               fill=gold, stroke_width=6, stroke_fill=(0, 0, 0))
-    im.save(out_path, "JPEG", quality=90)
+        lw = d.textlength(ln, font=f)
+        x = tx0 + max(0, (max_w - lw) // 2)
+        d.text((x, y0 + li * lh), ln, font=f, fill=gold,
+               stroke_width=7, stroke_fill=(0, 0, 0))
+    # --- own branding only: Part 1 pill (series) + channel name ---
+    if prof.get("pov_style") or prof.get("pov_hook"):
+        pill_f = ImageFont.truetype(font_path, 38)
+        ptxt = "PART 1"
+        plw = d.textlength(ptxt, font=pill_f)
+        d.rounded_rectangle((tx0, 28, tx0 + plw + 34, 82), radius=12,
+                            fill=(201, 162, 39), outline=(0, 0, 0),
+                            width=3)
+        d.text((tx0 + 17, 36), ptxt, font=pill_f, fill=(0, 0, 0))
+    brand = str(prof.get("display") or "")
+    if brand:
+        bf = ImageFont.truetype(font_path, 34)
+        d.text((tx0, th - 58), brand.upper(), font=bf,
+               fill=(255, 255, 255), stroke_width=4,
+               stroke_fill=(0, 0, 0))
+    bg.save(out_path, "JPEG", quality=92)
     return out_path
 
 def et_to_ist(et_hhmm):
@@ -9989,8 +10314,40 @@ def et_to_ist(et_hhmm):
     total %= 1440
     return f"{total // 60:02d}:{total % 60:02d} IST ({d})"
 
+def _pack_hashtags(script, prof):
+    """Upload pack must ALWAYS ship 2+ hashtags (brief §4f). The
+    model sometimes omits them; fall back to the channel's own tag +
+    #Shorts so the pack is never incomplete."""
+    raw = script.get("hashtags") or []
+    tags = []
+    for t in raw:
+        t = str(t).strip()
+        if not t:
+            continue
+        if not t.startswith("#"):
+            t = "#" + t
+        if t not in tags:
+            tags.append(t)
+    if len(tags) < 2:
+        handle = str(prof.get("display") or prof.get("handle") or "")
+        own = "#" + re.sub(r"[^A-Za-z0-9]+", "", handle)
+        if len(own) > 1 and own not in tags:
+            tags.append(own)
+    if "#Shorts" not in tags:
+        tags.append("#Shorts")
+    return tags
+
 def write_upload_pack(script, prof, video_path, thumb_path, out_path):
-    tags = ", ".join(script.get("hashtags", []))
+    tags_list = _pack_hashtags(script, prof)
+    tags = ", ".join(tags_list)
+    debate = (script.get("debate_question") or "").strip()
+    if not debate:
+        debate = "Who is right here? Tell us in the comments."
+    tease = (script.get("tease") or "").strip()
+    if not tease:
+        tease = (f"Tomorrow, {prof.get('display', 'the story')} "
+                 "returns with another one.")
+    title = (script.get("title") or "").strip() or "You Won't Believe This"
     if prof.get("pov_style"):
         visuals_line = ("Visuals: photorealistic POV raw-footage style "
                         "(first-person, like a real phone recording — "
@@ -10005,16 +10362,16 @@ def write_upload_pack(script, prof, video_path, thumb_path, out_path):
         visuals_line = ("Visuals: AI-generated illustrations, animated "
                         "with motion. ")
     desc = (script.get("description", "") + "\n\n"
-            + script.get("debate_question", "") + "\n"
-            + script.get("tease", "") + "\n\n"
-            + " ".join(script.get("hashtags", [])) + "\n\n"
+            + debate + "\n"
+            + tease + "\n\n"
+            + " ".join(tags_list) + "\n\n"
             + visuals_line
             + "Music: original procedural ambient bed (no attribution needed).")
     pack = (
         f"CHANNEL: {prof['display']}"
         + (f" — {prof['tagline']}" if prof.get("tagline") else "")
         + f"\n\n"
-        f"TITLE: {script.get('title','')}\n\n"
+        f"TITLE: {title}\n\n"
         f"DESCRIPTION:\n{desc}\n\n"
         f"HASHTAGS: {tags}\n\n"
         f"CATEGORY: {prof['category']}\n"
@@ -10242,8 +10599,47 @@ def qc_video(mp4, expected_dur, thumb, pack, prof, ass_path=None,
             check=False)
     blacks = len(re.findall(r"black_start", r.stderr))
     check("no long black segments", blacks == 0, f"({blacks} found)")
-    check("thumbnail exists", os.path.exists(thumb))
+    # --- thumbnail quality (Dec 9 brief §4h): 1280x720, not a dark
+    # / empty frame, has a subject and readable contrast ---
+    try:
+        tim = Image.open(thumb).convert("RGB")
+        tw_, th_ = tim.size
+        _tl = np.asarray(tim.convert("L").resize((160, 90)),
+                         dtype=float)
+        _mean = float(_tl.mean())
+        _std = float(_tl.std())
+        _black = float(np.mean(_tl < 18.0))
+        check("thumbnail quality (1280x720, bright subject, no "
+              "black space)",
+              (tw_, th_) == (1280, 720) and _mean > 28.0
+              and _std > 18.0 and _black < 0.45,
+              f"({tw_}x{th_}, mean {_mean:.0f}, std {_std:.0f}, "
+              f"black {_black:.0%})")
+    except Exception as e:
+        check("thumbnail quality (read failed)", False, str(e)[:100])
     check("upload pack exists", os.path.exists(pack))
+    # --- seamless loop (Shorts): last frame must match the first
+    # scene's wide frame (the 0.45s loop-back shot). Compare the
+    # lower 70% of the frame so top hook/end text cannot skew it.
+    if (prof.get("kind") == "shorts" and not prof.get("chat")
+            and prof.get("seamless_loop") and dur > 3):
+        try:
+            _p1 = f"{OUT}/qc_loop_first.jpg"
+            _p2 = f"{OUT}/qc_loop_last.jpg"
+            run(f'ffmpeg -y -v error -ss 0.10 -i "{mp4}" '
+                f'-frames:v 1 "{_p1}"', check=False)
+            run(f'ffmpeg -y -v error -ss {max(0.0, dur - 0.06):.2f} '
+                f'-i "{mp4}" -frames:v 1 "{_p2}"', check=False)
+            _a = np.asarray(Image.open(_p1).convert("L")
+                            .resize((96, 160)), dtype=float)
+            _b = np.asarray(Image.open(_p2).convert("L")
+                            .resize((96, 160)), dtype=float)
+            _cut = int(_a.shape[0] * 0.30)
+            _diff = float(np.mean(np.abs(_a[_cut:] - _b[_cut:])))
+            check("seamless-loop (last frame matches first scene)",
+                  _diff < 42.0, f"(lower-frame diff {_diff:.1f})")
+        except Exception as e:
+            check("seamless-loop (check failed)", False, str(e)[:100])
     # --- CLIP-low scenes: hard-fail only if >40% still low ---
     if clip_low_scenes and n_scenes:
         frac_low = len(clip_low_scenes) / max(n_scenes, 1)
@@ -10529,12 +10925,20 @@ def run_bot():
     sfx_paths = {}
     for k in ("whoosh", "pop", "hit", "tick",
               "drip", "creak", "stone", "heartbeat", "drone"):
-        try:
-            sfx_paths[k] = make_sfx(k, f"{sfx_dir}/{k}.wav",
-                                    seed=hash(k) % 1000)
-        except Exception as e:
-            log(f"  SFX {k} failed ({str(e)[:80]}) — skipping that SFX.")
-            sfx_paths[k] = None
+        # THREE variants of every SFX (different seeds) so no two
+        # cuts ever use the exact same whoosh/pop (brief §4d: SFX
+        # must be varied, never the same whoosh on every cut).
+        variants = []
+        for v in range(3):
+            try:
+                variants.append(make_sfx(
+                    k, f"{sfx_dir}/{k}_{v}.wav",
+                    seed=(hash(k) % 1000) + v * 131))
+            except Exception as e:
+                log(f"  SFX {k}_{v} failed ({str(e)[:60]}) — skipping.")
+        sfx_paths[k] = variants
+        if not variants:
+            log(f"  SFX {k} unavailable — cuts will use another SFX.")
     try:
         music_path = make_music_bed(OUT + "/audio/music.wav", seconds=72)
     except Exception as e:
@@ -10621,7 +11025,8 @@ def run_bot():
         img = (f"{IMG_DIR}/scene_{sh['scene']:02d}_detail.jpg"
                if sh.get("detail") else base)
         fp = f"{OUT}/shots/shot_{i:03d}.mp4"
-        anim = None if sh.get("detail") else anim_clips.get(sh["scene"])
+        anim = (None if (sh.get("detail") or sh.get("loop_back"))
+                else anim_clips.get(sh["scene"]))
         # VOICE-TAIL FIX: the outgoing xfade eats `out_tdur` seconds
         # of the next cut — render this shot that much longer so the
         # transition consumes the extra, NOT the voice tail. Before
@@ -10704,10 +11109,17 @@ def run_bot():
         log("Overlays: 2-3 text overlays built (no burned captions).")
     mark("captions", "ok")
     # ---- audio mix: voice + ducked music + SFX on exact cuts ----
-    sfx_events = [(sfx_paths[sh["sfx"]], sh["start"]) for sh in shots
-                  if sfx_paths.get(sh["sfx"])]
-    if sfx_paths.get("hit"):
-        sfx_events.append((sfx_paths["hit"], 0.25))
+    # Each shot picks one of the THREE variants of its SFX kind, so
+    # consecutive cuts never repeat the same sound. The loop-back
+    # shot's sfx is "none" — it stays silent for a clean loop.
+    sfx_events = []
+    for i, sh in enumerate(shots):
+        _vs = sfx_paths.get(sh["sfx"]) or []
+        if _vs:
+            sfx_events.append((_vs[i % len(_vs)], sh["start"]))
+    _hits = sfx_paths.get("hit") or []
+    if _hits:
+        sfx_events.append((_hits[-1], 0.25))
     audio_mix = OUT + "/audio/final_mix.m4a"
     _retry_once(lambda: mix_audio(OUT + "/audio/voice_proc.wav", music_path,
                                  sfx_events, total_dur, audio_mix),

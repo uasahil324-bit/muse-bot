@@ -109,8 +109,15 @@ PROFILES = {
     "handle": "@WhatIFOnly-d6f",
     "category": "Entertainment",
     "kind": "shorts",
+    "seamless_loop": True,         # loop-back: first image returns
+                                   # for 0.45s so the Short restarts
+                                   # with no visible cut
     "width": 1080, "height": 1920, "fps": 30,
-    "pace_s": 2.2,                 # cut every 2-2.5s, fast-paced
+    "pace_s": 1.8,                 # fast: every scene is cut into
+                                   # 1-2 shots (max 2, wide + detail)
+                                   # so the visual changes ~1.5-1.8s
+    "n_scenes": 10,                # 10 short scenes (was 7): more
+                                   # distinct images + faster cutting
     "voice": "en-US-ChristopherNeural",
     "rate_pct": 18,
     "kokoro_speed": 1.15,  # FAST fun energy (MAI_03-style pace)
@@ -171,10 +178,11 @@ PROFILES = {
     "handle": "@lossleader-v6k",
     "category": "Education",
     "kind": "shorts",
+    "seamless_loop": True,         # 0.45s loop-back on the first image
     "width": 1080, "height": 1920, "fps": 30,
-    "pace_s": 2.0,                 # FAST + snappy (2026-12-08 user
-                                   # direction): quick reveals, tight
-                                   # cuts, never linger on one layer
+    "pace_s": 1.7,                 # FAST + snappy: max 2 shots per
+                                   # scene (wide + detail), ~1.5s each
+    "n_scenes": 10,                # 10 scenes for 10 distinct images
     "voice": "en-US-ChristopherNeural",
     "rate_pct": 8,
     "kokoro_speed": 1.05,  # documentary: clear, slightly brisk
@@ -334,6 +342,7 @@ PROFILES = {
     "handle": "@TheForgottenVersion",
     "category": "Education",
     "kind": "longform",
+    "seamless_loop": True,         # loop-back on the first image
     "width": 1920, "height": 1080, "fps": 30,
     "pace_s": None,                # VARIABLE: scene lasts as long as its
                                    # narration needs. No fixed timer. Never
@@ -525,6 +534,7 @@ PROFILES = {
                                 # rejected as not brandable)
     "category": "Entertainment",
     "kind": "shorts",
+    "seamless_loop": True,      # 0.45s loop-back on the first image
     "chat": True,               # chat render path (phone chat default,
                                 # grid video call second; bubbles is
                                 # SCRAPPED for Shorts — the dispatcher
@@ -841,8 +851,10 @@ PROFILES = {
     "handle": "@ItHappenedToMe",
     "category": "Entertainment",
     "kind": "shorts",
+    "seamless_loop": True,         # 0.45s loop-back on the first image
     "width": 1080, "height": 1920, "fps": 30,
-    "pace_s": 2.2,                 # cut every 2-2.5s, fast-paced
+    "pace_s": 2.0,                 # cut every ~2s (a scene is max
+                                   # two shots: wide + one detail)
     "voice": "en-US-AriaNeural",   # warm female Edge voice (first
                                    # fallback; Kokoro af_bella is the
                                    # real narration voice below)
@@ -890,7 +902,9 @@ PROFILES = {
     "voice_male": "en-US-ChristopherNeural",  # Edge male voice, same
                                    # narrator rule as Kokoro above
     "kokoro_speed": 1.0,
-    "n_scenes": 10,                # 9-11 scenes per Short
+    "n_scenes": 14,                # 14 short scenes for a 45-60s
+                                   # Short: two shots per scene keeps
+                                   # the visual changing < 2s
     "wpm": 150,                    # ~110-130 words at 45-60s
     "twist_flag": True,            # mark the big-twist scene with
                                    # "twist": true (plan_shots freezes
