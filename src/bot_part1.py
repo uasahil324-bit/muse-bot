@@ -60,6 +60,13 @@ HOOK_FORMULA = (
     "room that is not itself a hook. If a scene is neither a high "
     "note nor a hook, CUT it. The script is TIGHT: every line either "
     "hits hard or pulls the viewer forward, nothing in between. "
+    "EMOTION + HIGH STAKES (user, Dec 9): every scene shows a CLEAR "
+    "EMOTION (embarrassment, panic, thrill, rage, disbelief — the "
+    "character FEELS it) and RAISES THE STAKES (what is at risk, why it "
+    "matters, what happens if it goes wrong). The voiceover must sound "
+    "like the character is LIVING it — never flat, never monotonous, "
+    "never a zero-effort dump. Embarrassing moments must feel "
+    "genuinely embarrassing; the audience must feel the cringe. "
     "VISUAL HOOK ON MUTE "
     "(applies to EVERY channel, EVERY script): the FIRST VISUAL must "
     "also be the most absurd/shocking moment — the visual ALONE must "
@@ -2569,11 +2576,23 @@ def _synth_kokoro_per_scene(script, prof, out_mp3):
         nar = (sc.get("narration") or "").strip()
         if not nar:
             continue
+        # PER-SCENE ENERGY (user, Dec 9: voiceover monotonous/robotic,
+        # clearly AI audio): the voice must change energy per scene —
+        # hook FAST (excited), twist SLOW (weight), last scene FAST
+        # (debate/tease energy). A flat speed is what makes Kokoro sound
+        # robotic. Base speed comes from the profile (WIO 1.15, FV 0.95).
+        _sp = speed
+        if i == 0:
+            _sp = speed * 1.08
+        elif sc.get("twist"):
+            _sp = speed * 0.92
+        elif i == len(script.get("scenes") or []) - 1:
+            _sp = speed * 1.05
         chunk = os.path.join(tmpdir, f"scene_{i:02d}.wav")
         audio = None
         try:
             try:
-                gen = pipeline(nar, voice=voice, speed=speed)
+                gen = pipeline(nar, voice=voice, speed=_sp)
             except TypeError:
                 gen = pipeline(nar, voice=voice)
             chunks = []
@@ -2764,13 +2783,17 @@ def synth_voice(script, prof, out_mp3):
     if not words:
         log("Edge TTS full-text failed — trying per-scene synthesis...")
         words = _synth_per_scene(script, prof, out_mp3)
-    # 4) Kokoro neural TTS (local model, no IP block — usually works
-    #    when Edge is blocked from Colab).
+    # 4) Kokoro neural TTS, PER-SCENE (local model, no IP block —
+    #    usually works when Edge is blocked from Colab). Per-scene (not
+    #    one flat call) so the voice changes energy per scene — hook fast,
+    #    twist slow — instead of sounding robotic and monotonous (user,
+    #    Dec 9: voiceover robotic, clearly AI audio). Per-scene also gives
+    #    exact per-scene word timings for captions and shot timing.
     fallback_dur = None
     if not words:
-        log("Edge TTS fully blocked — trying Kokoro voice...")
+        log("Edge TTS fully blocked — trying Kokoro per-scene voice...")
         try:
-            words, fallback_dur = _synth_kokoro(script, prof, out_mp3)
+            words, fallback_dur = _synth_kokoro_per_scene(script, prof, out_mp3)
             if words:
                 log(f"Kokoro voice OK: {len(words)} words, "
                     f"{fallback_dur:.1f}s")
